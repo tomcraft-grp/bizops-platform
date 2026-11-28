@@ -4,8 +4,17 @@ import { useDB } from '../domain/store';
 import { PRODUCT_KIND_LABEL } from '../domain/meta';
 import type { ID, Product } from '../domain/types';
 import { cx, qtyFmt } from '../lib/util';
+import { ProductEmoji } from '../ui/shared';
+import { useShopThumbs } from '../shop/thumbs';
 import { PICKER_ROWS, searchProducts } from './forms';
 import { useT } from './parts';
+
+/** Small picture in a row: the online-shop picture, else the picture or emoji kept in this browser. Decorative: the name is next to it. */
+function Pic({ p, url }: { p: Product; url?: string }) {
+  const [bad, setBad] = useState<string | null>(null);
+  if (url && bad !== url) return <img className="img-thumb" src={url} alt="" width={36} height={36} style={{ width: 36, height: 36 }} loading="lazy" decoding="async" onError={() => setBad(url)} />;
+  return <ProductEmoji p={p} size={36} />;
+}
 
 /**
  * Search box with a list of products (name, SKU, legacy SKU, barcode, brand, category). Arrow keys, Enter and Escape work; a scanned barcode followed by Enter picks its product.
@@ -16,6 +25,7 @@ export function ProductPicker({ label, value, onPick, blocked, placeholder, test
 }) {
   const db = useDB(), T = useT(), id = useId(), box = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState(''), [open, setOpen] = useState(false), [at, setAt] = useState(0);
+  const thumbs = useShopThumbs(open);
   const stock = useMemo(() => { const m: Record<ID, number> = {}; for (const k in db.balances) { const pid = k.split('|')[1]; m[pid] = (m[pid] || 0) + db.balances[k].qty; } return m; }, [db.balances]);
   const { rows, total } = useMemo(() => (open ? searchProducts(db.products, q, (p) => !!blocked?.(p)) : { rows: [], total: 0 }), [open, q, db.products, blocked]);
   const cur = Math.min(at, rows.length - 1), chosen = value ? db.products.find((p) => p.id === value) : undefined;
@@ -51,6 +61,7 @@ export function ProductPicker({ label, value, onPick, blocked, placeholder, test
           const why = blocked?.(p);
           return (
             <div key={p.id} id={`${id}-o${i}`} role="option" aria-selected={i === cur} aria-disabled={!!why} className={cx('pp-row', i === cur && 'on', why && 'no')} onMouseDown={(e) => e.preventDefault()} onMouseMove={() => i !== at && setAt(i)} onClick={() => pick(p)}>
+              <span className="pp-pic" aria-hidden><Pic p={p} url={thumbs[p.sku]} /></span>
               <div className="grow"><b>{p.name}</b>{!p.active && !why && <span className="badge warn">{T('Inactive')}</span>}
                 <div className="sub"><span className="mono">{p.sku}</span>{p.legacySku ? ` · ${p.legacySku}` : ''}{p.barcode ? ` · ${p.barcode}` : ''}{p.brand ? ` · ${p.brand}` : ''} · {p.category}</div>
                 {why && <div className="sub pp-why">{T(why)}</div>}</div>
