@@ -3,7 +3,7 @@
 // the Products page, a price change comes through the SKU feed. What is checked is what the app really keeps (its IndexedDB) and shows, never a mock of it.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { FakeShop } from './fakeBackend';
+import { FakeShop, IMG } from './fakeBackend';
 
 test.use({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
 test.setTimeout(180_000);
@@ -51,8 +51,8 @@ async function sound(page: Page): Promise<Db> {
 }
 const wipOf = (o: Db['productionOrders'][number]) => r2((o.wip?.materials ?? 0) + (o.wip?.labor ?? 0) + (o.wip?.overhead ?? 0));
 
-async function open(page: Page, o: { lang?: 'en' | 'th'; feed?: unknown[] } = {}) {
-  const fake = new FakeShop(); fake.profile.role = 'SUPER_ADMIN'; fake.profile.display_name = 'Owner'; fake.w.role = 'manager';
+async function open(page: Page, o: { lang?: 'en' | 'th'; feed?: unknown[]; shop?: (fake: FakeShop) => void } = {}) {
+  const fake = new FakeShop(); fake.profile.role = 'SUPER_ADMIN'; fake.profile.display_name = 'Owner'; fake.w.role = 'manager'; o.shop?.(fake);
   const errors: string[] = [], later: unknown[] = [];
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -419,6 +419,22 @@ test('the live situation: 149 products, nearly all resale, no BOM, no stock: not
     if (lang === 'th') for (const [w, h] of [[1440, 900], [390, 844], [320, 640]]) { await page.setViewportSize({ width: w, height: h }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${w}`).toBeLessThanOrEqual(0); }
     await page.setViewportSize({ width: 1440, height: 900 });
   }
+  expect(errors).toEqual([]);
+});
+
+test('the product picker shows a small picture: the online-shop picture, else the emoji; a picture that does not load falls back to the emoji', async ({ page }) => {
+  const { errors } = await open(page, { shop: (fake) => { fake.item('FG-000001').image_urls = [`${IMG}/gift.svg`]; fake.item('FG-000002').image_urls = ['https://broken.test/pod.svg']; } });
+  await page.route('https://broken.test/**', (r) => r.fulfill({ status: 404, body: '' }));
+  await tab(page, 'BOM list'); await page.getByRole('button', { name: 'New BOM' }).first().click();
+  const comp = page.getByTestId('pick-component'); await comp.getByRole('combobox').click();
+  const row = (name: string) => comp.getByRole('option').filter({ hasText: name });
+  await expect(row('Gift box').locator('.pp-pic img')).toHaveAttribute('src', `${IMG}/gift.svg`);
+  await expect.poll(() => row('Gift box').locator('.pp-pic img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(row('Pod Grape').locator('.pp-pic img')).toHaveCount(0); await expect(row('Pod Grape').locator('.pp-pic .img-thumb')).toBeVisible();
+  await expect(row('Sleeve').locator('.pp-pic img')).toHaveCount(0); await expect(row('Sleeve').locator('.pp-pic .img-thumb')).toBeVisible();
+  // decorative: the name of the option is the product, not a file name or an emoji
+  await expect(comp.locator('.pp-pic[aria-hidden=true]').first()).toBeAttached(); await expect(comp.getByRole('option', { name: /^Gift box/ })).toHaveCount(1);
+  expect((await row('Gift box').locator('.pp-pic').boundingBox())?.width).toBe(36);
   expect(errors).toEqual([]);
 });
 
