@@ -16,9 +16,8 @@ import { CustomerPaymentHistory } from '../finance/PaymentHistory';
 import { BankBooks } from '../finance/BankBooks';
 import { ShopError } from '../shop/api';
 import { BankAccountRow, BankReportRow, FinanceSettings, GlRow, LedgerRow, newKey, PaymentRow, Reconciliation, walletAdmin, WalletReconcile, WalletRow } from './api';
-import { BankBadge } from './ui';
-import { PoliciesPanel, QrBankCard } from './PolicyAdmin';
-import { formatAccountNo } from './bank';
+import { PoliciesPanel } from './PolicyAdmin';
+import { FinancialAccounts } from '../finance/FinancialAccounts';
 
 type Tab = 'payments' | 'wallets' | 'customers' | 'banks' | 'ledger' | 'reports';
 type TFn = (s: string, v?: Record<string, string | number>) => string;
@@ -41,7 +40,7 @@ export default function PaymentsAdmin() {
     <>
       <PageHead title="Payments & wallet" desc="Customer payments, wallets and their ledger, bank accounts, and the entries that go to the accounting ledger. A slip never adds money: staff verify it against the bank record first." />
       {roleLoaded && !role && <Banner tone="warn">{T('You can look around, but you have no finance role. Ask a manager to give you one (Payment review → Access).')}</Banner>}
-      <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ v: 'payments', label: 'Payments' }, { v: 'wallets', label: 'Wallets' }, { v: 'customers', label: 'Customers' }, { v: 'banks', label: 'Bank accounts' }, { v: 'ledger', label: 'Accounting ledger' }, { v: 'reports', label: 'Reports' }]} />
+      <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ v: 'payments', label: 'Payments' }, { v: 'wallets', label: 'Wallets' }, { v: 'customers', label: 'Customers' }, { v: 'banks', label: lang === 'th' ? 'บัญชีการเงิน' : 'Financial accounts' }, { v: 'ledger', label: 'Accounting ledger' }, { v: 'reports', label: 'Reports' }]} />
       {tab === 'payments' && <PaymentsPanel T={T} role={role} />}
       {tab === 'wallets' && <WalletsPanel T={T} role={role} />}
       {tab === 'customers' && <PoliciesPanel T={T} role={role} />}
@@ -276,63 +275,16 @@ function ReverseButton({ x, T, onDone }: { x: LedgerRow; T: TFn; onDone: () => v
 
 // ================================================================================================ bank accounts
 function BanksPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
-  const [rows, setRows] = useState<BankAccountRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [edit, setEdit] = useState<Partial<BankAccountRow> | null>(null);
   const [settings, setSettings] = useState<FinanceSettings | null>(null);
   const manage = canFinance(role, 'manage');
-  const load = useCallback(() => {
-    walletAdmin.banks().then((r) => { setRows(r); setError(null); }).catch((e) => setError(msg(e)));
-    walletAdmin.glQueue('pending', 1).then((r) => setSettings(r.settings)).catch(() => undefined);
-  }, []);
+  const load = useCallback(() => { walletAdmin.glQueue('pending', 1).then((r) => setSettings(r.settings)).catch(() => undefined); }, []);
   useEffect(load, [load]);
   return (
-    <div className="col gap-12" style={{ marginTop: 12 }}>
-      <Banner tone="info">{T('These accounts are shown to customers as payment methods. Details are kept here only: the app has no copy. An account that has payments cannot get a new number: add a new one and switch the old one off.')}</Banner>
-      {error && <Banner tone="bad">{error}</Banner>}
-      {manage && <div><Button variant="primary" onClick={() => setEdit({ active: true, sort_order: 100 })}><Plus size={14} /> {T('Add a bank account')}</Button></div>}
-      {!rows ? <Skeleton h={120} /> : (
-        <div className="card table-wrap"><table className="t"><thead><tr><th /><th>{T('Bank')}</th><th>{T('Account number')}</th><th>{T('Account name')}</th><th>{T('Ledger account')}</th><th>{T('Status')}</th><th /></tr></thead>
-          <tbody>{rows.map((b) => (
-            <tr key={b.id}><td style={{ width: 54 }}><BankBadge bank={b} /></td><td><b>{b.bank_name_th}</b> ({b.code})<div className="sub muted">{b.bank_name_en}</div></td><td className="mono">{formatAccountNo(b.account_no)}</td><td>{b.account_name}</td>
-              <td>{b.gl_account_code ?? <span className="muted">{T('default bank account')}</span>}</td><td><Badge tone={b.active ? 'good' : ''} dot>{b.active ? T('Active') : T('Inactive')}</Badge></td>
-              <td>{manage && <Button size="sm" onClick={() => setEdit(b)}>{T('Edit')}</Button>}</td></tr>))}</tbody></table></div>
-      )}
+    <div className="col gap-12">
+      <FinancialAccounts role={role} />
       {canFinance(role, 'view') && <BankBooks canManage={manage} />}
-      <QrBankCard T={T} role={role} />
       {settings && manage && <SettingsCard s={settings} T={T} onSaved={load} />}
-      {edit && <BankEditor b={edit} T={T} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
     </div>
-  );
-}
-
-function BankEditor({ b, T, onClose, onSaved }: { b: Partial<BankAccountRow>; T: TFn; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ code: b.code ?? '', bank_name_en: b.bank_name_en ?? '', bank_name_th: b.bank_name_th ?? '', account_no: b.account_no ?? '', account_name: b.account_name ?? '', branch: b.branch ?? '', logo_url: b.logo_url ?? '',
-    instructions_th: b.instructions_th ?? '', instructions_en: b.instructions_en ?? '', gl_account_code: b.gl_account_code ?? '', sort_order: String(b.sort_order ?? 100), active: b.active ?? true });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
-  const save = async () => {
-    setBusy(true); setErr(null);
-    try { await walletAdmin.saveBank({ id: b.id, ...f, sort_order: Number(f.sort_order) || 100, branch: f.branch || null, logo_url: f.logo_url || null, instructions_th: f.instructions_th || null, instructions_en: f.instructions_en || null, gl_account_code: f.gl_account_code || null }); toast('success', T('Saved')); onSaved(); }
-    catch (e) { setErr(msg(e)); } finally { setBusy(false); }
-  };
-  return (
-    <Modal title={b.id ? T('Edit bank account') : T('Add a bank account')} onClose={onClose} size="lg" footer={<><Button onClick={onClose}>{T('Cancel')}</Button><Button variant="primary" loading={busy} disabled={busy} onClick={() => void save()}>{T('Save')}</Button></>}>
-      <div className="col gap-8">
-        {err && <Banner tone="bad">{err}</Banner>}
-        <div className="row wrap"><Field label={T('Code')} hint={T('e.g. SCB, BBL, KBANK')}><Input value={f.code} maxLength={12} onChange={(e) => set('code', e.target.value)} /></Field>
-          <Field label={T('Thai name')}><Input value={f.bank_name_th} onChange={(e) => set('bank_name_th', e.target.value)} /></Field><Field label={T('English name')}><Input value={f.bank_name_en} onChange={(e) => set('bank_name_en', e.target.value)} /></Field></div>
-        <div className="row wrap"><Field label={T('Account number')}><Input inputMode="numeric" value={f.account_no} onChange={(e) => set('account_no', e.target.value)} /></Field>
-          <Field label={T('Account name')}><Input value={f.account_name} onChange={(e) => set('account_name', e.target.value)} /></Field><Field label={T('Branch (optional)')}><Input value={f.branch} onChange={(e) => set('branch', e.target.value)} /></Field></div>
-        <Field label={T('Logo picture link (optional, https)')} hint={T('Without one, a coloured badge with the bank code is shown.')}><Input value={f.logo_url} onChange={(e) => set('logo_url', e.target.value)} /></Field>
-        <Field label={T('Instructions for customers (Thai)')}><Textarea rows={2} maxLength={500} value={f.instructions_th} onChange={(e) => set('instructions_th', e.target.value)} /></Field>
-        <Field label={T('Instructions for customers (English)')}><Textarea rows={2} maxLength={500} value={f.instructions_en} onChange={(e) => set('instructions_en', e.target.value)} /></Field>
-        <div className="row wrap"><Field label={T('Ledger account code')} hint={T('Leave empty to use the ledger\'s default bank account. The code must exist in the chart of accounts.')}><Input inputMode="numeric" value={f.gl_account_code} onChange={(e) => set('gl_account_code', e.target.value)} /></Field>
-          <Field label={T('Sort order')}><Input type="number" value={f.sort_order} onChange={(e) => set('sort_order', e.target.value)} /></Field></div>
-        <Switch checked={f.active} onChange={(v) => set('active', v)} label="Active (shown to customers)" />
-      </div>
-    </Modal>
   );
 }
 

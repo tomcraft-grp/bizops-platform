@@ -7,7 +7,8 @@ import type { FakeShop } from './fakeBackend';
 import { promptPayPayload } from '../../src/lib/promptpay';
 
 export const NOT_HANDLED = Symbol('not handled');
-export interface FBank { id: string; code: string; bank_name_en: string; bank_name_th: string; account_no: string; account_name: string; logo_url: string | null; instructions_th: string | null; instructions_en: string | null; branch: string | null; gl_account_code: string | null; sort_order: number; active: boolean }
+export interface FBank { id: string; code: string; bank_name_en: string; bank_name_th: string; account_no: string; account_name: string; logo_url: string | null; instructions_th: string | null; instructions_en: string | null; branch: string | null; gl_account_code: string | null; sort_order: number; active: boolean;
+  show_to_customers?: boolean; display_name?: string | null; description?: string | null; account_type?: string | null }
 export interface FTxn { id: string; seq: number; txn_no: string; txn_type: string; direction: 'credit' | 'debit'; amount: number; balance_before: number; balance_after: number; ref_no: string | null; ref_id: string | null; payment_method: string | null; verification_status: string; bank_id: string | null; remarks: string | null; customer_note: string | null; txn_date: string; reversal_of: string | null; created_by_email: string; approved_by_email: string | null }
 export interface FDeposit { id: string; deposit_no: string; status: string; amount: number; verified_amount: number | null; bank_id: string; created_at: string; submitted_at: string | null; reject_reason: string | null; file_path: string | null; customer_ref: string | null; key: string; bank_trans_ref: string | null }
 export type FRole = null | 'viewer' | 'clerk' | 'verifier' | 'manager';
@@ -37,6 +38,9 @@ export class FakeWallet {
   policyLog: { to: string; reason: string }[] = [];
   /** the bank account the shop's QR pays into (migration 20261127110000); null = not linked, so no QR top-up */
   qrBankId: string | null = null;
+  /** financial accounts (migration 20261130100000): internal cash wallets; faEnabled=false = a database without the migration */
+  cashWallets: { id: string; code: string; name: string; description: string | null; gl_account_code: string; sort_order: number; active: boolean; created_at: string; updated_at: string }[] = [];
+  faEnabled = true;
   calls: { fn: string; args: Record<string, unknown> }[] = [];
   private keys = new Map<string, { hash: string; out: unknown }>();
   private n = 0;
@@ -126,7 +130,7 @@ export class FakeWallet {
       // ---------------------------------------------------------------- customer
       case 'finance_payment_methods':
         if (!this.enabled) this.err('Could not find the function public.finance_payment_methods');
-        return { banks: this.banks.filter((b) => b.active).sort((x, y) => x.sort_order - y.sort_order).map((b) => this.pubBank(b)), promptpay: this.promptpay, wallet: { balance: this.balance, min_deposit: this.settings.min_deposit, max_deposit: this.settings.max_deposit } };
+        return { banks: this.banks.filter((b) => b.active && (b.show_to_customers ?? true)).sort((x, y) => x.sort_order - y.sort_order).map((b) => this.pubBank(b)), promptpay: this.promptpay, wallet: { balance: this.balance, min_deposit: this.settings.min_deposit, max_deposit: this.settings.max_deposit } };
       case 'finance_my_wallet': {
         if (!this.enabled) this.err('Could not find the function public.finance_my_wallet');
         const dep = this.txns.filter((x) => x.txn_type === 'DEPOSIT').reduce((s, x) => s + (x.direction === 'credit' ? x.amount : -x.amount), 0);
@@ -285,6 +289,45 @@ export class FakeWallet {
         if (this.banks.some((b) => b.code.toUpperCase() === f.code.toUpperCase())) this.err('DUPLICATE_BANK_CODE');
         const nb: FBank = { id: `bank-${f.code.toLowerCase()}`, ...f }; this.banks.push(nb); return nb;
       }
+      // ---------------------------------------------------------------- financial accounts (mirrors 20261130100000)
+      case 'finance_bank_account_save': {
+        this.need('manager'); const p = a.p as Record<string, unknown>; const id = p.id ? String(p.id) : '';
+        const code = String(p.code ?? '').trim().toUpperCase(), no = String(p.account_no ?? '').replace(/D/g, ''), gl = p.gl_account_code ? String(p.gl_account_code) : null;
+        if (!/^[A-Z0-9_]{2,12}$/.test(code)) this.err('FA_CODE: The code must be 2 to 12 letters, digits or _');
+        if (!/^[0-9]{6,20}$/.test(no)) this.err('FA_ACCOUNT_NO: The account number must be 6 to 20 digits');
+        if (!id && !gl) this.err('FA_GL_REQUIRED: Choose the ledger account of this bank account');
+        if (this.banks.some((b) => b.code === code && b.id !== id) || this.cashWallets.some((w) => w.code === code)) this.err('FA_CODE_TAKEN: Another bank account already uses this code');
+        if (this.banks.some((b) => b.account_no === no && b.id !== id)) this.err('FA_NO_TAKEN: This account number is already registered');
+        const fields = { code, bank_name_en: String(p.bank_name_en), bank_name_th: String(p.bank_name_th), account_no: no, account_name: String(p.account_name), branch: (p.branch as string) ?? null, logo_url: (p.logo_url as string) ?? null,
+          instructions_th: (p.instructions_th as string) ?? null, instructions_en: (p.instructions_en as string) ?? null, gl_account_code: gl, sort_order: Number(p.sort_order ?? 100), active: p.active !== false,
+          show_to_customers: p.show_to_customers === true, display_name: (p.display_name as string) ?? null, description: (p.description as string) ?? null, account_type: (p.account_type as string) ?? null };
+        const have = this.banks.find((b) => b.id === id);
+        if (have) { Object.assign(have, fields); return have; }
+        const nb = { id: `bank-${code.toLowerCase()}`, ...fields } as FBank; this.banks.push(nb); return nb;
+      }
+      case 'finance_bank_account_set': {
+        this.need('manager'); const b = this.bank(String(a.p_id)); if (!b) this.err('Bank account not found');
+        if (a.p_active != null) b.active = a.p_active as boolean; if (a.p_show != null) b.show_to_customers = a.p_show as boolean; if (a.p_sort_order != null) b.sort_order = Number(a.p_sort_order);
+        return b;
+      }
+      case 'finance_cash_wallet_save': {
+        this.need('manager'); const p = a.p as Record<string, unknown>; const id = p.id ? String(p.id) : '';
+        const code = String(p.code ?? '').trim().toUpperCase(), name = String(p.name ?? '').trim(), gl = p.gl_account_code ? String(p.gl_account_code) : '';
+        if (!/^[A-Z0-9_]{2,12}$/.test(code)) this.err('FA_CODE: The code must be 2 to 12 letters, digits or _');
+        if (!name) this.err('FA_NAME: The wallet name is required (at most 80 characters)');
+        if (!gl) this.err('FA_GL_REQUIRED: Choose the ledger account of this cash wallet');
+        if (this.cashWallets.some((w) => w.code === code && w.id !== id) || this.banks.some((b) => b.code === code)) this.err('FA_CODE_TAKEN: Another account already uses this code');
+        if (this.cashWallets.some((w) => w.name.trim().toLowerCase() === name.toLowerCase() && w.id !== id)) this.err('FA_NAME_TAKEN: Another cash wallet already has this name');
+        const now = new Date().toISOString(), fields = { code, name, description: (p.description as string) ?? null, gl_account_code: gl, sort_order: Number(p.sort_order ?? 100), active: p.active !== false, updated_at: now };
+        const have = this.cashWallets.find((w) => w.id === id);
+        if (have) { Object.assign(have, fields); return have; }
+        const w = { id: `cash-${code.toLowerCase()}`, created_at: now, ...fields }; this.cashWallets.push(w); return w;
+      }
+      case 'finance_cash_wallet_set': {
+        this.need('manager'); const w = this.cashWallets.find((x) => x.id === a.p_id); if (!w) this.err('Cash wallet not found');
+        if (a.p_active != null) w.active = a.p_active as boolean; if (a.p_sort_order != null) w.sort_order = Number(a.p_sort_order);
+        return w;
+      }
       default: return NOT_HANDLED;
     }
   }
@@ -293,6 +336,7 @@ export class FakeWallet {
   noteSlip(evidenceId: string, bank: string | null) { if (bank) this.invoiceBank.set(evidenceId, bank); }
   rest(table: string): unknown[] | null {
     if (table === 'finance_bank_accounts') return this.banks;
+    if (table === 'finance_cash_wallets') return this.faEnabled ? this.cashWallets : null;
     if (table === 'finance_receipts') return [];
     return null;
   }

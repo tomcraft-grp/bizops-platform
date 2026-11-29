@@ -160,7 +160,7 @@ function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 const TARGET_TYPE: Record<string, string> = { phone: 'PromptPay (mobile number)', national_id: 'PromptPay (ID / tax number)', e_wallet: 'PromptPay (e-wallet)', biller_id: 'Thai QR bill payment (Biller ID)' };
 function maskTarget(t: string) { return t.length > 6 ? `${t.slice(0, 3)}${'•'.repeat(t.length - 6)}${t.slice(-3)}` : t; }
 
-function AccountPanel({ role }: { role: FinanceRole }) {
+export function AccountPanel({ role }: { role: FinanceRole }) {
   const lang = useLang();
   const ask = useConfirm();
   const [accounts, setAccounts] = useState<PaymentAccount[] | null>(null);

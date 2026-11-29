@@ -194,16 +194,16 @@ test.describe('staff screens', () => {
     await expect(page.getByText('Customer payment policies are not installed in the database yet.')).toBeVisible();
   });
 
-  test('Bank accounts tab: the manager links the shop QR to a bank account (customers then get the QR top-up); a viewer cannot', async ({ page }) => {
+  test('Financial accounts tab: the manager links the shop QR to a bank account (customers then get the QR top-up); a viewer cannot', async ({ page }) => {
     const fake = new FakeShop(); fake.paymentAccounts.push({ id: 'acct-1', label: 'KASIKORN BANK', kind: 'promptpay', target: '0812345678', target_type: 'phone', merchant_name: 'Test shop', is_default: true, active: true, created_at: new Date().toISOString(), bank_account_id: null });
     await openPayments(page, fake, 'manager');
-    await page.getByRole('tab', { name: 'Bank accounts' }).click();
-    const card = page.getByTestId('qr-bank-card');
-    await expect(card).toContainText('Not linked: customers see no QR when they top up');
-    await card.getByRole('combobox', { name: 'Bank account of the QR' }).selectOption('bank-scb');
-    await card.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('tab', { name: 'Financial accounts' }).click();
+    const fa = page.getByTestId('financial-accounts');
+    await expect(fa).toContainText('is not linked to a bank account');
+    await fa.getByTestId('fa-row-qr-acct-1').getByRole('combobox', { name: 'Money goes to' }).selectOption('bank-scb');
     await expect.poll(() => fake.w.qrBankId).toBe('bank-scb');
-    await expect(card).not.toContainText('Not linked: customers see no QR when they top up');
+    await expect(fa).not.toContainText('is not linked to a bank account');
+    await expect(fa.getByTestId('fa-row-qr-acct-1')).toContainText('1110');                       // the QR's money is booked to SCB's ledger account
   });
 
   async function openRecordPayment(page: Page, policy: 'full' | 'partial') {

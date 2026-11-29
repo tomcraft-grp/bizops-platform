@@ -151,35 +151,38 @@ test.describe('wallets', () => {
 });
 
 test.describe('bank accounts', () => {
-  test('a manager adds a bank (a bad number is refused), switches one off, and customers stop seeing it', async ({ page }) => {
-    const fake = new FakeShop(); await openPayments(page, fake, 'manager'); await tabBtn(page, 'Bank accounts').click();
-    const rows = page.locator('table.t tbody tr');
+  test('a manager adds a bank account (a bad number is refused), switches one off, and customers stop seeing it', async ({ page }) => {
+    const fake = new FakeShop(); await openPayments(page, fake, 'manager'); await tabBtn(page, 'Financial accounts').click();
+    const fa = page.getByTestId('financial-accounts'), rows = fa.locator('table.t tbody tr');
     await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText('519-4-02625-1'); await expect(rows.first()).toContainText('ณัฐพล อยู่ยิ้ม'); await expect(rows.nth(1)).toContainText('938-0-31954-2');
-    await page.getByRole('button', { name: 'Add a bank account' }).click();
+    await expect(rows.first()).toContainText('••6251'); await expect(rows.nth(1)).toContainText('••9542');
+    await fa.getByTestId('fa-add').click(); await page.getByTestId('fa-choose-bank').click();
     const dlg = page.locator('.modal');
-    await dlg.getByLabel('Code', { exact: true }).fill('KBANK'); await dlg.getByLabel('Thai name').fill('ธนาคารกสิกรไทย'); await dlg.getByLabel('English name').fill('Kasikornbank');
-    await dlg.getByLabel('Account number').fill('abc'); await dlg.getByLabel('Account name').fill('Test Holder');
-    await dlg.getByRole('button', { name: 'Save' }).click();
-    await expect(dlg).toContainText('INVALID_ACCOUNT_NO');                                          // refused by the server, shown in the dialog
-    await dlg.getByLabel('Account number').fill('1234567890'); await dlg.getByRole('button', { name: 'Save' }).click();
-    await expect(rows).toHaveCount(3); await expect(rows.nth(2)).toContainText('123-4-56789-0');
-    // switch SCB off
-    await rows.first().getByRole('button', { name: 'Edit' }).click();
-    await page.locator('.modal').getByRole('switch').click(); await page.locator('.modal').getByRole('button', { name: 'Save' }).click();
-    await expect(rows.first()).toContainText('Inactive');
+    await dlg.getByRole('combobox', { name: 'Bank', exact: true }).selectOption('KBANK');
+    await expect(dlg.getByLabel('Code', { exact: true })).toHaveValue('KBANK');
+    await dlg.getByLabel('Account number').fill('abc'); await dlg.getByLabel('Account holder name').fill('Test Holder');
+    await dlg.getByTestId('fa-save').click();
+    await expect(dlg).toContainText('The account number must be 6 to 20 digits');                 // checked before anything is sent
+    expect(fake.w.banks).toHaveLength(2);
+    await dlg.getByLabel('Account number').fill('1234567890'); await dlg.getByTestId('fa-save').click();
+    await expect(rows).toHaveCount(3); await expect(fa.getByTestId('fa-row-bank-KBANK')).toContainText('••7890');
+    expect(fake.w.banks.find((b) => b.code === 'KBANK')).toMatchObject({ gl_account_code: '1110', show_to_customers: false });   // the recommended ledger account; hidden until switched on
+    // switch SCB off: asked first, history kept
+    await fa.getByTestId('fa-row-bank-SCB').getByRole('switch', { name: /\(SCB\) active/ }).click();
+    await page.getByRole('button', { name: 'Switch off' }).click();
+    await expect(fa.getByTestId('fa-row-bank-SCB')).toContainText('Inactive');
     const methods = fake.rpc('finance_payment_methods', {}) as { banks: { code: string }[] };
-    expect(methods.banks.map((b) => b.code)).toEqual(['BBL', 'KBANK']);                             // customers no longer see SCB
+    expect(methods.banks.map((b) => b.code)).toEqual(['BBL']);                                      // SCB off, KBANK hidden
     expect(fake.w.banks.find((b) => b.code === 'SCB')!.account_no).toBe('5194026251');            // the number itself was not touched
   });
 
   test('wallet limits are saved by a manager only', async ({ page }) => {
-    const fake = new FakeShop(); await openPayments(page, fake, 'manager'); await tabBtn(page, 'Bank accounts').click();
+    const fake = new FakeShop(); await openPayments(page, fake, 'manager'); await tabBtn(page, 'Financial accounts').click();
     await page.getByLabel('Smallest deposit (฿)').fill('200'); await page.getByRole('button', { name: 'Save' }).last().click();
     await expect.poll(() => fake.w.settings.min_deposit).toBe(200);
-    const fake2 = new FakeShop(); const page2 = await page.context().newPage(); await openPayments(page2, fake2, 'verifier'); await tabBtn(page2, 'Bank accounts').click();
+    const fake2 = new FakeShop(); const page2 = await page.context().newPage(); await openPayments(page2, fake2, 'verifier'); await tabBtn(page2, 'Financial accounts').click();
     await expect(page2.getByLabel('Smallest deposit (฿)')).toHaveCount(0);
-    await expect(page2.getByRole('button', { name: 'Add a bank account' })).toHaveCount(0);
+    await expect(page2.getByTestId('fa-add')).toHaveCount(0);
   });
 });
 
@@ -228,7 +231,7 @@ test.describe('the cash line of the bank report', () => {
 test.describe('Thai and accessibility', () => {
   test('the page, its tabs and the deposit review are in Thai', async ({ page }) => {
     const fake = new FakeShop(); seedDeposit(fake, 'bank-scb', 1000); await openPayments(page, fake, 'manager', 'th');
-    for (const l of ['การชำระเงิน', 'กระเป๋าเงิน', 'บัญชีธนาคาร', 'สมุดบัญชี (GL)', 'รายงาน']) await expect(page.getByRole('tab', { name: l })).toBeVisible();
+    for (const l of ['การชำระเงิน', 'กระเป๋าเงิน', 'บัญชีการเงิน', 'สมุดบัญชี (GL)', 'รายงาน']) await expect(page.getByRole('tab', { name: l })).toBeVisible();
     await page.getByRole('row', { name: /DEP-202611-00001/ }).getByRole('button', { name: 'ตรวจสอบ' }).click();
     await expect(page.locator('.modal')).toContainText('ตรวจสอบการเติมเงิน');
     await expect(page.locator('.modal').getByRole('button', { name: 'อนุมัติและเติมเงินเข้ากระเป๋า' })).toBeVisible();
@@ -243,6 +246,6 @@ test.describe('Thai and accessibility', () => {
       expect(bad, `${name}: ${bad.join('\n')}`).toEqual([]);
     };
     await check('payments');
-    for (const name of ['Wallets', 'Bank accounts', 'Accounting ledger', 'Reports']) { await tabBtn(page, name).click(); await page.waitForTimeout(400); await check(name); }
+    for (const name of ['Wallets', 'Financial accounts', 'Accounting ledger', 'Reports']) { await tabBtn(page, name).click(); await page.waitForTimeout(400); await check(name); }
   });
 });

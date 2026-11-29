@@ -54,7 +54,14 @@ export interface FinanceSettings {
 export interface BankReportRow { day: string; bank_code: string; bank_account_id: string | null; deposits: number; deposit_amount: number; invoice_transfers: number; invoice_amount: number; total: number; in_ledger: number; waiting_for_ledger: number }
 export interface Reconciliation { wallet_balances: number; wallet_ledger: number; gl_wallet_liability_posted: number; gl_wallet_liability_waiting: number; difference: number; rows_waiting: number; rows_blocked: number }
 export interface WalletReconcile { wallets: number; balance_total: number; ledger_total: number; problems: { customer_id: string; problem: string; txn_no?: string }[] }
-export interface BankAccountRow extends Bank { branch: string | null; gl_account_code: string | null; sort_order: number; active: boolean }
+export interface BankAccountRow extends Bank { branch: string | null; gl_account_code: string | null; sort_order: number; active: boolean;
+  /** migration 20261130100000; undefined = the database does not have it yet (then: shown exactly when active) */
+  show_to_customers?: boolean; display_name?: string | null; description?: string | null; account_type?: 'savings' | 'current' | 'fixed' | 'other' | null }
+/** An internal cash wallet (public.finance_cash_wallets): never shown to customers, always linked to a chart of accounts code. */
+export interface CashWalletRow { id: string; code: string; name: string; description: string | null; gl_account_code: string; sort_order: number; active: boolean; created_at: string; updated_at: string }
+export type BankAccountInput = { id?: string; code: string; bank_name_th: string; bank_name_en: string; account_no: string; account_name: string; branch?: string | null; logo_url?: string | null;
+  instructions_th?: string | null; instructions_en?: string | null; gl_account_code: string | null; sort_order?: number; active?: boolean; show_to_customers?: boolean; display_name?: string | null; description?: string | null; account_type?: string | null };
+export type CashWalletInput = { id?: string; code: string; name: string; description?: string | null; gl_account_code: string; sort_order?: number; active?: boolean };
 
 // ---------------------------------------------------------------- idempotency keys
 export const newKey = (): string => {
@@ -123,6 +130,16 @@ export const wallet = {
 export const walletAdmin = {
   policies: (search?: string, ids?: string[]) => rpc<PolicyRow[]>('finance_customer_policies', { p_ids: ids ?? null, p_search: search || null, p_limit: 200 }),
   setPolicy: (customer: string, policy: 'partial' | 'full', reason: string) => rpc<{ id: string; payment_policy: string; changed: boolean }>('finance_set_payment_policy', { p_customer: customer, p_policy: policy, p_reason: reason }),
+  // ---- financial accounts (migration 20261130100000)
+  saveBankAccount: (b: BankAccountInput) => rpc<BankAccountRow>('finance_bank_account_save', { p: b }),
+  setBankAccount: (id: string, patch: { active?: boolean; show?: boolean; sort_order?: number }) => rpc<BankAccountRow>('finance_bank_account_set', { p_id: id, p_active: patch.active ?? null, p_show: patch.show ?? null, p_sort_order: patch.sort_order ?? null }),
+  async cashWallets(): Promise<CashWalletRow[]> {
+    const r = await supabase.from('finance_cash_wallets').select('*').order('sort_order').order('code');
+    if (r.error) throw new ShopError(r.error.message, r.error.code === '42P01' || /does not exist|schema cache/i.test(r.error.message) ? 'NOT_INSTALLED' : 'ERROR');
+    return r.data as CashWalletRow[];
+  },
+  saveCashWallet: (w: CashWalletInput) => rpc<CashWalletRow>('finance_cash_wallet_save', { p: w }),
+  setCashWallet: (id: string, patch: { active?: boolean; sort_order?: number }) => rpc<CashWalletRow>('finance_cash_wallet_set', { p_id: id, p_active: patch.active ?? null, p_sort_order: patch.sort_order ?? null }),
   linkQrBank: (account: string, bank: string | null) => rpc<{ id: string; bank_account_id: string | null; changed: boolean }>('finance_set_payment_account_bank', { p_account: account, p_bank: bank }),
   payments: (p: { kind?: string; status?: string; bank?: string; search?: string; limit?: number; offset?: number }) =>
     rpc<{ total: number; items: PaymentRow[] }>('finance_payments_overview', { p_kind: p.kind || null, p_status: p.status || null, p_bank: p.bank || null, p_search: p.search || null, p_limit: p.limit ?? 50, p_offset: p.offset ?? 0 }),

@@ -728,3 +728,26 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
   .pq-actions .btn { justify-content: center; }
   .pq-filters { grid-template-columns: 1fr 1fr; }
 }
+/* Financial accounts (Payments & wallet → Financial accounts) */
+.fa-h { font-size: 17px; margin: 0 0 2px; }
+.fa-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.fa-kind { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.fa-kind.bank { background: var(--brand-soft); color: var(--brand-text); } .fa-kind.qr { background: var(--info-soft, var(--brand-soft)); color: var(--text); border-color: var(--border-strong); } .fa-kind.cash { background: var(--good-soft); color: var(--good-text); }
+.fa-ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; } .fa-ico.qr { background: var(--surface-3); color: var(--text); } .fa-ico.cash { background: var(--good-soft); color: var(--good-text); }
+.fa-table td { vertical-align: middle; } .fa-table td:first-child { min-width: 220px; } .fa-table td:nth-child(4) { min-width: 170px; } .fa-table tr.fa-off td { color: var(--text-2); } .fa-table tr.fa-off b { font-weight: 500; }
+.fa-fit { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; padding: 6px 10px; border-radius: 8px; }
+.fa-fit.good { background: var(--good-soft); color: var(--good-text); } .fa-fit.warn { background: var(--warn-soft); color: var(--warn-text); } .fa-fit.bad { background: var(--crit-soft); color: var(--crit-text); }
+.fa-fit-mini { font-size: 11.5px; margin-top: 2px; display: flex; gap: 4px; align-items: center; } .fa-fit-mini.warn { color: var(--warn-text); } .fa-fit-mini.bad { color: var(--crit-text); }
+.fa-coa-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); }
+.fa-coa-row { display: flex; gap: 10px; align-items: center; padding: 7px 10px; cursor: pointer; border-bottom: 1px solid var(--hairline); font-size: 13px; } .fa-coa-row:last-child { border-bottom: 0; }
+.fa-coa-row:hover { background: var(--surface-3); } .fa-coa-row.on { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); } .fa-coa-row.no { color: var(--text-2); }
+.fa-coa-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; } .fa-coa-row .sub { font-size: 11.5px; } .fa-coa-empty { padding: 10px; }
+.fa-coa-chosen { font-size: 13px; }
+.fa-switch-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.fa-lock { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--text-2); flex: none; }
+.fa-choice { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.fa-choice:hover { border-color: var(--brand); background: var(--brand-soft); } .fa-choice:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.fa-choice > span:last-child { display: flex; flex-direction: column; gap: 2px; } .fa-choice .muted { font-size: 12.5px; }
+.fa-choice-ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; } .fa-choice-ico.bank { background: var(--brand-soft); color: var(--brand-text); } .fa-choice-ico.qr { background: var(--surface-3); } .fa-choice-ico.cash { background: var(--good-soft); color: var(--good-text); }
+.fa-dl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; font-size: 13.5px; } .fa-dl dt { color: var(--text-2); } .fa-dl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .fa-dl { grid-template-columns: 1fr; gap: 2px; } }
