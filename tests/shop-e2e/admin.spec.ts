@@ -85,7 +85,7 @@ test.describe('orders', () => {
     const a = seed(fake, 'admin-order-005'); seed(fake, 'admin-order-006'); fake.setStatus(a, 'shipped');
     await page.reload(); await expect(page.getByRole('heading', { name: 'Online shop' })).toBeVisible();
     await expect(page.getByRole('row')).toHaveCount(3);                                       // header + 2
-    await page.getByRole('button', { name: /^Shipped/ }).click();
+    await page.getByRole('tab', { name: /^Shipped/ }).click();
     await expect(page.getByRole('row')).toHaveCount(2);
   });
 });
