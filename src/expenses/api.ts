@@ -34,7 +34,7 @@ export interface Claim {
   reviewed_at: string | null; review_note: string | null; posted_at: string | null; posting_date: string | null; journal_no: string | null; posted_ref: string | null;
   cancelled_at: string | null; cancel_reason: string | null; reversal_journal_no: string | null; created_at: string;
   /** the catalogue product (public.sku_registry), the bank account a transfer / QR was paid from, the queued journal and the bank movement */
-  sku_code?: string | null; bank_account_id?: string | null; gl_queue_id?: string | null; bank_txn_id?: string | null; reviewed_by?: string | null; posted_by?: string | null;
+  sku_code?: string | null; bank_account_id?: string | null; cash_wallet_id?: string | null; cash_txn_id?: string | null; gl_queue_id?: string | null; bank_txn_id?: string | null; reviewed_by?: string | null; posted_by?: string | null;
   category?: Pick<Category, 'code' | 'name_en' | 'name_th' | 'icon'> | null;
 }
 export interface DashboardData {
@@ -51,6 +51,8 @@ export interface ProductOption { sku_code: string; name_th: string; name_en: str
 /** an active bank account, enough to tell them apart */
 export interface BankOption { id: string; code: string; bank_name_th: string; bank_name_en: string; account_name: string; last4: string; active: boolean }
 export const needsBank = (m: PayMethod) => m === 'bank_transfer' || m === 'qr';
+/** An active cash wallet a cash expense may name (migration 20261130110000): code and name only, never a balance. */
+export interface CashOption { id: string; code: string; name: string }
 export const bankLabel = (lang: string, b?: Pick<BankOption, 'code' | 'bank_name_th' | 'bank_name_en' | 'last4' | 'account_name'> | null, long = false) =>
   (b ? `${b.code} · ${lang === 'th' ? b.bank_name_th : b.bank_name_en} ••${b.last4}${long ? ` (${b.account_name})` : ''}` : '');
 export const CLASS_META: Record<ProductOption['sku_category'], { en: string; th: string }> = {
@@ -122,6 +124,10 @@ export async function loadProducts(): Promise<ProductOption[]> {
   const r = await supabase.rpc('expense_product_options');
   return r.error ? [] : ((r.data ?? []) as ProductOption[]);
 }
+export async function loadCashWallets(): Promise<CashOption[]> {
+  const r = await supabase.rpc('expense_cash_options');
+  return r.error ? [] : ((r.data ?? []) as CashOption[]);
+}
 export async function loadBanks(): Promise<BankOption[]> {
   const r = await supabase.rpc('expense_bank_options');
   return r.error ? [] : ((r.data ?? []) as BankOption[]);
@@ -155,12 +161,14 @@ export interface ClaimInput {
   vendor?: string; vendorTaxId?: string; referenceNo?: string; notes?: string;
   /** product of the catalogue (null: none); bank account for a transfer / QR */
   sku?: string | null; bankAccountId?: string | null;
+  /** the cash wallet a cash expense was paid from (null: cash on hand, no wallet) */
+  cashWalletId?: string | null;
 }
 export async function saveClaim(i: ClaimInput): Promise<Claim> {
   const r = await supabase.rpc('expense_save', {
     p_id: i.id ?? null, p_expense_date: i.expenseDate, p_category: i.categoryId, p_description: i.description, p_amount: i.amount, p_tax_type: i.taxType, p_payment_method: i.paymentMethod,
     p_vendor: i.vendor ?? null, p_vendor_tax_id: i.vendorTaxId ?? null, p_reference_no: i.referenceNo ?? null, p_notes: i.notes ?? null,
-    p_sku: i.sku || null, p_bank_account: needsBank(i.paymentMethod) ? i.bankAccountId || null : null,
+    p_sku: i.sku || null, p_bank_account: needsBank(i.paymentMethod) ? i.bankAccountId || null : null, p_cash_wallet: i.paymentMethod === 'cash' ? i.cashWalletId || null : null,
   });
   return must(r) as Claim;
 }
@@ -220,6 +228,8 @@ export interface PostPreview {
   by_method: { method: PayMethod; n: number; amount: number }[];
   /** per bank: money going out and (for people who may see it) the balance now */
   by_bank: { bank_account_id: string; code: string; bank_name_th: string; bank_name_en: string; last4: string; n: number; out: number; balance: number | null }[];
+  /** per cash wallet (migration 20261130110000; absent before it) */
+  by_cash?: { cash_wallet_id: string; code: string; name: string; n: number; out: number; balance: number | null }[];
 }
 export interface PostedItem { id: string; result: 'posted' | 'already_posted'; expense_no: string; amount: number; description?: string; bank_txn_no?: string | null; bank_out?: number | null; bank_balance_after?: number | null }
 export interface FailedItem { id: string; code: string; reason: string; expense_no: string | null; description: string | null; amount: number | null }
@@ -234,6 +244,7 @@ export const reverseClaim = async (id: string, reason: string) =>
 const PROBLEM_TH: Record<string, string> = {
   EXP_ALREADY_POSTED: 'ลงบัญชีไปแล้ว', EXP_CANCELLED: 'รายการนี้ถูกยกเลิกแล้ว', EXP_SENT_BACK: 'ส่งกลับให้พนักงานแก้ไขอยู่', EXP_STATUS: 'สถานะนี้ลงบัญชีไม่ได้',
   EXP_FUTURE_DATE: 'วันที่จ่ายเงินเป็นวันในอนาคต', EXP_BAD_AMOUNT: 'จำนวนเงิน / VAT / ภาษีหัก ณ ที่จ่ายไม่สอดคล้องกัน', EXP_NOT_MAPPED: 'หมวดหมู่นี้ยังไม่ได้ผูกกับผังบัญชี (ตั้งค่า → หมวดหมู่)',
+  EXP_CASH_INACTIVE: 'กระเป๋าเงินสดที่เลือกปิดใช้งานแล้ว (เปิดรายการแล้วเลือกกระเป๋าใหม่)',
   EXP_BANK_REQUIRED: 'ยังไม่ได้เลือกบัญชีธนาคารที่ใช้จ่าย (เปิดรายการแล้วแก้ไข)', EXP_BANK_INACTIVE: 'บัญชีธนาคารนี้ปิดใช้งานแล้ว', EXP_NOT_FOUND: 'ไม่พบรายการ',
   EXP_ALREADY_REVERSED: 'กลับรายการไปแล้ว', EXP_LEDGER_DEVICE: 'รายการนี้ลงบัญชีด้วยเครื่องบัญชีแบบเดิม ต้องกลับรายการที่เครื่องบัญชี',
 };

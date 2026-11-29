@@ -12,8 +12,8 @@ import { Badge, Banner, Button, Card, ErrText, PageHead, Tabs } from '../ui/kit'
 import { BrandMark } from '../ui/Brand';
 import { BRAND } from '../brand';
 import {
-  STATUS_META, canDo, dashboard, loadBanks, loadCategories, loadProducts, loadSettings, myRole, useT,
-  type BankOption, type Category, type Claim, type ExpenseCap, type ExpenseRole, type ProductOption, type Settings, type Status,
+  STATUS_META, canDo, dashboard, loadBanks, loadCashWallets, loadCategories, loadProducts, loadSettings, myRole, useT,
+  type BankOption, type CashOption, type Category, type Claim, type ExpenseCap, type ExpenseRole, type ProductOption, type Settings, type Status,
 } from './api';
 import { ExpenseCtx, useExpense } from './parts';
 import { DailySheet } from './DailySheet';
@@ -24,9 +24,10 @@ import { SettingsPanel } from './SettingsPanel';
 import { Reports } from './Reports';
 import { PostQueue } from './PostQueue';
 import { BankBooks } from '../finance/BankBooks';
+import { CashBooks } from '../finance/CashBooks';
 
 type Tab = 'new' | 'mine' | 'overview' | 'post' | 'banks' | 'reports' | 'settings';
-interface Boot { role: ExpenseRole | null; categories: Category[]; settings: Settings | null; products: ProductOption[]; banks: BankOption[] }
+interface Boot { role: ExpenseRole | null; categories: Category[]; settings: Settings | null; products: ProductOption[]; banks: BankOption[]; cash: CashOption[] }
 
 export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalone' }) {
   const T = useT();
@@ -38,9 +39,9 @@ export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalon
   const load = useCallback(async () => {
     try {
       const role = await myRole();
-      if (!role) { setBoot({ role: null, categories: [], settings: null, products: [], banks: [] }); return; }
-      const [categories, settings, products, banks] = await Promise.all([loadCategories(), loadSettings(), loadProducts(), loadBanks()]);
-      setBoot({ role, categories, settings, products, banks }); setErr('');
+      if (!role) { setBoot({ role: null, categories: [], settings: null, products: [], banks: [], cash: [] }); return; }
+      const [categories, settings, products, banks, cash] = await Promise.all([loadCategories(), loadSettings(), loadProducts(), loadBanks(), loadCashWallets()]);
+      setBoot({ role, categories, settings, products, banks, cash }); setErr('');
     } catch (e) { setErr((e as Error).message); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -54,6 +55,7 @@ export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalon
       role, userId: session?.user.id ?? '', settings: boot.settings, categories: boot.categories, catById: Object.fromEntries(boot.categories.map((c) => [c.id, c])),
       backoffice, reloadConfig: load, can: (cap: ExpenseCap) => canDo(role, cap),
       products: boot.products, productBySku: Object.fromEntries(boot.products.map((p) => [p.sku_code, p])), banks: boot.banks, bankById: Object.fromEntries(boot.banks.map((b) => [b.id, b])),
+      cashWallets: boot.cash, cashById: Object.fromEntries(boot.cash.map((w) => [w.id, w])),
     };
     return <ExpenseCtx.Provider value={value}><Workspace /></ExpenseCtx.Provider>;
   })();
@@ -90,7 +92,7 @@ function Workspace() {
 
   const tabs = [
     { v: 'new' as Tab, label: T('Record expenses', 'บันทึกรายจ่าย') }, { v: 'mine' as Tab, label: T('My expenses', 'รายจ่ายของฉัน') }, { v: 'overview' as Tab, label: T('Overview', 'ภาพรวม') },
-    ...(canPost ? [{ v: 'post' as Tab, label: T('Approve & post', 'อนุมัติและลงบัญชี'), count: open || '' }, { v: 'banks' as Tab, label: T('Bank accounts', 'บัญชีธนาคาร') }] : []),
+    ...(canPost ? [{ v: 'post' as Tab, label: T('Approve & post', 'อนุมัติและลงบัญชี'), count: open || '' }, { v: 'banks' as Tab, label: T('Bank & cash', 'ธนาคารและเงินสด') }] : []),
     ...(can('post') && backoffice ? [{ v: 'reports' as Tab, label: T('Reports', 'รายงาน') }] : []),
     ...(can('config') || can('manage_roles') ? [{ v: 'settings' as Tab, label: T('Settings', 'ตั้งค่า') }] : []),
   ];
@@ -104,7 +106,7 @@ function Workspace() {
       {tab === 'mine' && <Card flush title={T('My expenses', 'รายจ่ายของฉัน')}><ClaimList filters={{ employee: userId }} refreshKey={tick} onOpen={openClaim} empty={<div className="card-b muted">{T('You have not recorded any expenses yet. Use “Record expenses”.', 'คุณยังไม่ได้บันทึกรายจ่าย กดแท็บ “บันทึกรายจ่าย”')}</div>} /></Card>}
       {tab === 'overview' && <Dashboard onOpen={openClaim} refreshKey={tick} />}
       {tab === 'post' && canPost && <PostQueue refreshKey={tick} onOpen={setOpenId} onChanged={refresh} />}
-      {tab === 'banks' && canPost && <BankBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} />}
+      {tab === 'banks' && canPost && <div className="col gap-20"><BankBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} /><CashBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} /></div>}
       {tab === 'reports' && can('post') && backoffice && <Reports />}
       {tab === 'settings' && <SettingsPanel />}
       {openId && <ClaimDrawer id={openId} onClose={() => setOpenId(null)} onChanged={refresh} />}

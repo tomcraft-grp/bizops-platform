@@ -4,7 +4,7 @@
 import type { TaxType } from '../domain/expenseLedger';
 import { needsBank, type Category, type Claim, type PayMethod, type ProductOption, type Status } from './api';
 
-export interface SavedFields { description: string; categoryId: string; amount: number; method: PayMethod; notes: string; sku: string | null; bankId: string }
+export interface SavedFields { description: string; categoryId: string; amount: number; method: PayMethod; notes: string; sku: string | null; bankId: string; walletId?: string }
 export interface SheetRow {
   /** stable React key: stays the same when the row is saved and gets an id */
   key: string;
@@ -17,6 +17,8 @@ export interface SheetRow {
   sku: string | null;
   /** the bank account a transfer / QR payment came from ('' = none chosen) */
   bankId: string;
+  /** the cash wallet a cash payment came from ('' = cash on hand); rows kept by an older version have none */
+  walletId?: string;
   taxType: TaxType;
   /** the category was filled in from a suggestion, so picking another suggestion may replace it */
   auto?: boolean;
@@ -52,19 +54,19 @@ export function shiftDay(key: string, n: number): string {
 
 // ------------------------------------------------------------------------------------------ rows
 /** A new row starts with the payment method (and bank account) of the row above: several transfers from one account are typed quickly. */
-export function blankRow(method: PayMethod, bankId = ''): SheetRow {
-  return { key: newKey(), id: null, status: null, expenseNo: null, description: '', categoryId: '', amount: '', method, notes: '', sku: null, bankId: needsBank(method) ? bankId : '', taxType: 'none', saved: null, base: null };
+export function blankRow(method: PayMethod, bankId = '', walletId = ''): SheetRow {
+  return { key: newKey(), id: null, status: null, expenseNo: null, description: '', categoryId: '', amount: '', method, notes: '', sku: null, bankId: needsBank(method) ? bankId : '', walletId: method === 'cash' ? walletId : '', taxType: 'none', saved: null, base: null };
 }
 export function rowFromClaim(c: Claim): SheetRow {
   const amount = Number(c.amount_paid);
-  const sku = c.sku_code ?? null, bankId = c.bank_account_id ?? '';
+  const sku = c.sku_code ?? null, bankId = c.bank_account_id ?? '', walletId = c.cash_wallet_id ?? '';
   return {
     key: `c-${c.id}`, id: c.id, status: c.status, expenseNo: c.expense_no, description: c.description, categoryId: c.category_id, amount: formatAmount(amount), method: c.payment_method,
-    notes: c.notes ?? '', sku, bankId, taxType: c.tax_type, saved: { description: c.description, categoryId: c.category_id, amount, method: c.payment_method, notes: c.notes ?? '', sku, bankId }, base: c,
+    notes: c.notes ?? '', sku, bankId, walletId, taxType: c.tax_type, saved: { description: c.description, categoryId: c.category_id, amount, method: c.payment_method, notes: c.notes ?? '', sku, bankId, walletId }, base: c,
   };
 }
 /** A row kept in this browser by an earlier version of the app has no product / bank fields yet. */
-export const withDefaults = (r: SheetRow): SheetRow => ({ ...r, sku: r.sku ?? null, bankId: r.bankId ?? '' });
+export const withDefaults = (r: SheetRow): SheetRow => ({ ...r, sku: r.sku ?? null, bankId: r.bankId ?? '', walletId: r.walletId ?? '' });
 /** New rows, drafts and rejected expenses can be changed here. Anything posted (or sent through the old approval step) is locked (the database enforces the same).
  *  "VAT added on top" is edited in the full form: there the amount typed is the price before VAT, here it is the money paid. */
 export const isEditable = (r: SheetRow) => (r.status === null || r.status === 'draft' || r.status === 'rejected') && r.taxType !== 'vat_excluded';
@@ -74,7 +76,8 @@ export function isDirty(r: SheetRow): boolean {
   if (!isEditable(r) || !r.saved) return false;
   const s = r.saved;
   return r.description.trim() !== s.description || r.categoryId !== s.categoryId || parseAmount(r.amount) !== s.amount || r.method !== s.method || r.notes.trim() !== s.notes
-    || (r.sku ?? null) !== (s.sku ?? null) || (needsBank(r.method) ? r.bankId ?? '' : '') !== (needsBank(s.method) ? s.bankId ?? '' : '');
+    || (r.sku ?? null) !== (s.sku ?? null) || (needsBank(r.method) ? r.bankId ?? '' : '') !== (needsBank(s.method) ? s.bankId ?? '' : '')
+    || (r.method === 'cash' ? r.walletId ?? '' : '') !== (s.method === 'cash' ? s.walletId ?? '' : '');
 }
 
 export type RowErrors = Partial<Record<'description' | 'category' | 'amount' | 'notes' | 'bank', 'required' | 'inactive' | 'too_long' | 'invalid' | 'too_big'>>;
@@ -171,7 +174,7 @@ export function fillFromSuggestion(r: SheetRow, s: Suggestion, overwrite: boolea
 export const stashOf = (rows: SheetRow[]) => rows.filter(isDirty);
 /** The day as the server has it (creation order, cancelled left out) with the unsaved rows put back, then one blank row.
  *  An edit to a row that is no longer editable here (sent for approval, cancelled elsewhere) is dropped and counted. */
-export function mergeDay(server: Claim[], stash: SheetRow[], method: PayMethod): { rows: SheetRow[]; dropped: number } {
+export function mergeDay(server: Claim[], stash: SheetRow[], method: PayMethod, defaultWallet = ''): { rows: SheetRow[]; dropped: number } {
   const rows = server.filter((c) => c.status !== 'cancelled').sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).map(rowFromClaim);
   let dropped = 0;
   for (const raw of stash) {
@@ -179,9 +182,9 @@ export function mergeDay(server: Claim[], stash: SheetRow[], method: PayMethod):
     if (s.id === null) { rows.push(s); continue; }
     const i = rows.findIndex((r) => r.id === s.id);
     if (i < 0 || !isEditable(rows[i])) { dropped++; continue; }
-    rows[i] = { ...rows[i], description: s.description, categoryId: s.categoryId, amount: s.amount, method: s.method, notes: s.notes, auto: s.auto, sku: s.sku, bankId: s.bankId };
+    rows[i] = { ...rows[i], description: s.description, categoryId: s.categoryId, amount: s.amount, method: s.method, notes: s.notes, auto: s.auto, sku: s.sku, bankId: s.bankId, walletId: s.walletId };
   }
   const last = rows[rows.length - 1];
-  rows.push(blankRow(last?.method ?? method, last?.bankId ?? ''));
+  rows.push(blankRow(last?.method ?? method, last?.bankId ?? '', last ? last.walletId ?? '' : defaultWallet));
   return { rows, dropped };
 }

@@ -48,7 +48,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   const T = useT();
   const lang = useLang();
   const confirm = useConfirm();
-  const { userId, categories, catById, settings, products, productBySku, banks, bankById } = useExpense();
+  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById } = useExpense();
   const today = dayKey(new Date());
   const [day, setDay] = useState(today);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -75,6 +75,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   }), [suggestions, catById, lang]);
   /** a single active bank account is chosen for you; with several, you choose */
   const defaultBank = banks.length === 1 ? banks[0].id : '';
+  const defaultWallet = cashWallets[0]?.id ?? '';
 
   // ---------------------------------------------------------------- loading
   const loadHistory = useCallback(() => {
@@ -93,7 +94,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       // read the stash only now: rows typed while the request was out are in it too
       const cur = sheetRef.current?.day === d ? sheetRef.current.rows : [];
       const live = sheetRef.current?.day === d ? stashOf(cur) : readStash(userId, d);
-      const merged = mergeDay(rows, live, 'cash');
+      const merged = mergeDay(rows, live, 'cash', defaultWallet);
       // rows already on screen keep their React key, so a background reload never remounts a row (a choice made at that moment would be lost)
       const keyOf = new Map(cur.filter((r) => r.id).map((r) => [r.id, r.key]));
       const lastCur = cur[cur.length - 1], keep = merged.rows.map((r) => (r.id && keyOf.has(r.id) ? { ...r, key: keyOf.get(r.id)! } : r));
@@ -127,7 +128,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     if (!rows) return;
     const last = rows[rows.length - 1];
     if (last && isBlank(last) && isEditable(last)) { itemRefs.current[last.key]?.focus(); return; }
-    const r = blankRow(last?.method ?? 'cash', last?.bankId || defaultBank);
+    const r = blankRow(last?.method ?? 'cash', last?.bankId || defaultBank, last ? last.walletId ?? '' : defaultWallet);
     focusNext.current = r.key;
     setRows((rs) => [...rs, r]);
   };
@@ -145,7 +146,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     clearErr(r.key, 'description'); if (m) clearErr(r.key, 'category');
   };
   const changeMethod = (r: SheetRow, m: PayMethod) => {
-    patch(r.key, { method: m, bankId: needsBank(m) ? r.bankId || defaultBank : '' });
+    patch(r.key, { method: m, bankId: needsBank(m) ? r.bankId || defaultBank : '', walletId: m === 'cash' ? r.walletId || defaultWallet : '' });
     clearErr(r.key, 'bank');
   };
 
@@ -191,7 +192,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
             id: r.id, expenseDate: cur.day, categoryId: r.categoryId, description: r.description.trim(), amount: parseAmount(r.amount)!,
             taxType: r.id ? r.taxType : newRowTaxType(catById[r.categoryId], settings.vat_registered), paymentMethod: r.method,
             vendor: r.base?.vendor ?? '', vendorTaxId: r.base?.vendor_tax_id ?? '', referenceNo: r.base?.reference_no ?? '', notes: r.notes.trim(),
-            sku: r.sku, bankAccountId: r.bankId,
+            sku: r.sku, bankAccountId: r.bankId, cashWalletId: r.walletId || null,
           });
           ok++;
           // the row keeps its place and key; from now on it is that claim (a second save updates it)
@@ -212,7 +213,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   const removeRow = async (r: SheetRow) => {
     if (busyRef.current) return;
     if (r.id === null) {
-      setRows((rs) => { const left = rs.filter((x) => x.key !== r.key); return left.some((x) => isEditable(x) && isBlank(x)) ? left : [...left, blankRow(r.method, r.bankId)]; });
+      setRows((rs) => { const left = rs.filter((x) => x.key !== r.key); return left.some((x) => isEditable(x) && isBlank(x)) ? left : [...left, blankRow(r.method, r.bankId, r.walletId ?? '')]; });
       setErrs((e) => ({ ...e, [r.key]: {} }));
       return;
     }
@@ -226,7 +227,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     busyRef.current = true;
     try {
       await cancelClaim(r.id, x.reason);
-      setRows((rs) => { const left = rs.filter((y) => y.key !== r.key); return left.length ? left : [blankRow(r.method, r.bankId)]; });
+      setRows((rs) => { const left = rs.filter((y) => y.key !== r.key); return left.length ? left : [blankRow(r.method, r.bankId, r.walletId ?? '')]; });
       toast('success', T('Removed', 'ลบรายการแล้ว'));
       onChanged();
     } catch (e) { toast('error', (e as Error).message); } finally { busyRef.current = false; }
@@ -293,7 +294,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                 <span className="xs-n" role="cell">{i + 1}</span>
                 <span role="cell" className="xs-item"><b className="xs-lt"><span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
                 <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
-                <span role="cell" className="xs-method">{methodLabel(r.method)}{needsBank(r.method) && r.bankId && <small className="muted xs-bankline">{bankLabel(lang, bankById[r.bankId]) || T('bank account', 'บัญชีธนาคาร')}</small>}</span>
+                <span role="cell" className="xs-method">{methodLabel(r.method)}{needsBank(r.method) && r.bankId && <small className="muted xs-bankline">{bankLabel(lang, bankById[r.bankId]) || T('bank account', 'บัญชีธนาคาร')}</small>}{r.method === 'cash' && r.walletId && <small className="muted xs-bankline">{cashById[r.walletId]?.name ?? T('cash wallet', 'กระเป๋าเงินสด')}</small>}</span>
                 <span role="cell" className="xs-amt num"><b>{n !== null ? formatAmount(n) : r.amount}</b></span>
                 <span role="cell" className="xs-notes muted">{r.notes}</span>
                 <span role="cell" className="xs-act"><Button size="sm" variant="ghost" icon aria-label={T('Open details', 'ดูรายละเอียด')} title={T('Open details', 'ดูรายละเอียด')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button></span>
@@ -327,6 +328,13 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                         <option value="">{T('Bank account…', 'เลือกบัญชีธนาคาร…')}</option>
                         {banks.map((b) => <option key={b.id} value={b.id}>{bankLabel(lang, b)}</option>)}
                         {r.bankId && !bankById[r.bankId] && <option value={r.bankId}>{T('(account no longer active)', '(บัญชีปิดใช้แล้ว)')}</option>}
+                      </select>)}
+                    {r.method === 'cash' && (cashWallets.length > 0 || !!r.walletId) && (
+                      <select className="select xs-bank" value={r.walletId ?? ''} disabled={!edit} data-testid="xs-cash" aria-label={T(`Cash wallet, row ${i + 1}`, `กระเป๋าเงินสด แถว ${i + 1}`)}
+                        onChange={(ev) => patch(r.key, { walletId: ev.target.value })}>
+                        <option value="">{T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
+                        {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                        {r.walletId && !cashById[r.walletId] && <option value={r.walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
                       </select>)}
                     {e.bank && <span className="exp-err">{errText('bank', e.bank)}</span>}
                   </span>

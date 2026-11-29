@@ -172,3 +172,37 @@ test('Thai, axe in light and dark theme, and a phone: nothing in English left on
   if (process.env.FA_SHOTS) { await page.screenshot({ path: `${process.env.FA_SHOTS}/fa-390.png`, fullPage: true }); }
   expect(errors).toEqual([]);
 });
+
+test('cash books: opening balance once, a cash count that is short records the difference, the ledger shows each movement; a viewer only reads', async ({ page }) => {
+  const fake = new FakeShop();
+  fake.w.cashWallets.push({ id: 'cash-shop', code: 'SHOP', name: 'Shop cash', description: null, gl_account_code: '1100', sort_order: 10, active: true, created_at: '', updated_at: '' });
+  const { errors } = await open(page, fake);
+  const books = page.getByTestId('cash-books');
+  await expect(books.getByTestId('cb-card')).toContainText('no opening balance yet');
+  await books.getByTestId('cb-opening').click();
+  await page.locator('.modal').getByLabel('Amount (฿)').fill('5000'); await page.getByTestId('cb-save').click();
+  await expect(books.getByTestId('cb-balance')).toHaveText(/5,000/);
+  await expect(books.getByTestId('cb-opening')).toHaveCount(0);                                        // once only
+  // the drawer holds 4,950: short by 50
+  await books.getByTestId('cb-adjust').click();
+  const m = page.locator('.modal');
+  await m.getByLabel('Cash counted (฿)').fill('4950');
+  await expect(m.getByTestId('cb-diff')).toContainText('Short by');
+  await m.getByLabel('Reason (required)').fill('short'); await page.getByTestId('cb-save').click();
+  await expect(m).toBeVisible();                                                                        // the reason is too short: nothing sent
+  expect(fake.w.cashTxns).toHaveLength(1);
+  await m.getByLabel('Reason (required)').fill('Counted at closing, 50 missing'); await page.getByTestId('cb-save').click();
+  await expect(books.getByTestId('cb-balance')).toHaveText(/4,950/);
+  expect(fake.w.cashTxns.map((t) => [t.txn_type, t.direction, t.amount])).toEqual([['OPENING', 'in', 5000], ['ADJUSTMENT', 'out', 50]]);
+  const ledger = books.getByTestId('cb-ledger');
+  await expect(ledger.locator('tbody tr')).toHaveCount(2);
+  await expect(ledger.locator('tbody tr').first()).toContainText('Cash count adjustment');
+  await expect(books).toContainText('Cash book check: every balance equals the sum of its movements');
+  expect(errors).toEqual([]);
+  // a viewer sees the balance, cannot change it
+  const fake2 = new FakeShop(); fake2.w.cashWallets.push({ ...fake.w.cashWallets[0] }); fake2.w.cashTxns = fake.w.cashTxns.map((t) => ({ ...t }));
+  const page2 = await page.context().newPage();
+  await open(page2, fake2, 'viewer');
+  await expect(page2.getByTestId('cash-books').getByTestId('cb-balance')).toHaveText(/4,950/);
+  await expect(page2.getByTestId('cb-adjust')).toHaveCount(0); await expect(page2.getByTestId('cb-opening')).toHaveCount(0);
+});

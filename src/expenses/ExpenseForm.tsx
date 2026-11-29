@@ -13,11 +13,13 @@ const todayKey = () => dayKey(new Date());
 export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { claim?: Claim; existing?: Attachment[]; /** the day a new expense starts on (the daily sheet's day) */ defaultDate?: string; onDone: (c: Claim, submitted: boolean) => void }) {
   const T = useT();
   const lang = useLang();
-  const { categories, catById, settings, products, productBySku, banks, bankById } = useExpense();
+  const { categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById } = useExpense();
   const active = useMemo(() => categories.filter((c) => c.active), [categories]);
   const [catId, setCatId] = useState(claim?.category_id ?? '');
   const [sku, setSku] = useState<string>(claim?.sku_code ?? '');
   const [bankId, setBankId] = useState<string>(claim?.bank_account_id ?? (banks.length === 1 ? banks[0].id : ''));
+  // the cash wallet: what the claim had, else the first active wallet ('' = cash on hand, no wallet)
+  const [walletId, setWalletId] = useState<string>(claim ? claim.cash_wallet_id ?? '' : cashWallets[0]?.id ?? '');
   const [amount, setAmount] = useState(claim ? String(claim.tax_type === 'vat_excluded' ? Number(claim.amount_paid) - Number(claim.vat_amount) : claim.amount_paid) : '');
   const [date, setDate] = useState(claim?.expense_date ?? defaultDate ?? todayKey());
   const [method, setMethod] = useState<PayMethod>(claim?.payment_method ?? 'cash');
@@ -89,7 +91,7 @@ export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { cla
     setBusy('draft');
     try {
       const c = await saveClaim({ id: claim?.id, expenseDate: date, categoryId: catId, description: desc, amount: num, taxType, paymentMethod: method, vendor, vendorTaxId: taxId, referenceNo: ref, notes,
-        sku: sku || null, bankAccountId: bankId || null });
+        sku: sku || null, bankAccountId: bankId || null, cashWalletId: walletId || null });
       const failed: string[] = [];
       for (const f of files) { try { await addAttachment(c, f); } catch (e) { failed.push(`${f.name}: ${(e as Error).message}`); } }
       if (failed.length) toast('error', failed[0]);
@@ -139,7 +141,14 @@ export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { cla
           {(Object.keys(METHOD_META) as PayMethod[]).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={m === method} className={cx('exp-method', m === method && 'on')} onClick={() => setMethod(m)}>{lang === 'th' ? METHOD_META[m].th : METHOD_META[m].en}</button>))}
         </div>
-        <div className="muted exp-sub">{method === 'cash' ? T('Paid from: cash on hand', 'เงินออกจาก: เงินสดในมือ') : method === 'card' ? T('Paid by card', 'จ่ายด้วยบัตร') : T('Paid from the bank account below', 'เงินออกจากบัญชีธนาคารด้านล่าง')}</div>
+        <div className="muted exp-sub">{method === 'cash' ? (walletId && cashById[walletId] ? T(`Paid from the cash wallet: ${cashById[walletId].name}`, `เงินออกจากกระเป๋าเงินสด: ${cashById[walletId].name}`) : T('Paid from: cash on hand', 'เงินออกจาก: เงินสดในมือ')) : method === 'card' ? T('Paid by card', 'จ่ายด้วยบัตร') : T('Paid from the bank account below', 'เงินออกจากบัญชีธนาคารด้านล่าง')}</div>
+        {method === 'cash' && (cashWallets.length > 0 || walletId) && <div className="mt8">
+          <Field label={T('Cash wallet', 'กระเป๋าเงินสด')} hint={T('Its balance goes down when the expense is posted.', 'ยอดในกระเป๋าจะลดลงเมื่อรายจ่ายนี้ลงบัญชี')}>
+            <Select value={walletId} data-testid="exp-cash" onChange={(e) => setWalletId(e.target.value)}>
+              <option value="">{T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
+              {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.code})</option>)}
+              {walletId && !cashById[walletId] && <option value={walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
+            </Select></Field></div>}
         {needsBank(method) && <div className="mt8">
           <Field label={T('Bank account (required)', 'บัญชีธนาคาร (จำเป็น)')}>
             <Select value={bankId} data-testid="exp-bank" onChange={(e) => { setBankId(e.target.value); setErrs((x) => ({ ...x, bank: '' })); }}>

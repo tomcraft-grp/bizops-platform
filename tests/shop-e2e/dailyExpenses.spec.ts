@@ -41,6 +41,9 @@ class FakeExpenses {
   role = 'employee';
   /** the bank balances the fake keeps (the real ones come from a ledger) */
   balance: Record<string, number> = { 'bank-scb': 100000, 'bank-bbl': 0 };
+  /** active cash wallets (expense_cash_options) and their balances; empty = no wallet, like a database before 20261130110000 */
+  wallets: { id: string; code: string; name: string }[] = [];
+  cashBalance: Record<string, number> = {};
   private btx = 0;
   /** saving a row with this description fails (once per entry) */
   failOn = new Map<string, number>();
@@ -75,6 +78,7 @@ class FakeExpenses {
       case 'expense_role': return this.role;
       case 'expense_product_options': return this.products;
       case 'expense_bank_options': return BANKS;
+      case 'expense_cash_options': return this.wallets;
       case 'expense_mark_reviewed': { let n = 0; for (const c of this.claims) if ((a.p_ids as string[]).includes(c.id) && ['draft', 'submitted', 'approved'].includes(c.status)) { c.reviewed_at = new Date().toISOString(); n++; } return n; }
       case 'expense_post_preview': {
         const items = this.claims.filter((c) => (a.p_ids as string[]).includes(c.id)).map((c) => ({ id: c.id, expense_no: c.expense_no, description: c.description, expense_date: c.expense_date, amount_paid: c.amount_paid, wht_amount: 0,
@@ -84,7 +88,9 @@ class FakeExpenses {
         const byBank = BANKS.map((b) => ({ b, xs: ok.filter((x) => x.bank_account_id === b.id && ['bank_transfer', 'qr'].includes(String(x.payment_method))) })).filter((x) => x.xs.length)
           .map(({ b, xs }) => ({ bank_account_id: b.id, code: b.code, bank_name_th: b.bank_name_th, bank_name_en: b.bank_name_en, last4: b.last4, n: xs.length, out: xs.reduce((s, x) => s + x.amount_paid, 0), balance: this.balance[b.id] }));
         const methods = [...new Set(ok.map((x) => String(x.payment_method)))].map((m) => ({ method: m, n: ok.filter((x) => x.payment_method === m).length, amount: ok.filter((x) => x.payment_method === m).reduce((s, x) => s + x.amount_paid, 0) }));
-        return { items, missing: 0, ok_count: ok.length, ok_total: ok.reduce((s, x) => s + x.amount_paid, 0), by_method: methods, by_bank: byBank };
+        const byCash = this.wallets.map((w) => ({ w, xs: this.claims.filter((c) => (a.p_ids as string[]).includes(c.id) && !this.problem(c) && c.payment_method === 'cash' && c.cash_wallet_id === w.id) })).filter((x) => x.xs.length)
+          .map(({ w, xs }) => ({ cash_wallet_id: w.id, code: w.code, name: w.name, n: xs.length, out: xs.reduce((s, x) => s + x.amount_paid, 0), balance: this.cashBalance[w.id] ?? 0 }));
+        return { items, missing: 0, ok_count: ok.length, ok_total: ok.reduce((s, x) => s + x.amount_paid, 0), by_method: methods, by_bank: byBank, by_cash: byCash };
       }
       case 'expense_post_bulk': {
         const posted: unknown[] = [], skipped: unknown[] = [], failed: unknown[] = []; let total = 0;
@@ -97,9 +103,11 @@ class FakeExpenses {
           const no = (c.expense_no as string | null) ?? `EXP-2026-${c.id.slice(-6)}`;
           let txn: string | null = null, after: number | null = null;
           if (c.bank_account_id && ['bank_transfer', 'qr'].includes(String(c.payment_method))) { const b = String(c.bank_account_id); this.balance[b] = Math.round((this.balance[b] - c.amount_paid) * 100) / 100; after = this.balance[b]; txn = `BTX-2026-${String(++this.btx).padStart(6, '0')}`; }
-          Object.assign(c, { status: 'posted', expense_no: no, posted_at: new Date().toISOString(), posting_date: c.expense_date, gl_queue_id: `q-${c.id}`, bank_txn_id: txn });
+          let ctx: string | null = null, cafter: number | null = null;
+          if (c.cash_wallet_id && c.payment_method === 'cash') { const w = String(c.cash_wallet_id); this.cashBalance[w] = Math.round(((this.cashBalance[w] ?? 0) - c.amount_paid) * 100) / 100; cafter = this.cashBalance[w]; ctx = `CTX-2026-${String(++this.btx).padStart(6, '0')}`; }
+          Object.assign(c, { status: 'posted', expense_no: no, posted_at: new Date().toISOString(), posting_date: c.expense_date, gl_queue_id: `q-${c.id}`, bank_txn_id: txn, cash_txn_id: ctx });
           total += c.amount_paid;
-          posted.push({ id, result: 'posted', expense_no: no, amount: c.amount_paid, description: c.description, bank_txn_no: txn, bank_out: txn ? c.amount_paid : null, bank_balance_after: after });
+          posted.push({ id, result: 'posted', expense_no: no, amount: c.amount_paid, description: c.description, bank_txn_no: txn, bank_out: txn ? c.amount_paid : null, bank_balance_after: after, cash_txn_no: ctx, cash_out: ctx ? c.amount_paid : null, cash_balance_after: cafter });
         }
         return { posted, skipped, failed, total_posted: total, request: a.p_request };
       }
@@ -119,6 +127,7 @@ class FakeExpenses {
         const fields = { expense_date: String(a.p_expense_date), payment_date: String(a.p_expense_date), category_id: String(catId), description: desc, amount_paid: Math.round(Number(a.p_amount) * 100) / 100,
           payment_method: String(a.p_payment_method), paid_from: a.p_payment_method === 'cash' ? 'cash' : 'bank', notes: (a.p_notes as string | null)?.trim() || null, vendor: (a.p_vendor as string | null) || null, tax_type: String(a.p_tax_type),
           sku_code: (a.p_sku as string | null) ?? null, bank_account_id: bankWay ? (a.p_bank_account as string | null) ?? null : null,
+          cash_wallet_id: a.p_payment_method === 'cash' ? (a.p_cash_wallet as string | null) ?? null : null,
           treatment: STOCK_CATS.some((c) => c.id === catId) ? 'inventory' : 'expense', reviewed_at: null };
         if (!a.p_id) { const c = this.make({ ...fields, status: 'draft' }); this.claims.push(c); return this.withCat(c); }
         const c = this.claims.find((x) => x.id === a.p_id) ?? fail('Expense not found');
@@ -590,5 +599,58 @@ test.describe('item list with category icons (phone)', () => {
     await expect(item(page, 1)).toHaveValue('Coffee');
     await expect(cat(page, 1)).toHaveValue('cat-food');
     await expect(pop(page)).toHaveCount(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------- cash wallets (migration 20261130110000)
+test.describe('cash wallets', () => {
+  test.use({ viewport: { width: 1366, height: 900 } });
+  const WALLETS = [{ id: 'cash-shop', code: 'SHOP', name: 'Shop cash' }, { id: 'cash-del', code: 'DEL', name: 'Delivery cash' }];
+
+  test('a cash row names its wallet (the first one by default), a transfer row never does; Save sends it', async ({ page }) => {
+    const fx = new FakeExpenses(); fx.wallets = WALLETS;
+    await boot(page, fx);
+    const wallet = (n: number) => page.getByLabel(L(`Cash wallet, row ${n}`, `กระเป๋าเงินสด แถว ${n}`));
+    await fillRow(page, 1, { item: 'Ice', cat: 'cat-food', amount: '60' });
+    await expect(wallet(1)).toHaveValue('cash-shop');
+    await wallet(1).selectOption('cash-del');
+    await amount(page, 1).press('Enter');
+    await expect(wallet(2)).toHaveValue('cash-del');                                   // a new row keeps the wallet of the row above
+    await fillRow(page, 2, { item: 'Tape', cat: 'cat-food', amount: '40', method: 'bank_transfer' });
+    await expect(wallet(2)).toHaveCount(0);
+    await bankSel(page, 2).selectOption('bank-scb');
+    await saveBtn(page).click();
+    await expect.poll(() => fx.calls.filter((c) => c.fn === 'expense_save').length).toBe(2);
+    const saves = fx.calls.filter((c) => c.fn === 'expense_save').map((c) => c.args);
+    expect(saves.find((s) => s.p_description === 'Ice')).toMatchObject({ p_payment_method: 'cash', p_cash_wallet: 'cash-del' });
+    expect(saves.find((s) => s.p_description === 'Tape')).toMatchObject({ p_payment_method: 'bank_transfer', p_bank_account: 'bank-scb', p_cash_wallet: null });
+  });
+
+  test('no wallet set up: no wallet picker, cash is saved as before (cash on hand)', async ({ page }) => {
+    const fx = await boot(page);
+    await fillRow(page, 1, { item: 'Ice', cat: 'cat-food', amount: '60' });
+    await expect(page.getByTestId('xs-cash')).toHaveCount(0);
+    await saveBtn(page).click();
+    await expect.poll(() => fx.calls.filter((c) => c.fn === 'expense_save').length).toBe(1);
+    expect(fx.calls.find((c) => c.fn === 'expense_save')!.args).toMatchObject({ p_payment_method: 'cash', p_cash_wallet: null });
+  });
+
+  test('approve & post: the confirmation shows the wallet, its balance now and after; posting lowers it once', async ({ page }) => {
+    const fx = new FakeExpenses(); fx.role = 'manager'; fx.wallets = WALLETS; fx.cashBalance = { 'cash-shop': 2000 };
+    fx.seed({ description: 'Ice', amount_paid: 300, cash_wallet_id: 'cash-shop' });
+    fx.seed({ description: 'Bus fare', amount_paid: 50 });                                   // cash without a wallet: no wallet line
+    const shop = new FakeShop();
+    await shop.install(page); await fx.install(page);
+    await page.addInitScript(() => { try { localStorage.setItem('bizops.expenses.guide.v2', '1'); } catch { /* ignore */ } });
+    await page.goto('/#/my-expenses');
+    await expect(page.getByTestId('pq-row').first()).toBeVisible();
+    await page.getByTestId('pq-all').click(); await page.getByTestId('pq-post').click();
+    const cash = page.getByTestId('pq-preview').getByTestId('pq-cash');
+    await expect(cash).toContainText('Shop cash'); await expect(cash).toContainText('2,000'); await expect(cash).toContainText('1,700');
+    await expect(cash.locator('tbody tr')).toHaveCount(1);
+    await page.getByTestId('pq-confirm').dblclick();
+    await expect(page.getByTestId('pq-result').getByTestId('pq-res-posted')).toHaveText('2');
+    expect(fx.cashBalance['cash-shop']).toBe(1700);
+    expect(fx.calls.filter((c) => c.fn === 'expense_post_bulk')).toHaveLength(1);
   });
 });

@@ -47,10 +47,29 @@ Rollback: `supabase/rollbacks/20261130100000_financial_accounts_down.sql` (refus
 finance_bank_accounts` = both true for SCB/BBL. 4. Publish the app. 5. On the page: link SCB and BBL to their ledger accounts,
 link the KASIKORN QR to the bank that receives it, add the cash wallets.
 
+## Cash wallet balances (migration `20261130110000_cash_wallet_ledger.sql`)
+
+- **Cash ledger** per wallet, built like the bank ledger: `finance_cash_transactions` (append-only, balance before/after,
+  idempotency key) and `finance_cash_balances` (changes only through `finance_cash_apply()`). Types: OPENING (once), ADJUSTMENT
+  (cash count, reason ≥ 10 characters), EXPENSE, EXPENSE_REVERSAL.
+- **Where**: Payments & wallet → Financial accounts (under the bank books) and Daily expenses → "Bank & cash" ("ธนาคารและเงินสด").
+  "Opening balance" and "Cash count adjustment" (type the cash counted; the difference is recorded) are for the finance manager / owner.
+  A check shows that every balance equals the sum of its movements.
+- **Expenses**: a cash expense can name its wallet (first active wallet pre-selected, "No wallet (cash on hand)" possible). On
+  "Approve & post" the confirmation shows each wallet with its balance now and after; posting lowers the wallet once
+  (`CASHEXP:<claim>` key) and the journal credits the wallet's own ledger account. Reversing the expense puts the money back with a
+  reversal row. A cash expense without a wallet posts exactly as before (cash role, no cash movement). Old app builds keep working
+  (13-argument `expense_save` keeps the wallet a claim already has).
+- Visibility: finance staff and expense posters (`finance_bank_can_view()`); customers never.
+- Tests: `bash scripts/run-cash-wallet-sql-tests.sh` (40/40, rollback mode) and `bash scripts/run-cash-wallet-down-proof.sh` (rollback proven).
+  Rollback: `supabase/rollbacks/20261130110000_cash_wallet_ledger_down.sql` (refuses once a cash movement exists unless forced) then
+  delete version `20261130110000` from `supabase_migrations.schema_migrations`.
+
 ## Limitations (on purpose, for now)
 
-- Cash wallets are configuration + ledger link. Nothing posts to them yet (cash sales and cash expenses still post to the cash role).
-  Next step: let a cash expense / cash receipt name the wallet, and give wallets a balance like the bank ledger.
+- Cash sales (POS) and cash received at the back office are not posted to a wallet: count the cash and use "Cash count adjustment".
+  A cash count adjustment moves only the cash book (like a bank adjustment); the accountant books a shortage / overage in the ledger.
+- No transfer between wallets or from a wallet to a bank yet (do it as two adjustments with the same reason).
 - Only one QR is offered at checkout (the active default), as before. Several QR choices at checkout would change the checkout flow.
 - QR pictures are read from the shop's own QR (Payment review → Payment account); the app makes a fresh QR with the amount for each
   payment, so no static QR image is stored.
@@ -89,3 +108,9 @@ link the KASIKORN QR to the bank that receives it, add the cash wallets.
 - อย่าลบหรือปิดบัญชีที่ QR ยังผูกอยู่ โดยไม่ย้าย QR ไปบัญชีใหม่ก่อน
 - อย่าสร้างบัญชีธนาคารซ้ำเลขเดิม หรือสร้างบัญชีธนาคารแทน QR
 - อย่าใช้การซ่อนแทนการปิด: ซ่อน = ลูกค้าไม่เห็นแต่พนักงานยังใช้ได้, ปิด = ไม่ใช้กับรายการใหม่เลย (ประวัติยังอยู่ครบทั้งสองแบบ)
+
+**ยอดคงเหลือกระเป๋าเงินสด (ใช้งานอย่างไร)**
+1. ใส่ **ยอดยกมา** ของแต่ละกระเป๋าครั้งเดียว (นับเงินจริงในวันที่เริ่มใช้) ที่ การชำระเงินและกระเป๋าเงิน → บัญชีการเงิน หรือ รายจ่ายประจำวัน → ธนาคารและเงินสด
+2. ตอนบันทึกรายจ่ายที่จ่ายเงินสด ให้เลือก **กระเป๋าเงินสด** ที่จ่ายออกไป ยอดกระเป๋าจะลดลงเมื่อรายจ่ายนั้น "อนุมัติและลงบัญชี" แล้วเท่านั้น
+3. นับเงินสดเป็นประจำ แล้วใช้ **ปรับยอดตามเงินที่นับได้** พิมพ์ยอดที่นับได้ ระบบคำนวณส่วนขาด/เกินให้ (ต้องใส่เหตุผล)
+4. เงินสดจากการขายหน้าร้านยังไม่ถูกบันทึกเข้ากระเป๋าอัตโนมัติ ให้ใช้การปรับยอดตามเงินที่นับได้ไปก่อน

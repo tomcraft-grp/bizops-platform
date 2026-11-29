@@ -14,6 +14,7 @@ import { Badge, Banner, Button, Drawer, Empty, Field, Input, Modal, PageHead, Se
 import { canFinance, finance, FinanceRole } from '../finance/api';
 import { CustomerPaymentHistory } from '../finance/PaymentHistory';
 import { BankBooks } from '../finance/BankBooks';
+import { CashBooks } from '../finance/CashBooks';
 import { ShopError } from '../shop/api';
 import { BankAccountRow, BankReportRow, FinanceSettings, GlRow, LedgerRow, newKey, PaymentRow, Reconciliation, walletAdmin, WalletReconcile, WalletRow } from './api';
 import { PoliciesPanel } from './PolicyAdmin';
@@ -283,6 +284,7 @@ function BanksPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
     <div className="col gap-12">
       <FinancialAccounts role={role} />
       {canFinance(role, 'view') && <BankBooks canManage={manage} />}
+      {canFinance(role, 'view') && <CashBooks canManage={manage} />}
       {settings && manage && <SettingsCard s={settings} T={T} onSaved={load} />}
     </div>
   );

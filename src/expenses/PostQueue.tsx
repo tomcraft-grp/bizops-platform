@@ -4,7 +4,7 @@
 // is posted with its journal and bank movement in one transaction, and a second click, a retry or a second person can never post or
 // deduct twice.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CheckCheck, CircleAlert, Landmark, RotateCcw, Send } from 'lucide-react';
+import { Banknote, CheckCheck, CircleAlert, Landmark, RotateCcw, Send } from 'lucide-react';
 import { toast, useLang } from '../domain/store';
 import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, Select } from '../ui/kit';
 import { cx, dateFmt, dayKey, money } from '../lib/util';
@@ -204,6 +204,13 @@ function PreviewModal({ p, busy, onCancel, onConfirm }: { p: PostPreview; busy: 
             <tbody>{p.by_bank.map((b) => <tr key={b.bank_account_id}><td>{bankLabel(lang, { ...b, account_name: '' })}</td><td className="num">{b.n}</td><td className="num">−{money(Number(b.out))}</td>
               {b.balance !== null && <><td className="num">{money(Number(b.balance))}</td><td className={cx('num', Number(b.balance) - Number(b.out) < 0 && 'exp-err')}><b>{money(Math.round((Number(b.balance) - Number(b.out)) * 100) / 100)}</b></td></>}</tr>)}</tbody></table>
           {p.by_bank.some((b) => b.balance !== null && Number(b.balance) - Number(b.out) < 0) && <div className="muted mt8">{T('A balance below zero usually means the opening balance of that account has not been entered yet (Bank accounts tab).', 'ยอดติดลบมักหมายถึงยังไม่ได้ใส่ยอดยกมาของบัญชีนั้น (แท็บบัญชีธนาคาร)')}</div>}
+        </div>}
+        {(p.by_cash ?? []).length > 0 && <div><div className="lbl-s mb8"><Banknote size={14} />{' '}{T('Cash wallets that will be charged', 'กระเป๋าเงินสดที่จะถูกตัดยอด')}</div>
+          <table className="t compact" data-testid="pq-cash"><thead><tr><th>{T('Wallet', 'กระเป๋า')}</th><th className="num">{T('Items', 'รายการ')}</th><th className="num">{T('Out', 'ตัดออก')}</th>
+            {(p.by_cash ?? []).some((w) => w.balance !== null) && <><th className="num">{T('Balance now', 'ยอดคงเหลือตอนนี้')}</th><th className="num">{T('After posting', 'หลังลงบัญชี')}</th></>}</tr></thead>
+            <tbody>{(p.by_cash ?? []).map((w) => <tr key={w.cash_wallet_id}><td>{w.name} ({w.code})</td><td className="num">{w.n}</td><td className="num">−{money(Number(w.out))}</td>
+              {w.balance !== null && <><td className="num">{money(Number(w.balance))}</td><td className={cx('num', Number(w.balance) - Number(w.out) < 0 && 'exp-err')}><b>{money(Math.round((Number(w.balance) - Number(w.out)) * 100) / 100)}</b></td></>}</tr>)}</tbody></table>
+          {(p.by_cash ?? []).some((w) => w.balance !== null && Number(w.balance) - Number(w.out) < 0) && <div className="muted mt8">{T('A wallet below zero usually means its opening balance has not been entered yet (Bank & cash tab).', 'ยอดกระเป๋าติดลบมักหมายถึงยังไม่ได้ใส่ยอดยกมาของกระเป๋านั้น (แท็บธนาคารและเงินสด)')}</div>}
         </div>}
         {bad.length > 0 && <Banner tone="warn"><b><CircleAlert size={14} />{' '}{T('These will NOT be posted:', 'รายการต่อไปนี้จะไม่ถูกลงบัญชี:')}</b>
           <ul className="exp-list">{bad.map((x) => <li key={x.id}>{x.expense_no ?? T('Draft', 'แบบร่าง')} · {x.description} · {money(Number(x.amount_paid))} — <b>{problemText(lang, x.problem)}</b></li>)}</ul></Banner>}

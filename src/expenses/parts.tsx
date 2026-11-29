@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { Boxes, Bus, Droplets, Fuel, Home, Landmark, Megaphone, Package, Paperclip, Receipt, ShoppingBag, Truck, Users, Utensils, Wifi, Wrench, Zap, type LucideIcon } from 'lucide-react';
 import { Badge } from '../ui/kit';
 import { useLang } from '../domain/store';
-import { STATUS_META, canDo, type BankOption, type Category, type ExpenseCap, type ExpenseRole, type ProductOption, type Settings, type Status } from './api';
+import { STATUS_META, canDo, type BankOption, type CashOption, type Category, type ExpenseCap, type ExpenseRole, type ProductOption, type Settings, type Status } from './api';
 import type { ClaimForPosting } from '../domain/expenseLedger';
 import type { Claim } from './api';
 
@@ -22,6 +22,8 @@ export interface ExpenseCtxValue {
   backoffice: boolean; reloadConfig: () => Promise<void>; can: (cap: ExpenseCap) => boolean;
   /** the active products of the central catalogue and the active bank accounts (empty when the database does not offer them) */
   products: ProductOption[]; productBySku: Record<string, ProductOption>; banks: BankOption[]; bankById: Record<string, BankOption>;
+  /** active cash wallets (empty when there is none, or the database does not have them yet) */
+  cashWallets: CashOption[]; cashById: Record<string, CashOption>;
 }
 export const ExpenseCtx = createContext<ExpenseCtxValue | null>(null);
 export const useExpense = () => { const v = useContext(ExpenseCtx); if (!v) throw new Error('ExpenseCtx missing'); return v; };

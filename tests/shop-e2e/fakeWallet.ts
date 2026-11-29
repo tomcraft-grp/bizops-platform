@@ -41,6 +41,16 @@ export class FakeWallet {
   /** financial accounts (migration 20261130100000): internal cash wallets; faEnabled=false = a database without the migration */
   cashWallets: { id: string; code: string; name: string; description: string | null; gl_account_code: string; sort_order: number; active: boolean; created_at: string; updated_at: string }[] = [];
   faEnabled = true;
+  /** the cash ledger (migration 20261130110000): one list of movements; a balance is the sum of its wallet's movements */
+  cashTxns: { id: string; txn_no: string; wallet: string; txn_type: string; direction: 'in' | 'out'; amount: number; balance_before: number; balance_after: number; value_date: string; created_at: string; note: string | null; key: string }[] = [];
+  cashBal(w: string) { return this.cashTxns.filter((t) => t.wallet === w).reduce((s, t) => Math.round((s + (t.direction === 'in' ? t.amount : -t.amount)) * 100) / 100, 0); }
+  private cashMove(w: string, type: string, dir: 'in' | 'out', amount: number, key: string, note: string | null, date?: string) {
+    const have = this.cashTxns.find((t) => t.key === key); if (have) return have;
+    const before = this.cashBal(w), after = Math.round((before + (dir === 'in' ? amount : -amount)) * 100) / 100;
+    const t = { id: `ctx-${this.cashTxns.length + 1}`, txn_no: `CTX-2026-${String(this.cashTxns.length + 1).padStart(6, '0')}`, wallet: w, txn_type: type, direction: dir, amount, balance_before: before, balance_after: after,
+      value_date: date ?? new Date().toISOString().slice(0, 10), created_at: new Date().toISOString(), note, key };
+    this.cashTxns.push(t); return t;
+  }
   calls: { fn: string; args: Record<string, unknown> }[] = [];
   private keys = new Map<string, { hash: string; out: unknown }>();
   private n = 0;
@@ -327,6 +337,25 @@ export class FakeWallet {
         this.need('manager'); const w = this.cashWallets.find((x) => x.id === a.p_id); if (!w) this.err('Cash wallet not found');
         if (a.p_active != null) w.active = a.p_active as boolean; if (a.p_sort_order != null) w.sort_order = Number(a.p_sort_order);
         return w;
+      }
+      case 'finance_cash_overview': {
+        this.need('viewer');
+        return [...this.cashWallets].sort((x, y) => x.sort_order - y.sort_order).map((w) => ({ id: w.id, code: w.code, name: w.name, gl_account_code: w.gl_account_code, active: w.active, balance: this.cashBal(w.id), updated_at: null,
+          has_opening: this.cashTxns.some((t) => t.wallet === w.id && t.txn_type === 'OPENING'), txns: this.cashTxns.filter((t) => t.wallet === w.id).length,
+          expense_out: this.cashTxns.filter((t) => t.wallet === w.id && t.txn_type === 'EXPENSE').reduce((s, t) => s + t.amount, 0), ledger: this.cashBal(w.id) }));
+      }
+      case 'finance_cash_ledger': {
+        this.need('viewer'); const w = String(a.p_wallet); const items = this.cashTxns.filter((t) => t.wallet === w).reverse();
+        return { balance: this.cashBal(w), total: items.length, items: items.map((t) => ({ ...t, created_by_name: 'Owner', ref_no: null, reversal_of_no: null, reversed_by_no: null, expense: null })) };
+      }
+      case 'finance_cash_opening': {
+        this.need('manager'); const w = String(a.p_wallet);
+        if (this.cashTxns.some((t) => t.wallet === w && t.txn_type === 'OPENING')) this.err('CASH_HAS_OPENING: This wallet already has an opening balance: correct it with an adjustment');
+        return this.cashMove(w, 'OPENING', 'in', Number(a.p_amount), `CASHOPEN:${w}`, (a.p_note as string) || 'Opening balance', String(a.p_date));
+      }
+      case 'finance_cash_adjust': {
+        this.need('manager'); if (String(a.p_reason ?? '').trim().length < 10) this.err('REASON_TOO_SHORT');
+        return this.cashMove(String(a.p_wallet), 'ADJUSTMENT', a.p_direction as 'in' | 'out', Number(a.p_amount), `CASHADJ:${a.p_key}`, String(a.p_reason));
       }
       default: return NOT_HANDLED;
     }
