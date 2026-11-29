@@ -10,7 +10,7 @@ import { t as tl } from '../lib/i18n';
 import { dateTimeFmt, money } from '../lib/util';
 import { roleCode } from '../domain/accounting';
 import { eventLabel, financeNetCredit, planFinanceRow, postFinanceRow, verifyPosted } from '../domain/financeLedger';
-import { Badge, Banner, Button, Drawer, Empty, Field, Input, Modal, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, Textarea, useHas } from '../ui/kit';
+import { Badge, Banner, Button, Drawer, Empty, Field, Input, Modal, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, Textarea, onTabKeys, useHas } from '../ui/kit';
 import { canFinance, finance, FinanceRole } from '../finance/api';
 import { CustomerPaymentHistory } from '../finance/PaymentHistory';
 import { BankBooks } from '../finance/BankBooks';
@@ -416,7 +416,7 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
         </div>
       )}
       <div className="row wrap">
-        <div className="seg"><button className={show === 'pending' ? 'on' : ''} onClick={() => setShow('pending')}>{T('Waiting')}</button><button className={show === 'posted' ? 'on' : ''} onClick={() => setShow('posted')}>{T('Posted')}</button></div>
+        <div className="seg" role="tablist" onKeyDown={onTabKeys}><button type="button" role="tab" aria-selected={show === 'pending'} tabIndex={show === 'pending' ? 0 : -1} className={show === 'pending' ? 'on' : ''} onClick={() => setShow('pending')}>{T('Waiting')}</button><button type="button" role="tab" aria-selected={show === 'posted'} tabIndex={show === 'posted' ? 0 : -1} className={show === 'posted' ? 'on' : ''} onClick={() => setShow('posted')}>{T('Posted')}</button></div>
         {show === 'pending' && <>
           <Field label={T('Post on date (optional)')}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Button variant="primary" disabled={!canPost || !!busy || !ready} loading={busy === 'all'} onClick={() => void postAll()}>{T('Post all that are ready')} ({ready})</Button>

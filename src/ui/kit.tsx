@@ -186,13 +186,62 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   const lang = useLang();
   return <div className="input-icon"><Search /><input className="input" value={value} placeholder={t(lang, placeholder ?? 'Search…')} onChange={(e) => onChange(e.target.value)} /></div>;
 }
-export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { v: T; label: ReactNode }[] }) {
-  const lang = useLang();
-  return <div className="seg" role="tablist">{options.map((o) => <button key={o.v} className={cx(value === o.v && 'on')} onClick={() => onChange(o.v)} role="tab" aria-selected={value === o.v}>{tr(lang, o.label)}</button>)}</div>;
+/**
+ * Arrow keys, Home and End move between the tabs of a tablist and choose the tab reached (WAI-ARIA tabs, automatic activation).
+ * Put it on the element with role="tablist"; it works on any tab buttons directly in it, so hand-written tab rows can use it too.
+ */
+export function onTabKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].filter((b) => b.closest('[role=tablist]') === e.currentTarget);
+  const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const n = tabs.length, to = e.key === 'ArrowRight' ? (at + 1) % n : e.key === 'ArrowLeft' ? (at - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+  if (to < 0) return;
+  e.preventDefault(); tabs[to].focus();
+  if (tabs[to].getAttribute('aria-selected') !== 'true' && !tabs[to].classList.contains('on')) tabs[to].click();
 }
-export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { v: T; label: ReactNode; count?: number | string }[] }) {
-  const lang = useLang();
-  return <div className="tabs" role="tablist">{tabs.map((x) => <button key={x.v} className={cx(value === x.v && 'on')} onClick={() => onChange(x.v)} role="tab">{tr(lang, x.label)}{x.count != null && x.count !== '' && <span className="count">{x.count}</span>}</button>)}</div>;
+/** Only the chosen tab is reached with Tab (the arrow keys go to the others); when none is chosen, the first one is. */
+const tabStop = (on: boolean, i: number, any: boolean) => (on || (!any && i === 0) ? 0 : -1);
+
+/** Small segmented switch for a filter or a view inside a page: the chosen part is a raised white button with a brand outline. */
+export function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { v: T; label: ReactNode; disabled?: boolean }[]; label?: string }) {
+  const lang = useLang(), any = options.some((o) => o.v === value);
+  return <div className="seg" role="tablist" aria-label={label && t(lang, label)} onKeyDown={onTabKeys}>{options.map((o, i) => <button key={o.v} type="button" className={cx(value === o.v && 'on')} onClick={() => onChange(o.v)} role="tab" aria-selected={value === o.v} tabIndex={tabStop(value === o.v, i, any)} disabled={o.disabled}>{tr(lang, o.label)}</button>)}</div>;
+}
+
+/**
+ * The main tabs of a page: rounded buttons on a tray, the chosen one filled with the brand colour and bold.
+ * When the tabs are wider than the screen the row scrolls sideways (finger, or the arrows at the ends) and the chosen tab is kept in view.
+ */
+export function Tabs<T extends string>({ value, onChange, tabs, label }: { value: T; onChange: (v: T) => void; tabs: { v: T; label: ReactNode; count?: number | string; disabled?: boolean }[]; label?: string }) {
+  const lang = useLang(), row = useRef<HTMLDivElement>(null), [ends, setEnds] = useState({ l: false, r: false });
+  const any = tabs.some((x) => x.v === value);
+  const measure = useCallback(() => {
+    const el = row.current; if (!el) return;
+    const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEnds((o) => (o.l === l && o.r === r ? o : { l, r }));
+  }, []);
+  useEffect(() => {
+    const el = row.current; if (!el) return undefined;
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null; ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [measure, tabs.length]);
+  useEffect(() => {   // keep the chosen tab in view, without moving the page up or down
+    const el = row.current, on = el?.querySelector<HTMLElement>('button.on'); if (!el || !on) return;
+    const a = on.offsetLeft - el.offsetLeft, b = a + on.offsetWidth, pad = 40;
+    if (a < el.scrollLeft + pad) el.scrollTo({ left: Math.max(0, a - pad) }); else if (b > el.scrollLeft + el.clientWidth - pad) el.scrollTo({ left: b - el.clientWidth + pad });
+    measure();
+  }, [value, measure]);
+  const slide = (dir: -1 | 1) => { const el = row.current; if (el) el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: 'smooth' }); };
+  return (
+    <div className={cx('tabs-wrap', ends.l && 'more-l', ends.r && 'more-r')}>
+      {ends.l && <span className="tabs-arrow l" aria-hidden onClick={() => slide(-1)}><ChevronLeft size={16} /></span>}
+      <div className="tabs" role="tablist" aria-label={label && t(lang, label)} ref={row} onScroll={measure} onKeyDown={onTabKeys}>
+        {tabs.map((x, i) => <button key={x.v} type="button" className={cx(value === x.v && 'on')} onClick={() => onChange(x.v)} role="tab" aria-selected={value === x.v} tabIndex={tabStop(value === x.v, i, any)} disabled={x.disabled}>{tr(lang, x.label)}{x.count != null && x.count !== '' && <span className="count">{x.count}</span>}</button>)}
+      </div>
+      {ends.r && <span className="tabs-arrow r" aria-hidden onClick={() => slide(1)}><ChevronRight size={16} /></span>}
+    </div>
+  );
 }
 export const Check = ({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children?: ReactNode }) => {
   const lang = useLang();

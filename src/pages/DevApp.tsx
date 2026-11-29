@@ -5,7 +5,7 @@ import { createContext, DragEvent, ReactNode, useCallback, useContext, useEffect
 import { ArrowDown, ArrowUp, Copy, Eye, GripVertical, Monitor, Redo2, Rocket, Save, Smartphone, Tablet, Trash2, Undo2, Upload, CheckCircle2, XCircle, History, ExternalLink, Plus, RotateCcw, Lock, FileText, Database, Table2 } from 'lucide-react';
 import { useDB, toast, useLang } from '../domain/store';
 import { t as tl } from '../lib/i18n';
-import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, PageHead, Select, Tabs, Textarea, Tx, useConfirm } from '../ui/kit';
+import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, PageHead, Select, Tabs, Textarea, Tx, onTabKeys, useConfirm } from '../ui/kit';
 import { AppRole, AvailableView, canDo, CustomerApp, dataSources, Deployment, devapp, LayoutVersion, StaffRow, Template, VersionStatus } from '../devapp/api';
 import { PhonePreview } from '../devapp/Preview';
 import {
@@ -386,7 +386,7 @@ export default function DevApp() {
 
         <section className="dev-canvas card" ref={canvasRef}>
           <div className="row between wrap" style={{ gap: 8, marginBottom: 12 }}>
-            <div className="seg" role="tablist" aria-label={tl(lang, 'Device')}>
+            <div className="seg" role="tablist" aria-label={tl(lang, 'Device')} onKeyDown={onTabKeys}>
               {DEVICES.map((d) => <button key={d.v} type="button" role="tab" aria-selected={device === d.v} className={cx(device === d.v && 'on')} onClick={() => setDevice(d.v)}>{DEVICE_ICON[d.v]} <Tx>{d.label}</Tx></button>)}
             </div>
             {cfg.onboarding.enabled && <Button size="sm" variant="ghost" onClick={() => setIntro(true)}><Eye size={14} /> <Tx>Show intro pop-up</Tx></Button>}
@@ -606,7 +606,7 @@ function GlobalProps({ cfg, disabled, change }: { cfg: LayoutConfig; disabled: b
   const numF = (k: keyof Theme, label: string, lo: number, hi: number) => <Field key={k} label={label}><Input sm type="number" min={lo} max={hi} value={Number(cfg.theme[k])} disabled={disabled} onChange={(e) => change((c) => { (c.theme[k] as number) = Math.max(lo, Math.min(hi, Number(e.target.value) || lo)); }, 'theme.' + k)} /></Field>;
   return (
     <div className="col gap-12">
-      <div className="seg" role="tablist">{(['theme', 'brand', 'nav', 'intro'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={cx(tab === k && 'on')} onClick={() => setTab(k)}><Tx>{k === 'theme' ? 'Theme' : k === 'brand' ? 'Branding' : k === 'nav' ? 'Navigation' : 'Intro'}</Tx></button>)}</div>
+      <div className="seg" role="tablist" onKeyDown={onTabKeys}>{(['theme', 'brand', 'nav', 'intro'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={cx(tab === k && 'on')} onClick={() => setTab(k)}><Tx>{k === 'theme' ? 'Theme' : k === 'brand' ? 'Branding' : k === 'nav' ? 'Navigation' : 'Intro'}</Tx></button>)}</div>
       <div className="muted" style={{ fontSize: 12 }}><Tx>Select a section on the phone to edit it. These settings apply to the whole app.</Tx></div>
       {tab === 'theme' && <>
         <div className="dev-sub"><Tx>Start from a preset</Tx></div>
@@ -990,7 +990,7 @@ function CompareModal({ a, aLabel, b, bLabel, device: d0, memberId, page: p0, on
   return (
     <Modal size="xl" title="Preview & compare" desc="Left: what customers see now. Right: the layout you are working on. Choose any page, or tap the menu inside the phones." onClose={onClose}>
       <div className="row gap-8 wrap mb8">
-        <div className="seg" role="tablist">{DEVICES.map((x) => <button key={x.v} type="button" role="tab" aria-selected={device === x.v} className={cx(device === x.v && 'on')} onClick={() => setDevice(x.v)}>{DEVICE_ICON[x.v]} <Tx>{x.label}</Tx></button>)}</div>
+        <div className="seg" role="tablist" onKeyDown={onTabKeys}>{DEVICES.map((x) => <button key={x.v} type="button" role="tab" aria-selected={device === x.v} className={cx(device === x.v && 'on')} onClick={() => setDevice(x.v)}>{DEVICE_ICON[x.v]} <Tx>{x.label}</Tx></button>)}</div>
         <Select sm style={{ width: 'auto' }} value={page} onChange={(e) => setPage(e.target.value as PageRef)} aria-label={tl(lang, 'Page')}>{pages.map(([ref, label]) => <option key={ref} value={ref}>{label}</option>)}</Select>
       </div>
       <div className="row gap-16 wrap" style={{ alignItems: 'flex-start' }}>
