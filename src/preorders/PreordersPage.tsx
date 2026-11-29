@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, ChevronLeft, ChevronRight, ClipboardList, RefreshCw } from 'lucide-react';
 import { toast, useLang } from '../domain/store';
 import { cx, money } from '../lib/util';
-import { Badge, Banner, Button, Empty, Field, Input, Kpi, PageHead, SearchBox, Select, Skeleton, Switch, Tabs } from '../ui/kit';
+import { Badge, Banner, Button, Empty, Field, Input, Kpi, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, onTabKeys } from '../ui/kit';
 import { isPreorderMissing, pre, type Dashboard, type DayHours, type ListPage, type PreSettings, type Schedule, type SettingsPatch, type StaffNotice, type Staffer } from './api';
 import { FlagPills, OrderCard, PayPill, PreorderDrawer, PrepBar, Section, StatusPill } from './parts';
 import { addDays, FLAGS, preError, timeOf, todayKey, untilText, useTx, whenOf, ACTIVE } from './view';
@@ -238,7 +238,7 @@ function AlertsPanel({ tick, onOpen }: { tick: number; onOpen: (id: string) => v
   return (
     <div className="col gap-12" style={{ marginTop: 12 }}>
       <div className="row wrap gap-8">
-        <div className="seg" role="tablist">{(['staff', 'customer', 'all'] as const).map((w) => <button key={w} className={who === w ? 'on' : ''} onClick={() => setWho(w)}>{T(w === 'staff' ? 'For staff' : w === 'customer' ? 'Sent to customers' : 'Everything')}</button>)}</div>
+        <div className="seg" role="tablist" onKeyDown={onTabKeys}>{(['staff', 'customer', 'all'] as const).map((w) => <button key={w} type="button" role="tab" aria-selected={who === w} tabIndex={who === w ? 0 : -1} className={who === w ? 'on' : ''} onClick={() => setWho(w)}>{T(w === 'staff' ? 'For staff' : w === 'customer' ? 'Sent to customers' : 'Everything')}</button>)}</div>
         <span className="muted">{T('Every message is kept here once. LINE shows whether it was delivered; failures can be resent in Settings → LINE notifications.')}</span>
       </div>
       {err && <Banner tone="bad">{err}</Banner>}

@@ -9,7 +9,7 @@ import { t as tl } from '../lib/i18n';
 import { STATUS_LABEL } from '../domain/meta';
 import { dateTimeFmt, money } from '../lib/util';
 import { supabase } from '../lib/supabase';
-import { Badge, Banner, Button, Drawer, Empty, Field, Input, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, Textarea, useConfirm } from '../ui/kit';
+import { Badge, Banner, Button, Drawer, Empty, Field, Input, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, Textarea, onTabKeys, useConfirm } from '../ui/kit';
 import { STATUS as PAY_STATUS } from '../finance/api';
 import { AdminCategory, AdminOrder, AdminOrdersPage, AdminProduct, AdminSettings, ContentPatch, OrderStatus, ShopError, ShopSpec, shopAdmin } from './api';
 import { preError } from '../preorders/view';
@@ -66,9 +66,9 @@ function OrdersPanel({ T, onCounts }: { T: TFn; onCounts: (c: AdminOrdersPage['c
   return (
     <div className="col gap-12" style={{ marginTop: 12 }}>
       <div className="row wrap">
-        <div className="seg" role="tablist">
-          <button className={!status ? 'on' : ''} onClick={() => setStatus('')}>{T('All')}</button>
-          {STATUSES.map((s) => <button key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{T(STATUS_LABEL[s])}{page?.counts[s] ? ` (${page.counts[s]})` : ''}</button>)}
+        <div className="seg" role="tablist" onKeyDown={onTabKeys}>
+          <button type="button" role="tab" aria-selected={!status} tabIndex={!status ? 0 : -1} className={!status ? 'on' : ''} onClick={() => setStatus('')}>{T('All')}</button>
+          {STATUSES.map((s) => <button key={s} type="button" role="tab" aria-selected={status === s} tabIndex={status === s ? 0 : -1} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{T(STATUS_LABEL[s])}{page?.counts[s] ? ` (${page.counts[s]})` : ''}</button>)}
         </div>
         <div style={{ marginLeft: 'auto', minWidth: 220 }}><SearchBox value={search} onChange={setSearch} placeholder="Order no., name or phone" /></div>
       </div>

@@ -139,7 +139,7 @@ test.describe('Preorders page', () => {
     await openPage(page, fake, 'preorders?tab=alerts');
     const t = page.getByTestId('po-alerts');
     await expect(t).toContainText('Customer asked for a change'); await expect(t).toContainText('New preorder'); await expect(t).toContainText(a.order_no); await expect(t).toContainText('app only');
-    await page.getByRole('button', { name: 'Sent to customers' }).click(); await expect(t).toContainText('Preorder received'); await expect(t).not.toContainText('Customer asked for a change');
+    await page.getByRole('tab', { name: 'Sent to customers' }).click(); await expect(t).toContainText('Preorder received'); await expect(t).not.toContainText('Customer asked for a change');
     await t.locator('tbody tr').first().click(); await expect(page.getByTestId('preorder-drawer')).toContainText(a.order_no);
   });
 });
