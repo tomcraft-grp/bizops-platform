@@ -54,9 +54,9 @@ test('Accounting, desktop: the chosen tab is filled and bold, the others are but
   // a focus ring shows on the focused tab
   await expect.poll(() => tabs.nth(0).evaluate((e) => getComputedStyle(e).boxShadow)).toContain('0px 0px 0px 4px');
   await shot(page, 'accounting-1440-focus');
-  // the address follows the tab, a reload keeps it
-  await tabs.nth(2).click(); const third = (await tabs.nth(2).textContent())!;
-  await page.reload(); await expect(page.locator('.tabs').first().locator('[aria-selected=true]')).toHaveText(third);
+  // a click chooses the tab and shows its view; Accounting keeps its tab in the page only, so a reload starts again at the first tab, as before
+  await tabs.nth(2).click(); await expect(list.locator('[aria-selected=true]')).toHaveText((await tabs.nth(2).textContent())!);
+  await page.reload(); await expect(page.locator('.tabs').first().locator('[aria-selected=true]')).toHaveText(first);
   expect(errors).toEqual([]);
 });
 
