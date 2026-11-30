@@ -12,6 +12,7 @@ import { completeness, groupEcon, groupLines, totalsOf } from '../domain/economi
 import { eventStats } from '../domain/events';
 import { pointsMap } from '../domain/loyalty';
 import { qtyFmt } from '../lib/util';
+import { MoneyAccountsCard } from '../finance/moneyUi';
 
 export default function Dashboard() {
   const db = useDB();
@@ -81,6 +82,7 @@ export default function Dashboard() {
           <Kpi icon={<Boxes size={15} />} label="Inventory value" value={money0(inv)} sub={<Link to="/inventory"><Tx>weighted average cost</Tx></Link>} />
         </div>
       )}
+      {canAcct && <MoneyAccountsCard />}
 
       <div className="grid g-main mb16">
         <Card title="Net sales by day" sub={<Tx vars={{ n: nDays }}>{'Last {n} days · stacked by channel'}</Tx>}>

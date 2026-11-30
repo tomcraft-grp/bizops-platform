@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, CircleDashed, Download, FileUp, History, Lock, Plus, ShieldAlert, Trash2, XCircle } from 'lucide-react';
 import { useDB, toast, useLang } from '../domain/store';
 import { COA_HEADERS, SETUP_STAGES, approveOpening, approveSetup, assignStageOwner, coaToRows, deactivateAccount, deleteAccount, importCoaRows, proposeMapping, reactivateAccount, reopenSetup, reviewOpening, saveAccount, saveOpeningSet, saveTaxCode, setMappingDirect, setupChecks, validateCoa, validateOpening } from '../domain/setup';
@@ -17,7 +17,8 @@ export default function AccountingSetup() {
 }
 function Inner() {
   const db = useDB();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (['overview', 'coa', 'mapping', 'tax', 'opening'] as Tab[]).find((t) => t === sp.get('tab')) ?? 'overview');
   const checks = setupChecks(db);
   const bad = checks.filter((c) => c.status === 'fail').length;
   return (

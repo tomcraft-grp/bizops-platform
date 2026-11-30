@@ -1,6 +1,6 @@
-import type { DB, GRNLine, ID, PayMethod, POEvent, PurchaseOrder, SupplierInvoice } from './types';
+import type { DB, GRNLine, ID, PayFrom, PayMethod, POEvent, PurchaseOrder, SupplierInvoice } from './types';
 import { Ctx, audit, docNo, fail, nid, product, guard } from './core';
-import { cashAccount, cr, dr, invAccount, post, purchaseVatRate, reverseJournal } from './accounting';
+import { cashAccount, cr, dr, findAcct, invAccount, post, purchaseVatRate, reverseJournal } from './accounting';
 import { moveStock, onHand } from './inventory';
 import { addDays, r2, r3 } from '../lib/util';
 
@@ -169,7 +169,7 @@ export function receiveGoods(
   const amount = r2(net + vat + landed);
   const date = p.date ?? ctx.now;
   const jid = post(d, ctx, {
-    date, memo: `Goods receipt from ${sup.name}`, refType: 'grn', refId: grnId,
+    date, memo: `Goods receipt from ${sup.name}`, refType: 'grn', refId: grnId, dim: { supplierId: sup.id },
     lines: [...Object.entries(debits).map(([a, v]) => dr(a, v)), dr('input_vat', vat), cr('ap', amount)],
   });
   d.apInvoices.push({
@@ -261,10 +261,13 @@ export function supplierDeposit(d: DB, supplierId: ID): number {
 
 export function paySupplier(
   d: DB, ctx: Ctx,
-  p: { supplierId: ID; amount: number; method: PayMethod | 'deposit'; allocations?: { invoiceId: ID; amount: number }[] | 'fifo'; note?: string },
+  p: { supplierId: ID; amount: number; method: PayMethod | 'deposit'; allocations?: { invoiceId: ID; amount: number }[] | 'fifo'; note?: string; payFrom?: PayFrom },
 ): ID {
   guard(d, ctx, 'purchasing:approve');
   if (!money(p.amount) || !(p.amount > 0)) fail('INVALID', 'Amount must be greater than zero');
+  const sup = d.suppliers.find((s) => s.id === p.supplierId) || fail('NOT_FOUND', 'Supplier not found');
+  const from = p.method === 'deposit' ? undefined : p.payFrom;
+  if (from) checkPayFrom(d, from, p.method as PayMethod);
   const open = d.apInvoices.filter((i) => i.supplierId === p.supplierId && apOpen(i) > 0.004).sort((a, b) => a.date.localeCompare(b.date));
   let allocs: { invoiceId: ID; amount: number }[] = [];
   if (!p.allocations || p.allocations === 'fifo') {
@@ -294,13 +297,28 @@ export function paySupplier(
   }
   const id = nid(d, 'SP');
   const jid = post(d, ctx, {
-    memo: `Supplier payment ${d.suppliers.find((s) => s.id === p.supplierId)?.name}`, refType: 'supplier_payment', refId: id,
+    memo: `Supplier payment ${sup!.name}${from ? ` · from ${from.label}` : ''}`, refType: 'supplier_payment', refId: id, dim: { supplierId: sup!.id },
     lines: p.method === 'deposit'
       ? [dr('ap', allocTotal), cr('supplier_deposit', allocTotal)]
-      : [dr('ap', allocTotal), dr('supplier_deposit', deposit), cr(cashAccount(p.method), p.amount)],
+      // the money leaves the bank account / wallet that was chosen (its own ledger code), else the ledger's bank or cash account
+      : [dr('ap', allocTotal), dr('supplier_deposit', deposit), cr(from ? from.code : cashAccount(p.method), p.amount)],
   });
-  d.supplierPayments.push({ id, no: docNo(d, 'SPY'), supplierId: p.supplierId, ts: ctx.now, amount: p.amount, method: p.method, allocations: allocs, deposit, note: p.note, journalId: jid });
+  d.supplierPayments.push({ id, no: docNo(d, 'SPY'), supplierId: p.supplierId, ts: ctx.now, amount: p.amount, method: p.method, allocations: allocs, deposit, note: p.note, journalId: jid, ...(from ? { payFrom: { ...from } } : {}) });
+  if (from) audit(d, ctx, 'purchase.pay', 'supplier_payment', id, `${d.supplierPayments[d.supplierPayments.length - 1].no}: ${p.amount} to ${sup!.name} from ${from.label} (${from.code})`);
   return id;
+}
+
+/**
+ * A payment can only leave a real money account: a Cash & bank asset of the chart that takes postings. A cash wallet is paid in cash, a bank account by transfer,
+ * card or other (never "cash"). The chosen account's code comes from its Supabase record; the device chart must have it (Payments & wallet → Financial accounts adds it).
+ */
+export function checkPayFrom(d: DB, from: PayFrom, method: PayMethod) {
+  if (!from.code) fail('INVALID', `${from.label} has no ledger account. Link it in Payments & wallet → Financial accounts`);
+  const a = findAcct(d, from.code);
+  if (!a) fail('BAD_ACCOUNT', `Ledger account ${from.code} of ${from.label} is not in the chart of accounts on this device. Add it in Payments & wallet → Financial accounts`);
+  if (a!.type !== 'asset' || a!.fsLine !== 'cash') fail('INVALID', `Ledger account ${from.code} is not a Cash & bank account, so money cannot be paid from it`);
+  if (from.kind === 'cash' && method !== 'cash') fail('INVALID', 'A cash wallet is paid in cash');
+  if (from.kind === 'bank' && method === 'cash') fail('INVALID', 'Cash is paid from a cash wallet, not from a bank account');
 }
 
 /**

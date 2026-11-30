@@ -26,6 +26,7 @@ import { SkuCodesButton } from '../ui/SkuCodesButton';
 import { KINDS_OF_CATEGORY, SKU_CATEGORIES, SKU_CATEGORY_LABEL, isStandardSku, skuCategoryOf, type SkuCategory } from '../domain/sku';
 import { newClientRef, peekSku, reserveSku, voidSku } from '../lib/skuApi';
 import { categoryChoices, categoryName, useCategories, useCategoryStore } from '../lib/categoryApi';
+import { ProductAccounts, ProductCodesHint } from '../finance/moneyUi';
 
 /** The marketplace prices the central registry owns (its e-commerce price, see importSkuMaster): read-only on this device for products that have a registry code. */
 const REGISTRY_MARKET: string[] = ['SHOPEE', 'LAZADA', 'TIKTOK'];
@@ -260,6 +261,7 @@ function NewProduct({ onClose, onCreated }: { onClose: () => void; onCreated: (i
         <Field label="Unit"><Input value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
         <Field label="Selling price (฿, incl. VAT)"><NumInput value={f.price} onChange={(n) => setF({ ...f, price: n || 0 })} /></Field>
         <Field label="Standard cost (฿)"><NumInput value={f.stdCost} onChange={(n) => setF({ ...f, stdCost: n || 0 })} /></Field>
+        <ProductCodesHint kind={f.kind} />
       </div>
     </Modal>
   );
@@ -273,7 +275,7 @@ function ProductDrawer({ id, onClose }: { id: ID; onClose: () => void }) {
   const canEdit = useHas('catalog:edit');
   const canCost = useHas('finance:cost');
   const canMedia = useHas('media:create') || canEdit;
-  const [tab, setTab] = useState<'details' | 'images' | 'stock' | 'channels'>('details');
+  const [tab, setTab] = useState<'details' | 'images' | 'stock' | 'channels' | 'accounts'>('details');
   const catStore = useCategoryStore();
   const catsOn = catStore.status === 'ready';
   const p = db.products.find((x) => x.id === id);
@@ -311,7 +313,8 @@ function ProductDrawer({ id, onClose }: { id: ID; onClose: () => void }) {
   return (
     <Drawer title={<span className="row gap-6"><ProductEmoji p={p} size={32} />{p.name}</span>} sub={<>{p.sku} · <Tx>{PRODUCT_KIND_LABEL[p.kind]}</Tx></>} onClose={onClose}
       footer={tab === 'details' && canEdit ? <><Button onClick={() => setF(null)} disabled={!f}><Tx>Reset</Tx></Button><Button variant="primary" disabled={!f || saving} onClick={saveDetails}><Tx>Save changes</Tx></Button></> : undefined}>
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'details', label: 'Details' }, { v: 'images', label: 'Images', count: imgs.length || '' }, { v: 'stock', label: 'Stock & cost' }, { v: 'channels', label: 'Channels' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'details', label: 'Details' }, { v: 'images', label: 'Images', count: imgs.length || '' }, { v: 'stock', label: 'Stock & cost' }, { v: 'channels', label: 'Channels' }, { v: 'accounts', label: 'Accounts' }]} />
+      {tab === 'accounts' && <ProductAccounts kind={p.kind} />}
       {tab === 'details' && (
         <div className="form-grid">
           <Field label="Name" full><Input value={cur.name} disabled={!canEdit} onChange={(e) => set({ name: e.target.value })} /></Field>

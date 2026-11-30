@@ -243,9 +243,9 @@ export function applySkuCodes(d: DB, ctx: Ctx, items: { productId: ID; sku: stri
 export function saveSupplier(d: DB, ctx: Ctx, p: Partial<Supplier> & { name: string }): ID {
   guard(d, ctx, 'purchasing:edit');
   if (!p.name.trim()) fail('INVALID', 'Supplier name is required');
-  if (p.id) { Object.assign(d.suppliers.find((s) => s.id === p.id) || fail('NOT_FOUND', 'Supplier not found'), p); return p.id; }
+  if (p.id) { const s = d.suppliers.find((x) => x.id === p.id) || fail('NOT_FOUND', 'Supplier not found'); Object.assign(s!, p); if ('payFrom' in p && !p.payFrom) delete s!.payFrom; return p.id; }
   const id = 'S' + (d.suppliers.length + 1);
-  d.suppliers.push({ id, code: p.name.slice(0, 3).toUpperCase(), name: p.name, contact: p.contact ?? '', phone: p.phone ?? '', email: p.email, termsDays: p.termsDays ?? 30, vatable: p.vatable ?? true, rating: 3, productIds: p.productIds ?? [], taxId: p.taxId });
+  d.suppliers.push({ id, code: p.name.slice(0, 3).toUpperCase(), name: p.name, contact: p.contact ?? '', phone: p.phone ?? '', email: p.email, termsDays: p.termsDays ?? 30, vatable: p.vatable ?? true, rating: 3, productIds: p.productIds ?? [], taxId: p.taxId, ...(p.payFrom ? { payFrom: p.payFrom } : {}) });
   return id;
 }
 

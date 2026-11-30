@@ -751,3 +751,33 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .fa-choice-ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; } .fa-choice-ico.bank { background: var(--brand-soft); color: var(--brand-text); } .fa-choice-ico.qr { background: var(--surface-3); } .fa-choice-ico.cash { background: var(--good-soft); color: var(--good-text); }
 .fa-dl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; font-size: 13.5px; } .fa-dl dt { color: var(--text-2); } .fa-dl dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .fa-dl { grid-template-columns: 1fr; gap: 2px; } }
+
+/* money map: product accounts tab, pay-from picker, posting preview, dashboard money tiles */
+.mm-step { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+.mm-head { display: flex; gap: 10px; align-items: flex-start; }
+.mm-no { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); font-weight: 700; font-size: 13px; }
+.mm-line { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0 0 34px; font-size: 13.5px; }
+.mm-side { flex: none; width: 52px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; padding: 2px 0; }
+.mm-side.dr { color: var(--brand); } .mm-side.cr { color: var(--good-text); }
+.mm-acct { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mm-code { background: var(--hairline); border-radius: 6px; padding: 1px 6px; }
+.mm-note { font-size: 12px; color: var(--muted); }
+.mm-money { display: flex; flex-wrap: wrap; gap: 6px; }
+.mm-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; background: var(--surface); }
+.mm-chip.bad { border-color: var(--crit-text); color: var(--crit-text); }
+.mm-hint { font-size: 12.5px; background: var(--hairline); border-radius: 8px; padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mm-guide { border: 1px dashed var(--border); border-radius: var(--radius); padding: 10px 14px; background: var(--surface); }
+.mm-guide summary { cursor: pointer; }
+.mm-guide ol { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.mm-ok { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--good-text); }
+.mm-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mm-totals > div { display: flex; flex-direction: column; gap: 2px; background: var(--hairline); border-radius: 10px; padding: 10px 12px; }
+.mm-totals b { font-size: 20px; }
+.mm-tile { cursor: default; }
+.pf-box { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.pf-post { font-size: 12.5px; color: var(--good-text); }
+.pf-warn { font-size: 12px; color: var(--warn-text); display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.pp summary { cursor: pointer; }
+.pp .pp-cr { padding-left: 28px; }
+@media (max-width: 640px) { .mm-totals { grid-template-columns: 1fr; } .mm-line { padding-left: 0; } }
+.mm-plan { border-collapse: collapse; font-size: 13px; } .mm-plan td { padding: 5px 8px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }

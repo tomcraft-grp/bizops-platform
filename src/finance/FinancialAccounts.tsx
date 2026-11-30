@@ -14,6 +14,7 @@ import { BankBadge } from '../wallet/ui';
 import { formatAccountNo } from '../wallet/bank';
 import { coaChoices, coaFit, effectiveBankCoa, faSummary, Fit, maskAccountNo, recommendedCoa, reorder, sharedCoa, suggestCode, THAI_BANKS } from './accountRules';
 import { AccountPanel } from '../pages/Finance';
+import { MoneyGuide, SubAccountSetup } from './moneyUi';
 
 type L = (en: string, th: string) => string;
 type Filter = 'all' | 'bank' | 'qr' | 'cash';
@@ -299,6 +300,8 @@ export function FinancialAccounts({ role }: { role: FinanceRole | null }) {
       </div>
       {unlinkedQr.map((q) => <Banner key={q.id} tone="warn">{L(`The QR "${q.label}" is not linked to a bank account: choose where its money goes in the list below. Until then customers see no QR option when they top up.`, `QR "${q.label}" ยังไม่ได้ผูกกับบัญชีธนาคาร ให้เลือกบัญชีที่รับเงินในรายการด้านล่าง ระหว่างนี้ลูกค้าจะไม่เห็นตัวเลือก QR ตอนเติมเงิน`)}</Banner>)}
       {[...shared].map(([code, names]) => <Banner key={code} tone="info">{L(`${names.join(', ')} share ledger account ${code}: their money is added up in one ledger account. Fine if that is intended; otherwise give each its own account.`, `${names.join(', ')} ใช้บัญชี ${code} ร่วมกัน ยอดเงินจะรวมอยู่ในบัญชีเดียว ถ้าตั้งใจไว้ก็ใช้ได้ ถ้าไม่ใช่ให้แยกบัญชีในผังบัญชี`)}</Banner>)}
+      {banks && installed && <SubAccountSetup banks={banks} wallets={wallets} manage={manage} onDone={load} />}
+      <MoneyGuide L={L} />
       <Seg<Filter> value={filter} onChange={setFilter} label={L('Show', 'แสดง')} options={[{ v: 'all', label: L('All', 'ทั้งหมด') }, { v: 'bank', label: L('Bank', 'ธนาคาร') }, { v: 'qr', label: 'QR' }, { v: 'cash', label: L('Cash', 'เงินสด') }]} />
       {!banks ? <Skeleton h={160} /> : (
         <div className="card table-wrap"><table className="t fa-table">

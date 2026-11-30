@@ -3,7 +3,7 @@
 // Every action is a server function that checks the caller's finance role again; verification, refunds, adjustments and
 // reversals are never possible for a customer, and nothing here edits a balance directly.
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Download, Eye, Plus } from 'lucide-react';
 import { act, toast, useDB, useLang } from '../domain/store';
 import { t as tl } from '../lib/i18n';
@@ -33,7 +33,8 @@ const num = (v: unknown) => Number(v ?? 0);
 export default function PaymentsAdmin() {
   const lang = useLang();
   const T: TFn = (s, v) => tl(lang, s, v);
-  const [tab, setTab] = useState<Tab>('payments');
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (['payments', 'wallets', 'customers', 'banks', 'ledger', 'reports'] as Tab[]).find((t) => t === sp.get('tab')) ?? 'payments');
   const [role, setRole] = useState<FinanceRole | null>(null);
   const [roleLoaded, setRoleLoaded] = useState(false);
   useEffect(() => { finance.myRole().then(setRole).catch(() => setRole(null)).finally(() => setRoleLoaded(true)); }, []);

@@ -209,6 +209,34 @@ describe('paying suppliers', () => {
     expect(s.code((d) => paySupplier(d, ctx, { supplierId: SUPV, amount: NaN, method: 'cash' }))).toBe('INVALID');
     expect(p1).toBeTruthy(); booksAgree(s.db);
   });
+  it('pay from a chosen bank account: the credit goes to THAT account\'s ledger code, tagged with the supplier, and its reversal gives it back', () => {
+    const s = shop();
+    s.do((d) => { const base = d.accounts.find((a) => a.code === '1110')!; d.accounts.push({ ...base, code: '1112', name: 'Bank – BBL ••9542', nameTh: 'เงินฝากธนาคาร – BBL ••9542', system: false }); });
+    const id = order(s, [{ productId: 'P1', qty: 5, unitCost: 100 }], { supplierId: SUPV }); rec(s, id, [{ productId: 'P1', qty: 5 }]);
+    const bbl = { kind: 'bank' as const, id: 'b-bbl', label: 'BBL ••9542', code: '1112' };
+    const before1110 = glCode(s.db, '1110');
+    const pid = s.do((d) => paySupplier(d, ctx, { supplierId: SUPV, amount: 500, method: 'transfer', payFrom: bbl }));
+    expect(glCode(s.db, '1112')).toBe(-500);
+    expect(glCode(s.db, '1110')).toBe(before1110);                                                   // the ledger's main bank account is not touched
+    const pay = s.db.supplierPayments.find((p) => p.id === pid)!;
+    expect(pay.payFrom).toEqual(bbl);
+    const j = s.db.journals.find((x) => x.id === pay.journalId)!;
+    expect(j.dim?.supplierId).toBe(SUPV); expect(j.memo).toContain('BBL ••9542');
+    expect(s.db.journals.find((x) => x.id === s.db.grns[0].journalId)!.dim?.supplierId).toBe(SUPV);   // the receipt's payable is tagged with the supplier too
+    s.do((d) => voidSupplierPayment(d, ctx, pid, 'paid from the wrong account'));
+    expect(glCode(s.db, '1112')).toBe(0); booksAgree(s.db);
+  });
+  it('pay from: refused for a code missing on this device, a non-cash account, cash from a bank or a transfer from a wallet', () => {
+    const s = shop(); const id = order(s, [{ productId: 'P1', qty: 1, unitCost: 100 }], { supplierId: SUPV }); rec(s, id, [{ productId: 'P1', qty: 1 }]);
+    const pay = (payFrom: { kind: 'bank' | 'cash'; id: string; label: string; code: string }, method: 'cash' | 'transfer') => s.code((d) => paySupplier(d, ctx, { supplierId: SUPV, amount: 100, method, payFrom }));
+    expect(pay({ kind: 'bank', id: 'x', label: 'SCB', code: '1199' }, 'transfer')).toBe('BAD_ACCOUNT');
+    expect(pay({ kind: 'bank', id: 'x', label: 'SCB', code: '4010' }, 'transfer')).toBe('INVALID');
+    expect(pay({ kind: 'bank', id: 'x', label: 'SCB', code: '1110' }, 'cash')).toBe('INVALID');
+    expect(pay({ kind: 'cash', id: 'w', label: 'Till', code: '1100' }, 'transfer')).toBe('INVALID');
+    expect(pay({ kind: 'cash', id: 'w', label: 'Till', code: '1100' }, 'cash')).toBeNull();
+    expect(thaiForError(s.msg((d) => paySupplier(d, ctx, { supplierId: SUPV, amount: 1, method: 'transfer', payFrom: { kind: 'bank', id: 'x', label: 'SCB', code: '1199' } })))).toMatch(/ผังบัญชีของเครื่องนี้/);
+    booksAgree(s.db);
+  });
   it('permissions: paying needs purchasing:approve', () => {
     const s = shop(); const id = order(s, [{ productId: 'P1', qty: 1, unitCost: 1 }]); rec(s, id, [{ productId: 'P1', qty: 1 }]);
     expect(s.code((d) => paySupplier(d, u('U3'), { supplierId: SUP, amount: 1, method: 'cash' }))).toBe('FORBIDDEN');

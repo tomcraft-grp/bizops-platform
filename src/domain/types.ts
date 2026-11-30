@@ -73,7 +73,11 @@ export interface StockCount {
 export interface Supplier {
   id: ID; code: string; name: string; contact: string; phone: string; email?: string;
   termsDays: number; taxId?: string; vatable: boolean; rating: number; productIds: ID[];
+  /** the bank account / cash wallet this supplier is usually paid from (offered first when paying it); optional so older books stay valid */
+  payFrom?: { kind: 'bank' | 'cash'; id: string };
 }
+/** The real account a payment leaves from: a bank account or cash wallet (Supabase records) and the chart-of-accounts code its money posts to. */
+export interface PayFrom { kind: 'bank' | 'cash'; id: string; label: string; code: string }
 /** `discountPct` (0-100, optional): the supplier's discount on this line; the stock value and the payable use the price after it */
 export interface POLine { productId: ID; qty: number; unitCost: number; receivedQty: number; discountPct?: number }
 export interface POEvent { ts: string; by: ID; action: 'created' | 'edited' | 'approved' | 'received' | 'receipt_reversed' | 'closed' | 'cancelled'; note?: string }
@@ -101,6 +105,8 @@ export interface SupplierInvoice {
 export interface SupplierPayment {
   id: ID; no: string; supplierId: ID; ts: string; amount: number; method: PayMethod | 'deposit';
   allocations: { invoiceId: ID; amount: number }[]; deposit: number; note?: string; journalId?: ID;
+  /** the bank account / cash wallet it was paid from (payments recorded before this existed went to the ledger's bank or cash account) */
+  payFrom?: PayFrom;
   reversal?: { ts: string; by: ID; reason: string; journalId?: ID };
 }
 export interface SupplierReturn {
@@ -274,7 +280,7 @@ export interface JournalDraft { id: ID; no: string; date: string; memo: string; 
 export interface OpeningSet { id: ID; no: string; asOf: string; source: string; preparedBy: ID; createdAt: string; status: 'draft' | 'reviewed' | 'approved' | 'posted'; reviewedBy?: ID; approvedBy?: ID; lines: { account: string; debit: number; credit: number; memo?: string }[]; journalId?: ID; note?: string }
 export interface SetupState { version: number; status: 'draft' | 'approved'; approvedBy?: ID; approvedAt?: string; accountantReviewed: boolean; note: string; stageOwners: Record<string, ID>; history: { ts: string; by: ID; action: string; detail: string }[] }
 export interface JournalLine { account: string; debit: number; credit: number; memo?: string }
-export interface JournalDim { branchId?: ID; channel?: ChannelCode }
+export interface JournalDim { branchId?: ID; channel?: ChannelCode; supplierId?: ID }
 export interface Journal {
   id: ID; no: string; date: string; memo: string; refType: string; refId?: ID; lines: JournalLine[];
   status: 'posted' | 'reversed'; reverses?: ID; reversedBy?: ID; createdBy: ID; manual?: boolean; dim?: JournalDim; approvedBy?: ID;

@@ -33,4 +33,5 @@ export const TH_PURCHASING: Record<string, string> = {
   'Why is this payment wrong?': 'การจ่ายเงินนี้ผิดเพราะอะไร',
   'Empty: the oldest open invoices; what no open invoice can take is kept as a supplier deposit.': 'ถ้าว่าง: ตัดใบแจ้งหนี้ค้างที่เก่าที่สุดก่อน ส่วนที่ไม่มีใบแจ้งหนี้รับได้จะเก็บเป็นเงินมัดจำผู้ขาย',
   'kept as supplier deposit': 'เก็บเป็นเงินมัดจำผู้ขาย',
+  'Accounts': 'บัญชี', 'Pay from': 'จ่ายจากบัญชี', 'Paid from the supplier deposit held': 'จ่ายจากเงินมัดจำผู้ขายที่มีอยู่', 'Use deposit': 'ใช้เงินมัดจำ',
 };

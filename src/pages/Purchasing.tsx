@@ -5,12 +5,14 @@ import { useDB, useLang } from '../domain/store';
 import { apOpen, approvePO, cancelPO, closePO, createPO, lineNet, paySupplier, poTotal, priceHistory, receiveGoods, returnToSupplier, reverseGoodsReceipt, supplierDeposit, updatePO, voidSupplierPayment } from '../domain/purchasing';
 import { saveSupplier } from '../domain/master';
 import { globalAvgCost, bkey } from '../domain/inventory';
-import { PAY_METHODS } from '../domain/meta';
 import { Badge, Banner, Button, Card, DataTable, Drawer, Empty, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Tabs, Textarea, useConfirm, useHas, useRun, Check, Tx } from '../ui/kit';
 import { usePrintDoc } from '../ui/shared';
 import { addDays, dateFmt, dateTimeFmt, daysBetween, money, money0, qtyFmt, r2 } from '../lib/util';
-import type { DB, ID, PayMethod, PurchaseOrder, Supplier } from '../domain/types';
+import type { DB, ID, PurchaseOrder, Supplier } from '../domain/types';
 import { t as tl } from '../lib/i18n';
+import { PayFromPicker, useMoneyAccounts, type PayChoice } from '../finance/moneyUi';
+import { moneyRows } from '../finance/moneyMap';
+import { purchaseVatRate, roleCode } from '../domain/accounting';
 
 type Tab = 'orders' | 'suppliers' | 'payables' | 'returns';
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
@@ -202,13 +204,14 @@ function ReceiveModal({ id, onClose }: { id: ID; onClose: () => void }) {
   const [handling, setHandling] = useState(0);
   const [inv, setInv] = useState('');
   const [payNow, setPayNow] = useState(false);
-  const [method, setMethod] = useState<PayMethod>('transfer');
+  const [pay, setPay] = useState<PayChoice>({ method: 'transfer' });
+  const sup = db.suppliers.find((s) => s.id === po.supplierId);
   const goods = po.lines.reduce((s, l) => s + lineNet(l, q[l.productId] || 0), 0);
   const any = po.lines.some((l) => (q[l.productId] || 0) > 0);
   const post = () => run((d, c) => {
     const gid = receiveGoods(d, c, { poId: id, lines: po.lines.map((l) => ({ productId: l.productId, qty: q[l.productId] || 0, lot: lot[l.productId]?.lot || undefined, expiry: lot[l.productId]?.expiry ? new Date(lot[l.productId].expiry).toISOString() : undefined })), freight, handling, invoiceNo: inv, key: key.current });
     // paid at once: the invoice of this receipt is paid in the same transaction (receive and pay, or neither)
-    if (payNow) { const g = d.grns.find((x) => x.id === gid)!, i = d.apInvoices.find((x) => x.id === g.invoiceId)!; paySupplier(d, c, { supplierId: po.supplierId, amount: apOpen(i), method, allocations: [{ invoiceId: i.id, amount: apOpen(i) }] }); }
+    if (payNow) { const g = d.grns.find((x) => x.id === gid)!, i = d.apInvoices.find((x) => x.id === g.invoiceId)!; paySupplier(d, c, { supplierId: po.supplierId, amount: apOpen(i), method: pay.method, payFrom: pay.from, allocations: [{ invoiceId: i.id, amount: apOpen(i) }] }); }
     return gid;
   }, { ok: payNow ? 'Goods received and paid — stock, payable and cost updated' : 'Goods received — stock, payable and cost updated', perm: 'purchasing:edit', onOk: onClose });
   return (
@@ -226,12 +229,67 @@ function ReceiveModal({ id, onClose }: { id: ID; onClose: () => void }) {
       </div>
       <div className="muted mt8"><Tx>Goods value</Tx>{' '}{money(goods)}{' '}<Tx>+ landed</Tx>{' '}{money(freight + handling)}</div>
       {canPay && (
-        <div className="row gap-8 mt8" style={{ alignItems: 'center' }}>
+        <div className="col gap-8 mt8">
           <Check checked={payNow} onChange={setPayNow}><Tx>Paid now (the invoice of this receipt is paid at once)</Tx></Check>
-          {payNow && <Select sm value={method} onChange={(e) => setMethod(e.target.value as PayMethod)} aria-label={tl(lang, 'Method')}>{PAY_METHODS.filter((m) => m.key !== 'qr').map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</Select>}
+          {payNow && <div className="pf-box"><div className="lbl-s mb8">{lang === 'th' ? 'จ่ายจากบัญชี' : 'Pay from'}</div><PayFromPicker db={db} value={pay} onChange={setPay} usual={sup?.payFrom} testId="grn-pay-from" /></div>}
         </div>
       )}
+      <PostingPreview db={db} lines={po.lines.filter((l) => (q[l.productId] || 0) > 0).map((l) => ({ productId: l.productId, value: lineNet(l, q[l.productId] || 0) }))} landed={freight + handling} supplierName={sup?.name ?? ''} vatable={!!sup?.vatable} payNow={canPay && payNow} pay={pay} />
     </Modal>
+  );
+}
+
+/** The supplier's usual bank account / cash wallet: offered first whenever this supplier is paid. */
+function UsualPayFrom({ db, value, onChange }: { db: DB; value: Supplier['payFrom']; onChange: (v: Supplier['payFrom']) => void }) {
+  const lang = useLang();
+  const L = (en: string, th: string) => (lang === 'th' ? th : en);
+  const { banks, wallets, failed } = useMoneyAccounts();
+  const rows = banks && !failed ? moneyRows(db, banks, wallets) : [];
+  if (!rows.length) return null;
+  return (
+    <Field label={L('Usually paid from', 'บัญชีที่ใช้จ่ายประจำ')} hint={L('Picked for you when you pay this supplier; you can still choose another account.', 'ระบบจะเลือกให้อัตโนมัติเมื่อจ่ายเงินซัพพลายเออร์รายนี้ และยังเปลี่ยนเป็นบัญชีอื่นได้')} full>
+      <Select value={value ? `${value.kind}:${value.id}` : ''} onChange={(e) => { const r = rows.find((x) => `${x.kind}:${x.id}` === e.target.value); onChange(r ? { kind: r.kind, id: r.id } : undefined); }} data-testid="supplier-pay-from">
+        <option value="">{L('Not set (the first bank account)', 'ยังไม่ระบุ (ใช้บัญชีธนาคารแรก)')}</option>
+        {rows.map((r) => <option key={r.kind + r.id} value={`${r.kind}:${r.id}`}>{r.kind === 'bank' ? L('Bank', 'ธนาคาร') : L('Cash', 'เงินสด')} · {r.label}{r.code ? ` · ${r.code}` : ''}</option>)}
+      </Select>
+    </Field>
+  );
+}
+
+/** What the receipt (and the payment, when paid now) will post: so the person sees each leg before pressing Post. */
+function PostingPreview({ db, lines, landed, supplierName, vatable, payNow, pay }: { db: DB; lines: { productId: ID; value: number }[]; landed: number; supplierName: string; vatable: boolean; payNow: boolean; pay: PayChoice }) {
+  const lang = useLang();
+  const L = (en: string, th: string) => (lang === 'th' ? th : en);
+  const canCost = useHas('finance:cost');
+  if (!canCost || !lines.length) return null;
+  const goods = lines.reduce((s, l) => s + l.value, 0);
+  const byAcct: Record<string, number> = {};
+  lines.forEach((l, i) => {
+    const p = db.products.find((x) => x.id === l.productId);
+    const role = p && (p.kind === 'material' || p.kind === 'packaging') ? 'inv_materials' : 'inv_goods';
+    const share = goods > 0 ? (landed * l.value) / goods : i === 0 ? landed : 0;
+    byAcct[role] = (byAcct[role] || 0) + l.value + share;
+  });
+  const vat = vatable ? r2(goods * purchaseVatRate(db, new Date().toISOString())) : 0;
+  const total = r2(goods + landed + vat);
+  const name = (code?: string) => { const a = code ? db.accounts.find((x) => x.code === code) : undefined; return a ? L(a.name, a.nameTh) : ''; };
+  const row = (side: 'dr' | 'cr', code: string | undefined, amount: number, extra?: string) => amount > 0.004 && (
+    <tr key={side + code + extra}><td className={side === 'dr' ? '' : 'pp-cr'}><span className="mono">{code ?? '—'}</span> {name(code)}{extra ? <span className="muted"> · {extra}</span> : null}</td><td className="num">{side === 'dr' ? money(amount) : ''}</td><td className="num">{side === 'cr' ? money(amount) : ''}</td></tr>);
+  const ap = roleCode(db, 'ap');
+  const payCode = pay.from?.code ?? roleCode(db, pay.method === 'cash' ? 'cash' : 'bank');
+  return (
+    <details className="pp mt16" data-testid="posting-preview">
+      <summary><b>{L('How this posts to the ledger', 'การลงบัญชีของรายการนี้')}</b> <span className="muted">· {money(total)}</span></summary>
+      <table className="t compact mt8"><thead><tr><th>{L('Account', 'บัญชี')}</th><th className="num">{L('Debit', 'เดบิต')}</th><th className="num">{L('Credit', 'เครดิต')}</th></tr></thead>
+        <tbody>
+          {Object.entries(byAcct).map(([role, v]) => row('dr', roleCode(db, role), r2(v)))}
+          {row('dr', roleCode(db, 'input_vat'), vat)}
+          {row('cr', ap, total, supplierName)}
+          {payNow && row('dr', ap, total, supplierName)}
+          {payNow && row('cr', payCode, total, pay.from?.label ?? L('main account', 'บัญชีหลัก'))}
+        </tbody></table>
+      <div className="muted" style={{ fontSize: 12 }}>{L('The payable is kept per supplier. VAT shown is the default purchase rate.', 'เจ้าหนี้แยกตามซัพพลายเออร์ ภาษีซื้อคำนวณตามอัตราปกติ')}</div>
+    </details>
   );
 }
 
@@ -258,16 +316,18 @@ function SupplierModal({ s, onClose }: { s: Supplier | null; onClose: () => void
   const db = useDB();
   const run = useRun();
   const [f, setF] = useState({ name: s?.name ?? '', contact: s?.contact ?? '', phone: s?.phone ?? '', termsDays: s?.termsDays ?? 30, vatable: s?.vatable ?? true, taxId: s?.taxId ?? '' });
+  const [usual, setUsual] = useState<Supplier['payFrom']>(s?.payFrom);
   const [items, setItems] = useState<ID[]>(s?.productIds ?? []);
   const [find, setFind] = useState('');
   const shown = db.products.filter((p) => (p.active || items.includes(p.id)) && (!find.trim() || `${p.name} ${p.sku}`.toLowerCase().includes(find.trim().toLowerCase()))).slice(0, 60);
   return (
-    <Modal title={s ? 'Edit supplier' : 'New supplier'} onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!f.name.trim()} onClick={() => run((d, c) => saveSupplier(d, c, { id: s?.id, ...f, productIds: items }), { ok: 'Supplier saved', perm: 'purchasing:edit', onOk: onClose })}><Tx>Save</Tx></Button></>}>
+    <Modal title={s ? 'Edit supplier' : 'New supplier'} onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!f.name.trim()} onClick={() => run((d, c) => saveSupplier(d, c, { id: s?.id, ...f, productIds: items, payFrom: usual }), { ok: 'Supplier saved', perm: 'purchasing:edit', onOk: onClose })}><Tx>Save</Tx></Button></>}>
       <div className="form-grid">
         <Field label="Name" full><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Contact"><Input value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} /></Field><Field label="Phone"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label="Payment terms (days)"><NumInput value={f.termsDays} onChange={(n) => setF({ ...f, termsDays: n || 0 })} /></Field><Field label="Tax ID"><Input value={f.taxId} onChange={(e) => setF({ ...f, taxId: e.target.value })} /></Field>
         <div className="full"><Check checked={f.vatable} onChange={(v) => setF({ ...f, vatable: v })}><Tx>VAT-registered supplier (input VAT is claimed)</Tx></Check></div>
+        <UsualPayFrom db={db} value={usual} onChange={setUsual} />
         <div className="full" data-testid="supplier-items">
           <div className="lbl-s"><Tx>Usual items (offered first on a purchase order; any item can still be ordered)</Tx>{' · '}{items.length}</div>
           <Input placeholder={tl(lang, 'Search items…')} aria-label={tl(lang, 'Search items…')} value={find} onChange={(e) => setFind(e.target.value)} />
@@ -325,13 +385,16 @@ function PayModal({ supplierId, onClose }: { supplierId: ID; onClose: () => void
   const owed = open.reduce((s, i) => s + apOpen(i), 0);
   const dep = supplierDeposit(db, sid);
   const [amount, setAmount] = useState(0);
-  const [method, setMethod] = useState<PayMethod | 'deposit'>('transfer');
+  const [useDeposit, setUseDeposit] = useState(false);
+  const [pay, setPay] = useState<PayChoice>({ method: 'transfer' });
+  const sup = db.suppliers.find((s) => s.id === sid);
   if (!db.suppliers.length) return <Modal title="Pay supplier" onClose={onClose} footer={<Button onClick={onClose}><Tx>Close</Tx></Button>}><NoSuppliers /></Modal>;
   return (
-    <Modal title="Pay supplier" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!(amount > 0)} onClick={() => run((d, c) => paySupplier(d, c, { supplierId: sid, amount, method, allocations: 'fifo' }), { ok: 'Payment posted', perm: 'purchasing:approve', onOk: onClose })}><Tx>Pay</Tx>{' '}{amount > 0 ? money(amount) : ''}</Button></>}>
+    <Modal title="Pay supplier" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!(amount > 0)} onClick={() => run((d, c) => paySupplier(d, c, useDeposit ? { supplierId: sid, amount, method: 'deposit', allocations: 'fifo' } : { supplierId: sid, amount, method: pay.method, payFrom: pay.from, allocations: 'fifo' }), { ok: 'Payment posted', perm: 'purchasing:approve', onOk: onClose })}><Tx>Pay</Tx>{' '}{amount > 0 ? money(amount) : ''}</Button></>}>
       <div className="form-grid">
-        <Field label="Supplier"><Select value={sid} onChange={(e) => { setSid(e.target.value); setAmount(0); }}>{db.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-        <Field label="Method"><Select value={method} onChange={(e) => setMethod(e.target.value as PayMethod | 'deposit')}>{PAY_METHODS.filter((m) => m.key !== 'qr').map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}{dep > 0 && <option value="deposit">Use deposit ({money(dep)})</option>}</Select></Field>
+        <Field label="Supplier"><Select value={sid} onChange={(e) => { setSid(e.target.value); setAmount(0); setPay({ method: 'transfer' }); setUseDeposit(false); }}>{db.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        <Field label="Pay from" full>{useDeposit ? <div className="muted"><Tx>Paid from the supplier deposit held</Tx> ({money(dep)})</div> : <PayFromPicker key={sid} db={db} value={pay} onChange={setPay} usual={sup?.payFrom} testId="pay-from" />}
+          {dep > 0 && <div className="mt8"><Check checked={useDeposit} onChange={setUseDeposit}><Tx>Use deposit</Tx> ({money(dep)})</Check></div>}</Field>
         <Field label="Amount" hint={`Owed ${money(owed)}. Extra becomes a supplier deposit.`}><NumInput value={amount || ''} onChange={(n) => setAmount(n || 0)} /></Field>
         <div className="row" style={{ alignSelf: 'flex-end' }}><Button size="sm" onClick={() => setAmount(r2(owed))}><Tx>Pay all owed</Tx></Button></div>
       </div>
