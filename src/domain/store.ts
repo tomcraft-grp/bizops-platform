@@ -6,7 +6,7 @@ import { ensureProductionAccounts } from './accounting';
 import { buildSeed } from './seed';
 import { buildLiveDB, LIVE_DB_VERSION } from './seedData';
 import { DEMO_SEED } from './demo';
-import { kvDel, kvGet, kvSet } from '../lib/idb';
+import { kvDel, kvRead, kvSave, type KvRead } from '../lib/idb';
 import { t, type Lang } from '../lib/i18n';
 import { customerErrorText, errorToastText } from '../lib/errorText';
 
@@ -22,8 +22,11 @@ interface UIState {
   theme: Theme; lang: Lang; branchScope: string; sidebarOpen: boolean; collapsed: boolean; searchOpen: boolean;
   toasts: { id: number; kind: 'success' | 'error' | 'info'; text: string }[];
 }
+/** Why the back office will not run on the saved data: it could not be read, it was saved by a newer app, or an old copy could not be backed up. */
+export interface LocalDbBlock { reason: 'read' | 'newer' | 'backup'; detail: string }
+interface LocalDbState { blocked: LocalDbBlock | null; saveFailed: { at: string; detail: string } | null }
 interface Store {
-  db: DB; ready: boolean; seedErrors: string[]; ui: UIState;
+  db: DB; ready: boolean; seedErrors: string[]; ui: UIState; localDb: LocalDbState;
 }
 
 const savedTheme = (() => { try { return (localStorage.getItem('bizops.theme') as Theme) || 'system'; } catch { return 'system' as Theme; } })();
@@ -31,7 +34,7 @@ const savedLang = (() => { try { return (localStorage.getItem('bizops.lang') as 
 const savedCollapsed = (() => { try { return localStorage.getItem('bizops.collapsed') === '1'; } catch { return false; } })();
 
 export const useStore = create<Store>(() => ({
-  db: null as unknown as DB, ready: false, seedErrors: [],
+  db: null as unknown as DB, ready: false, seedErrors: [], localDb: { blocked: null, saveFailed: null },
   ui: { theme: savedTheme, lang: savedLang, branchScope: 'all', sidebarOpen: false, collapsed: savedCollapsed, searchOpen: false, toasts: [] },
 }));
 
@@ -39,20 +42,74 @@ export const useStore = create<Store>(() => ({
 // if the tab is refreshed right after it, before the timer fired. act() calls are discrete user
 // actions (button clicks, form submits), not per-keystroke, so writing on every one is cheap enough
 // (serialize ≈35ms on the seeded dataset — qa/PERFORMANCE_TEST_REPORT.md).
-const persist = (db: DB) => { void kvSet(KEY, db); };
+//
+// M13: a save counts only when the browser confirms it (kvSave). A failed save is shown on screen until a later save works (each save writes the
+// whole database, so the next good one also holds the change that failed), and closing the tab asks first. Nothing is written until boot() has
+// read the saved database or learned for certain that there is none.
+let writable = false;
+let writeSeq = 0, lastFailSeq = 0;
+const setLocalDb = (patch: Partial<LocalDbState>) => useStore.setState((s) => ({ localDb: { ...s.localDb, ...patch } }));
+async function save(db: DB): Promise<boolean> {
+  if (!writable) return false;
+  const seq = ++writeSeq;
+  let ok = false, detail = '';
+  try { const r = await kvSave(KEY, db); ok = r.ok; if (!r.ok) detail = r.reason; } catch (e) { detail = String(e); }
+  if (ok) { if (seq > lastFailSeq && useStore.getState().localDb.saveFailed) setLocalDb({ saveFailed: null }); }
+  else {
+    lastFailSeq = Math.max(lastFailSeq, seq);
+    // the first failure also pops up beside the "Saved" toast of the action itself (that one only means the change was made on screen)
+    if (!useStore.getState().localDb.saveFailed) toast('error', 'The last change was NOT saved on this computer.\nการเปลี่ยนแปลงล่าสุดยังไม่ได้บันทึกลงเครื่องนี้');
+    setLocalDb({ saveFailed: { at: new Date().toISOString(), detail } });
+  }
+  return ok;
+}
+const persist = (db: DB) => { void save(db); };
+/** Saves what is on screen now (the "Try again" of the not-saved warning). */
+export const retrySave = () => save(useStore.getState().db);
+let unloadGuard = false;
+function guardUnload() {
+  if (unloadGuard || typeof window === 'undefined') return;
+  unloadGuard = true;
+  window.addEventListener('beforeunload', (e) => { if (useStore.getState().localDb.saveFailed) { e.preventDefault(); e.returnValue = ''; } });
+}
+
+/** A read can fail for a moment (the browser busy, a large value): try again before giving up. Never turns a failure into "no data". */
+async function readSaved(): Promise<KvRead<DB>> {
+  let r: KvRead<DB> = { ok: false, reason: 'not read' };
+  for (const wait of [0, 300, 1000]) {
+    if (wait) await new Promise((res) => setTimeout(res, wait));
+    try { r = await kvRead<DB>(KEY); } catch (e) { r = { ok: false, reason: String(e) }; }
+    if (r.ok) return r;
+  }
+  return r;
+}
+/** The back office stops (Shell shows why); the saved data is never touched. An empty working copy keeps the customer screens running. */
+function stop(block: LocalDbBlock) {
+  writable = false;
+  useStore.setState({ db: buildLiveDB(new Date().toISOString()), ready: true, seedErrors: [], localDb: { blocked: block, saveFailed: null } });
+}
 
 export async function boot() {
-  let db: DB | undefined;
-  try { db = await kvGet<DB>(KEY); } catch { db = undefined; }
+  writable = false;
+  guardUnload();
+  const read = await readSaved();
+  if (!read.ok) return stop({ reason: 'read', detail: read.reason });
+  let db: DB | undefined = read.value;
+  if (db && typeof db.version === 'number' && db.version > VERSION) return stop({ reason: 'newer', detail: `saved by version ${db.version}, this app is version ${VERSION}` });
+  useStore.setState({ localDb: { blocked: null, saveFailed: null } });
   let seedErrors: string[] = [];
   if (!db || db.version !== VERSION || !db.orders) {
     // A database from an older build (it held generated demo data) is replaced by a clean one. Keep a copy first so
-    // nothing typed into the old prototype is lost; it is only a local browser copy, never sent anywhere.
-    if (db && !DEMO_SEED) { try { await kvSet(`db.backup.v${db.version ?? 'x'}`, db); } catch { /* ignore */ } }
+    // nothing typed into the old prototype is lost; it is only a local browser copy, never sent anywhere. No copy, no replacement.
+    if (db && !DEMO_SEED) {
+      const b = await kvSave(`db.backup.v${db.version ?? 'x'}`, db).catch((e: unknown) => ({ ok: false as const, reason: String(e) }));
+      if (!b.ok) return stop({ reason: 'backup', detail: b.reason });
+    }
+    writable = true;
     if (!DEMO_SEED) {
       db = buildLiveDB(new Date().toISOString());
-      await kvSet(KEY, db);
       useStore.setState({ db, ready: true, seedErrors: [] });
+      await save(db);
       return;
     }
     await new Promise((r) => setTimeout(r, 30));
@@ -64,8 +121,10 @@ export async function boot() {
     // eslint-disable-next-line no-console
     console.info(`[bizops] demo data generated in ${Math.round(performance.now() - t0)} ms · ${db.orders.length} orders · ${db.journals.length} journals · seed warnings: ${seedErrors.length}`);
     if (seedErrors.length) console.warn('[bizops] seed warnings', seedErrors.slice(0, 20));
-    await kvSet(KEY, db);
+    useStore.setState({ db });
+    await save(db);
   }
+  writable = true;
   const ready = withNewAccounts(db);
   useStore.setState({ db: ready, ready: true, seedErrors });
   if (ready !== db) persist(ready);
@@ -94,9 +153,11 @@ export async function importBackup(json: string) {
   if (!file.version || !file.orders || !file.journals) throw new Error('This is not a valid backup file');
   const db = withNewAccounts(file);
   useStore.setState({ db });
-  await kvSet(KEY, db);
+  const saved = await save(db);
   // The SKU sync cursor belongs to the database that was just replaced: forget it (a dynamic import, because skuSync itself imports this store).
+  // Also when the save failed: the restored data is the one on screen, and a full sync later is harmless.
   try { await (await import('./skuSync')).forgetSkuCursor(); } catch { /* the sync would only be a little late: the next automatic sync is a full one */ }
+  if (!saved) throw new Error('The backup is on screen but could not be saved on this computer: do not close this page, and try again.');
 }
 
 /**

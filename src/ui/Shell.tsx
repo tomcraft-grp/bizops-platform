@@ -22,6 +22,7 @@ import { BrandMark } from './Brand';
 import { BRAND } from '../brand';
 import { listNotifications } from '../lib/feedbackApi';
 import { useOtherTabs } from './tabGuard';
+import { LocalDbBlocked, LocalDbSaveWarning } from './LocalDbStatus';
 
 /** Unread feedback notifications of the signed-in person (status changes and replies on issues they reported or handle), checked every minute. */
 function useFeedbackUnread(enabled: boolean): number {
@@ -101,16 +102,18 @@ export function Shell() {
   useEffect(() => { setUI({ sidebarOpen: false }); }, [loc.pathname]);
   // Once per sign-in, bring in what changed in the central SKU registry. It never throws: a failure is only stored and shown by the Products banner.
   const signedIn = !!profile?.id, canSyncSkus = hasPerm(perms, 'catalog:edit');
+  // (none of the background syncs runs on the empty stand-in used while the saved data cannot be opened: they remember how far they got, M13)
+  const dbBlocked = useStore((s) => !!s.localDb.blocked);
   // (Not in the demo build: its catalogue is invented and a real staff login must never pull the real registry into it.)
   // and keep a screen that stays open all day current (when the tab becomes visible, and every 10 minutes while visible).
   useEffect(() => {
-    if (DEMO_SEED || !signedIn || !canSyncSkus) return undefined;
+    if (DEMO_SEED || dbBlocked || !signedIn || !canSyncSkus) return undefined;
     void syncSkus();
     return startSkuSyncWatch();
-  }, [signedIn, canSyncSkus]);
+  }, [signedIn, canSyncSkus, dbBlocked]);
   const feedbackUnread = useFeedbackUnread(!DEMO_SEED && signedIn);
   // store credit sales -> central invoices, and what those invoices still owe (does nothing without the migration or a finance role)
-  useCentralArSync(!DEMO_SEED && signedIn && hasPerm(perms, 'receivables:view'));
+  useCentralArSync(!DEMO_SEED && !dbBlocked && signedIn && hasPerm(perms, 'receivables:view'));
   const otherTabs = useOtherTabs(!DEMO_SEED);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); } };
@@ -169,12 +172,13 @@ export function Shell() {
         </header>
         <main className="content">
           {otherTabs > 0 && <div className="banner warn mb16" role="alert" data-testid="other-tab-warning"><div className="grow"><b>{t(lang, 'The back office is open in another tab on this computer.')}</b> {t(lang, 'Work in one tab only: receipts, orders and stock saved in one tab can be overwritten by the other. Close the other tab.')}</div></div>}
-          <Outlet />
+          <LocalDbSaveWarning />
+          {dbBlocked ? <LocalDbBlocked /> : <Outlet />}
         </main>
       </div>
       {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} go={(p) => { setSearchOpen(false); nav(p); }} />}
       <FeedbackButton />
-      {!DEMO_SEED && canSyncSkus && (profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN') && !/^\/(pos|kds)/.test(loc.pathname) && <AutoPictures />}
+      {!DEMO_SEED && !dbBlocked && canSyncSkus && (profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN') && !/^\/(pos|kds)/.test(loc.pathname) && <AutoPictures />}
     </div>
   );
 }

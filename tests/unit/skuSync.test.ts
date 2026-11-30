@@ -409,7 +409,8 @@ describe('Products page actions: the Active switch and the New-product details',
       await setup();                                                                  // a sync ran: the cursor is set
       expect((await S.stored()).cursor).toBeGreaterThan(0);
       srv.put(reg({ sku_code: 'FG-000002', name_full: '2 Mango', barcode: '222' }));  // changed in the registry after the backup was taken
-      await S.importBackup(JSON.stringify(S.useStore.getState().db));                 // the backup of the same device carries the same database id
+      // the backup of the same device carries the same database id; this test has no browser storage, so the restore says it was not saved (M13)
+      await expect(S.importBackup(JSON.stringify(S.useStore.getState().db))).rejects.toThrow('could not be saved');
       expect((await S.stored()).cursor).toBeNull();
       srv.rpcCalls = [];
       await S.syncSkus();

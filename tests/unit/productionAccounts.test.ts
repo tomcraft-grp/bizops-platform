@@ -98,7 +98,7 @@ describe('opening an old saved database', () => {
   it('boot adds the accounts, keeps every record and saves; a restored backup gets them too', async () => {
     const saved: Record<string, unknown> = { db: JSON.parse(JSON.stringify(old((d) => { d.products[0].name = 'Kept'; }))) };
     vi.resetModules();
-    vi.doMock('../../src/lib/idb', () => ({ kvGet: async (k: string) => saved[k], kvSet: async (k: string, v: unknown) => { saved[k] = v; }, kvDel: async () => undefined }));
+    vi.doMock('../../src/lib/idb', () => ({ kvRead: async (k: string) => ({ ok: true, value: saved[k] }), kvSave: async (k: string, v: unknown) => { saved[k] = v; return { ok: true }; }, kvDel: async () => undefined }));
     const store = await import('../../src/domain/store');
     await store.boot();
     const db = store.useStore.getState().db;

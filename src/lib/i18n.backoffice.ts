@@ -1115,4 +1115,18 @@ export const TH_BACKOFFICE: Record<string, string> = {
   'Replaced by a newer slip': 'ถูกแทนที่ด้วยสลิปที่ใหม่กว่า',
   'Loading the bank accounts…': 'กำลังโหลดบัญชีธนาคาร…',
   'Customer slips are evidence only. A payment settles an invoice after you verify it against the bank record.': 'สลิปของลูกค้าเป็นเพียงหลักฐาน ใบแจ้งหนี้จะถูกชำระก็ต่อเมื่อคุณตรวจสอบกับรายการเดินบัญชีของธนาคารแล้วเท่านั้น',
+  // M13: the saved data in this browser
+  'This computer holds data saved by a newer version of the app': 'เครื่องนี้มีข้อมูลที่บันทึกโดยแอปเวอร์ชันที่ใหม่กว่า',
+  'The data saved on this computer could not be opened': 'เปิดข้อมูลที่บันทึกไว้ในเครื่องนี้ไม่ได้',
+  'Nothing was changed: your data is still on this computer.': 'ไม่มีอะไรถูกเปลี่ยน ข้อมูลของคุณยังอยู่ในเครื่องนี้ครบ',
+  'The back office is stopped so that no work is typed into a copy that would not be kept.': 'ระบบหลังร้านหยุดไว้ก่อน เพื่อไม่ให้มีการบันทึกงานลงในสำเนาที่จะไม่ถูกเก็บไว้',
+  'Press Try again to load the newest version of the app.': 'กด "ลองอีกครั้ง" เพื่อโหลดแอปเวอร์ชันล่าสุด',
+  'Press Try again.': 'กด "ลองอีกครั้ง"',
+  'If it keeps happening: close the other back-office tabs, restart the browser, then try again.': 'ถ้ายังเป็นอยู่: ปิดแท็บหลังร้านอื่น ๆ ปิดแล้วเปิดเบราว์เซอร์ใหม่ แล้วลองอีกครั้ง',
+  'Do not clear the browser data or site data: that would delete the saved data. Call the person who looks after the system.': 'อย่าล้างข้อมูลเบราว์เซอร์หรือข้อมูลเว็บไซต์ เพราะจะลบข้อมูลที่บันทึกไว้ ให้ติดต่อผู้ดูแลระบบ',
+  'Technical detail': 'รายละเอียดทางเทคนิค',
+  'Try again': 'ลองอีกครั้ง',
+  'The last change was NOT saved on this computer.': 'การเปลี่ยนแปลงล่าสุดยังไม่ได้บันทึกลงเครื่องนี้',
+  'It is still on the screen, but it will be lost if this page is closed or reloaded. Press Try again. If saving keeps failing, the disk may be full: free some space, then export a backup from Settings.': 'ข้อมูลยังแสดงอยู่บนหน้าจอ แต่จะหายถ้าปิดหรือรีเฟรชหน้านี้ กด "ลองอีกครั้ง" ถ้ายังบันทึกไม่ได้ พื้นที่ในเครื่องอาจเต็ม ให้ลบไฟล์ที่ไม่ใช้ออก แล้วส่งออกไฟล์สำรองจากหน้าตั้งค่า',
+  'The backup is on screen but could not be saved on this computer: do not close this page, and try again.': 'ไฟล์สำรองแสดงบนหน้าจอแล้ว แต่บันทึกลงเครื่องนี้ไม่ได้ อย่าเพิ่งปิดหน้านี้ แล้วลองอีกครั้ง',
 };
