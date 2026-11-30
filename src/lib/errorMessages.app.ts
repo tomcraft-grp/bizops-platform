@@ -13,6 +13,7 @@ export const APP_MESSAGES: Pair[] = [
   ['Page not found', 'ไม่พบหน้าที่ต้องการ'],
   ['Demo data is disabled in this build', 'ระบบรุ่นนี้ปิดการใช้ข้อมูลตัวอย่าง'],
   ['This is not a valid backup file', 'ไฟล์นี้ไม่ใช่ไฟล์สำรองข้อมูลที่ถูกต้อง'],
+  ['The backup is on screen but could not be saved on this computer: do not close this page, and try again.', 'ข้อมูลจากไฟล์สำรองแสดงบนหน้าจอแล้ว แต่ยังบันทึกลงเครื่องนี้ไม่ได้ อย่าปิดหน้านี้ แล้วลองอีกครั้ง'],
   ['File is not available', 'ไม่สามารถเปิดไฟล์นี้ได้'],
   ['Cannot open the file', 'เปิดไฟล์ไม่ได้'],
   ['Could not open the file', 'เปิดไฟล์ไม่ได้'],
