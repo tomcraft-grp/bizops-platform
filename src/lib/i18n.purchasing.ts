@@ -34,4 +34,11 @@ export const TH_PURCHASING: Record<string, string> = {
   'Empty: the oldest open invoices; what no open invoice can take is kept as a supplier deposit.': 'ถ้าว่าง: ตัดใบแจ้งหนี้ค้างที่เก่าที่สุดก่อน ส่วนที่ไม่มีใบแจ้งหนี้รับได้จะเก็บเป็นเงินมัดจำผู้ขาย',
   'kept as supplier deposit': 'เก็บเป็นเงินมัดจำผู้ขาย',
   'Accounts': 'บัญชี', 'Pay from': 'จ่ายจากบัญชี', 'Paid from the supplier deposit held': 'จ่ายจากเงินมัดจำผู้ขายที่มีอยู่', 'Use deposit': 'ใช้เงินมัดจำ',
+  // the central bank book: supplier payments and POS transfers made on this device (src/finance/bankSync.ts)
+  'Bank book': 'สมุดธนาคาร', 'Send again': 'ส่งอีกครั้ง', 'never in the bank book': 'ไม่เคยเข้าสมุดธนาคาร', 'taken back': 'ตีกลับในสมุดแล้ว',
+  'not taken back yet': 'ยังไม่ได้ตีกลับในสมุด', 'taking back…': 'กำลังตีกลับ…', 'in the bank book': 'เข้าสมุดธนาคารแล้ว', 'not in the bank book yet': 'ยังไม่เข้าสมุดธนาคาร',
+  'sending…': 'กำลังส่ง…', 'Written to the bank book': 'บันทึกเข้าสมุดธนาคารแล้ว',
+  '{n} payment(s) could not be written to the bank book yet. They are sent again when Payables opens, or press Send again.': 'มี {n} รายการที่ยังบันทึกเข้าสมุดธนาคารไม่ได้ ระบบจะส่งใหม่เมื่อเปิดหน้าเจ้าหนี้ หรือกด “ส่งอีกครั้ง”',
+  'Into bank account': 'เข้าบัญชีธนาคาร', 'Not stated': 'ไม่ระบุ',
+  'The transfer is recorded here but not in the bank book yet: it is sent again automatically.': 'บันทึกการรับโอนในเครื่องแล้ว แต่ยังไม่เข้าสมุดธนาคาร ระบบจะส่งใหม่ให้อัตโนมัติ',
 };

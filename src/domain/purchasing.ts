@@ -1,5 +1,5 @@
 import type { DB, GRNLine, ID, PayFrom, PayMethod, POEvent, PurchaseOrder, SupplierInvoice } from './types';
-import { Ctx, audit, docNo, fail, nid, product, guard } from './core';
+import { Ctx, audit, docNo, fail, nid, product, guard, syncKey } from './core';
 import { cashAccount, cr, dr, findAcct, invAccount, post, purchaseVatRate, reverseJournal } from './accounting';
 import { moveStock, onHand } from './inventory';
 import { addDays, r2, r3 } from '../lib/util';
@@ -303,7 +303,9 @@ export function paySupplier(
       // the money leaves the bank account / wallet that was chosen (its own ledger code), else the ledger's bank or cash account
       : [dr('ap', allocTotal), dr('supplier_deposit', deposit), cr(from ? from.code : cashAccount(p.method), p.amount)],
   });
-  d.supplierPayments.push({ id, no: docNo(d, 'SPY'), supplierId: p.supplierId, ts: ctx.now, amount: p.amount, method: p.method, allocations: allocs, deposit, note: p.note, journalId: jid, ...(from ? { payFrom: { ...from } } : {}) });
+  d.supplierPayments.push({ id, no: docNo(d, 'SPY'), supplierId: p.supplierId, ts: ctx.now, amount: p.amount, method: p.method, allocations: allocs, deposit, note: p.note, journalId: jid, ...(from ? { payFrom: { ...from } } : {}),
+    // money out of a bank account is also a movement of the central bank book: this device sends it (src/finance/bankSync.ts), once
+    ...(from?.kind === 'bank' ? { bank: { key: syncKey('sp'), bankId: from.id, state: 'pending' as const } } : {}) });
   if (from) audit(d, ctx, 'purchase.pay', 'supplier_payment', id, `${d.supplierPayments[d.supplierPayments.length - 1].no}: ${p.amount} to ${sup!.name} from ${from.label} (${from.code})`);
   return id;
 }
@@ -346,6 +348,8 @@ export function voidSupplierPayment(d: DB, ctx: Ctx, paymentId: ID, reason: stri
   }
   const mirrorId = pay.journalId && d.journals.find((j) => j.id === pay.journalId)?.status !== 'reversed' ? reverseJournal(d, ctx, pay.journalId, `${pay.no}: ${why}`, { fromPurchasing: true }) : undefined;
   pay.reversal = { ts: ctx.now, by: ctx.userId, reason: why, journalId: mirrorId };
+  // its bank book movement is taken back too (or never sent, when it had not reached the book yet)
+  if (pay.bank) pay.bank.undo = 'pending';
   audit(d, ctx, 'purchase.void_payment', 'supplier_payment', pay.id, `${pay.no} cancelled: ${why}`, 'warn');
   if (idemKey) d.meta.idem[idemKey] = paymentId;
   return paymentId;

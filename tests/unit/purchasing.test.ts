@@ -12,6 +12,7 @@ import { createBom } from '../../src/domain/bom';
 import { approveOrder, createOrder as createProd, issueMaterials, receiveGoods as prodReceive } from '../../src/domain/production';
 import { createOrder as sell } from '../../src/domain/orders';
 import { thaiForError } from '../../src/lib/errorText';
+import { bankTasks } from '../../src/finance/bankSync';
 import type { DB, ID } from '../../src/domain/types';
 import { r2 } from '../../src/lib/util';
 
@@ -220,11 +221,16 @@ describe('paying suppliers', () => {
     expect(glCode(s.db, '1110')).toBe(before1110);                                                   // the ledger's main bank account is not touched
     const pay = s.db.supplierPayments.find((p) => p.id === pid)!;
     expect(pay.payFrom).toEqual(bbl);
+    // the central bank book must hear of it: a key made once, waiting to be sent
+    expect(pay.bank).toMatchObject({ bankId: 'b-bbl', state: 'pending' }); expect(pay.bank!.key).toMatch(/^sp-.{8,}/);
+    expect(bankTasks(s.db).map((t) => [t.id, t.action, t.kind, t.amount])).toEqual([[pid, 'send', 'SUPPLIER_PAYMENT', 500]]);
     const j = s.db.journals.find((x) => x.id === pay.journalId)!;
     expect(j.dim?.supplierId).toBe(SUPV); expect(j.memo).toContain('BBL ••9542');
     expect(s.db.journals.find((x) => x.id === s.db.grns[0].journalId)!.dim?.supplierId).toBe(SUPV);   // the receipt's payable is tagged with the supplier too
     s.do((d) => voidSupplierPayment(d, ctx, pid, 'paid from the wrong account'));
     expect(glCode(s.db, '1112')).toBe(0); booksAgree(s.db);
+    expect(s.db.supplierPayments.find((p) => p.id === pid)!.bank!.undo).toBe('pending');            // ... and the book takes it back
+    expect(bankTasks(s.db)).toEqual([expect.objectContaining({ id: pid, action: 'undo', reason: 'paid from the wrong account' })]);
   });
   it('pay from: refused for a code missing on this device, a non-cash account, cash from a bank or a transfer from a wallet', () => {
     const s = shop(); const id = order(s, [{ productId: 'P1', qty: 1, unitCost: 100 }], { supplierId: SUPV }); rec(s, id, [{ productId: 'P1', qty: 1 }]);

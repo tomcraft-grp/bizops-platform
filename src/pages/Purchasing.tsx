@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Eye, Pencil, Plus, Printer, Send, Truck, Undo2 } from 'lucide-react';
-import { useDB, useLang } from '../domain/store';
+import { toast, useDB, useLang, useStore } from '../domain/store';
+import { bankUnsent, syncBank } from '../finance/bankSync';
 import { apOpen, approvePO, cancelPO, closePO, createPO, lineNet, paySupplier, poTotal, priceHistory, receiveGoods, returnToSupplier, reverseGoodsReceipt, supplierDeposit, updatePO, voidSupplierPayment } from '../domain/purchasing';
 import { saveSupplier } from '../domain/master';
 import { globalAvgCost, bkey } from '../domain/inventory';
@@ -213,7 +214,7 @@ function ReceiveModal({ id, onClose }: { id: ID; onClose: () => void }) {
     // paid at once: the invoice of this receipt is paid in the same transaction (receive and pay, or neither)
     if (payNow) { const g = d.grns.find((x) => x.id === gid)!, i = d.apInvoices.find((x) => x.id === g.invoiceId)!; paySupplier(d, c, { supplierId: po.supplierId, amount: apOpen(i), method: pay.method, payFrom: pay.from, allocations: [{ invoiceId: i.id, amount: apOpen(i) }] }); }
     return gid;
-  }, { ok: payNow ? 'Goods received and paid — stock, payable and cost updated' : 'Goods received — stock, payable and cost updated', perm: 'purchasing:edit', onOk: onClose });
+  }, { ok: payNow ? 'Goods received and paid — stock, payable and cost updated' : 'Goods received — stock, payable and cost updated', perm: 'purchasing:edit', onOk: () => { onClose(); if (payNow) sendBank(); } });
   return (
     <Modal title={`Receive goods — ${po.no}`} size="lg" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!any} onClick={post}><Tx>Post receipt</Tx></Button></>}>
       <div className="muted mb8"><Tx>Receive part of an order if only some goods arrived — the PO stays open for the rest.</Tx></div>
@@ -347,6 +348,8 @@ function Payables() {
   const [pay, setPay] = useState<ID | null>(null);
   const rows = db.apInvoices.slice().reverse();
   const payments = db.supplierPayments.slice().reverse();
+  // anything paid from a bank account that has not reached the central bank book yet (offline, an error) is sent again when this opens
+  useEffect(() => { if (bankUnsent(db)) sendBank(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="col gap-16">
       <Card flush>
@@ -370,12 +373,32 @@ function Payables() {
               { key: 'no', header: 'Payment', render: (p) => <><b>{p.no}</b><div className="sub">{dateTimeFmt(p.ts)}</div></> }, { key: 's', header: 'Supplier', render: (p) => db.suppliers.find((s) => s.id === p.supplierId)?.name },
               { key: 'm', header: 'Method', render: (p) => <Tx>{p.method}</Tx> }, { key: 'a', header: 'Amount', num: true, render: (p) => money(p.amount) },
               { key: 'st', header: 'Status', render: (p) => (p.reversal ? <Badge tone="bad" dot><Tx>cancelled</Tx></Badge> : <Badge tone="good" dot><Tx>posted</Tx></Badge>) },
-              { key: 'x', header: '', render: (p) => !p.reversal && canPay ? <Button size="sm" variant="ghost" onClick={async () => { const x = await confirm({ title: `Cancel ${p.no}?`, body: 'The money is put back on the invoices it paid and the entry is reversed. The payment stays on record.', reason: 'Why is this payment wrong?', danger: true, confirmLabel: 'Cancel the payment' }); if (x.ok) run((d, c) => voidSupplierPayment(d, c, p.id, x.reason, newKey()), { ok: 'Supplier payment cancelled', perm: 'purchasing:approve' }); }}><Tx>Cancel</Tx></Button> : p.reversal ? <span className="muted">{p.reversal.reason}</span> : null },
+              { key: 'bk', header: 'Bank book', render: (p) => <BankState s={p.bank} cancelled={!!p.reversal} /> },
+              { key: 'x', header: '', render: (p) => !p.reversal && canPay ? <Button size="sm" variant="ghost" onClick={async () => { const x = await confirm({ title: `Cancel ${p.no}?`, body: 'The money is put back on the invoices it paid and the entry is reversed. The payment stays on record.', reason: 'Why is this payment wrong?', danger: true, confirmLabel: 'Cancel the payment' }); if (x.ok) run((d, c) => voidSupplierPayment(d, c, p.id, x.reason, newKey()), { ok: 'Supplier payment cancelled', perm: 'purchasing:approve', onOk: () => sendBank() }); }}><Tx>Cancel</Tx></Button> : p.reversal ? <span className="muted">{p.reversal.reason}</span> : null },
             ]} />
         </Card>
       )}
     </div>
   );
+}
+/** Sends what waits for the central bank book; says so when something could not be sent (it stays waiting and is sent again later). */
+function sendBank(quiet = false) {
+  void syncBank().then((r) => {
+    const lang = useStore.getState().ui.lang;
+    if (r.failed) toast('error', tl(lang, '{n} payment(s) could not be written to the bank book yet. They are sent again when Payables opens, or press Send again.', { n: r.failed }));
+    else if (r.done && !quiet) toast('success', tl(lang, 'Written to the bank book'));
+  });
+}
+/** Where a payment from a bank account stands in the central bank book. */
+function BankState({ s, cancelled }: { s?: import('../domain/types').BankSync; cancelled: boolean }) {
+  if (!s) return <span className="muted">–</span>;
+  const again = <Button size="sm" variant="ghost" onClick={() => sendBank()} data-testid="bank-send-again"><Tx>Send again</Tx></Button>;
+  if (cancelled) {
+    if (s.undo === 'done') return <Badge tone="info">{s.state === 'skipped' ? <Tx>never in the bank book</Tx> : <Tx>taken back</Tx>}</Badge>;
+    return <span className="row gap-4"><Badge tone={s.undo === 'failed' ? 'bad' : 'warn'} dot>{s.undo === 'failed' ? <Tx>not taken back yet</Tx> : <Tx>taking back…</Tx>}</Badge>{s.undo === 'failed' && again}</span>;
+  }
+  if (s.state === 'done') return <Badge tone="good" dot>{s.txnNo || <Tx>in the bank book</Tx>}</Badge>;
+  return <span className="row gap-4" title={s.error}><Badge tone={s.state === 'failed' ? 'bad' : 'warn'} dot>{s.state === 'failed' ? <Tx>not in the bank book yet</Tx> : <Tx>sending…</Tx>}</Badge>{s.state === 'failed' && again}</span>;
 }
 function PayModal({ supplierId, onClose }: { supplierId: ID; onClose: () => void }) {
   const db = useDB();
@@ -390,7 +413,7 @@ function PayModal({ supplierId, onClose }: { supplierId: ID; onClose: () => void
   const sup = db.suppliers.find((s) => s.id === sid);
   if (!db.suppliers.length) return <Modal title="Pay supplier" onClose={onClose} footer={<Button onClick={onClose}><Tx>Close</Tx></Button>}><NoSuppliers /></Modal>;
   return (
-    <Modal title="Pay supplier" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!(amount > 0)} onClick={() => run((d, c) => paySupplier(d, c, useDeposit ? { supplierId: sid, amount, method: 'deposit', allocations: 'fifo' } : { supplierId: sid, amount, method: pay.method, payFrom: pay.from, allocations: 'fifo' }), { ok: 'Payment posted', perm: 'purchasing:approve', onOk: onClose })}><Tx>Pay</Tx>{' '}{amount > 0 ? money(amount) : ''}</Button></>}>
+    <Modal title="Pay supplier" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!(amount > 0)} onClick={() => run((d, c) => paySupplier(d, c, useDeposit ? { supplierId: sid, amount, method: 'deposit', allocations: 'fifo' } : { supplierId: sid, amount, method: pay.method, payFrom: pay.from, allocations: 'fifo' }), { ok: 'Payment posted', perm: 'purchasing:approve', onOk: () => { onClose(); sendBank(); } })}><Tx>Pay</Tx>{' '}{amount > 0 ? money(amount) : ''}</Button></>}>
       <div className="form-grid">
         <Field label="Supplier"><Select value={sid} onChange={(e) => { setSid(e.target.value); setAmount(0); setPay({ method: 'transfer' }); setUseDeposit(false); }}>{db.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
         <Field label="Pay from" full>{useDeposit ? <div className="muted"><Tx>Paid from the supplier deposit held</Tx> ({money(dep)})</div> : <PayFromPicker key={sid} db={db} value={pay} onChange={setPay} usual={sup?.payFrom} testId="pay-from" />}

@@ -19,6 +19,8 @@ export const fail = (code: string, msg: string): never => {
 };
 
 /** Sequence-based ids: deterministic, unique, human-friendly */
+/** A key made once for something this device sends to the central database, so that sending it again never does it twice (unique across devices). */
+export const syncKey = (prefix: string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`}`;
 export function nid(d: DB, prefix: string): ID {
   const n = (d.meta.seq[prefix] = (d.meta.seq[prefix] || 0) + 1);
   return `${prefix}${n}`;

@@ -8,6 +8,7 @@ import {
 import { act, setLang, setTheme, toggleCollapsed, setUI, useDB, useLang, useStore } from '../domain/store';
 import { startSkuSyncWatch, syncSkus } from '../domain/skuSync';
 import { useCentralArSync } from '../finance/centralAr';
+import { useBankSync } from '../finance/bankSync';
 import { currentUser, hasPerm, userPerms } from '../domain/core';
 import { Avatar, Badge, Button, Empty, Popover, Modal, useUser } from './kit';
 import { useAlerts } from './data';
@@ -114,6 +115,8 @@ export function Shell() {
   const feedbackUnread = useFeedbackUnread(!DEMO_SEED && signedIn);
   // store credit sales -> central invoices, and what those invoices still owe (does nothing without the migration or a finance role)
   useCentralArSync(!DEMO_SEED && !dbBlocked && signedIn && hasPerm(perms, 'receivables:view'));
+  // supplier payments and POS transfers made on this device -> the central bank book (does nothing when there is nothing waiting)
+  useBankSync(!DEMO_SEED && !dbBlocked && signedIn);
   const otherTabs = useOtherTabs(!DEMO_SEED);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); } };

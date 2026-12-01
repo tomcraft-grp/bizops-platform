@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Banknote, Check, CreditCard, Gift, Minus, Pause, Percent, Play, Plus, QrCode, Tag, Trash2, UserRound, X, Landmark, MoreHorizontal, Receipt } from 'lucide-react';
-import { useDB, useLang } from '../domain/store';
+import { toast, useDB, useLang, useStore } from '../domain/store';
+import { useMoneyAccounts } from '../finance/moneyUi';
+import { syncBank } from '../finance/bankSync';
 import { createOrder, onSale, quoteOrder, NewOrderLine } from '../domain/orders';
 import { onHand } from '../domain/inventory';
 import { servingsPossible } from '../domain/master';
@@ -16,7 +18,10 @@ import type { ID, PayMethod, Product } from '../domain/types';
 import { t as tl } from '../lib/i18n';
 
 interface CartLine { key: string; productId: ID; qty: number; modifiers: { group: string; option: string }[]; note?: string }
-interface Pay { method: PayMethod; amount: number; reference?: string }
+interface Pay { method: PayMethod; amount: number; reference?: string; bank?: { id: string; code?: string | null; label?: string } }
+/** transfer / QR money lands in a bank account: the cashier says which, and the central bank book is told */
+const intoBank = (m: PayMethod) => m === 'transfer' || m === 'qr';
+const POS_BANK = 'pos.bankAccount.v1';
 const METHOD_ICON: Record<string, React.ReactNode> = { cash: <Banknote size={16} />, qr: <QrCode size={16} />, card: <CreditCard size={16} />, transfer: <Landmark size={16} />, other: <MoreHorizontal size={16} /> };
 
 export default function POS() {
@@ -176,7 +181,7 @@ export default function POS() {
             const need = Math.max(0, quote.total - (extra.creditUsed || 0));
             if (paidTotal > need && cash > 0) change = r2(Math.min(cash, paidTotal - need));
             run((d, c) => createOrder(d, c, { channel: 'POS', branchId, customerId, lines, orderType: branch.type === 'kitchen' ? orderType : 'takeaway', tableNo: table || undefined, promoCode: promoCode || undefined, couponId: couponId || undefined, manualDiscount: manual || undefined, payments, useCredit: extra.useCredit, payLater: extra.payLater, idempotencyKey: key }),
-              { perm: 'pos:create', onOk: (orderId) => { setPaying(false); setDone({ orderId, change }); } });
+              { perm: 'pos:create', onOk: (orderId) => { setPaying(false); setDone({ orderId, change }); if (payments.some((p) => p.bank)) void syncBank().then((r) => { if (r.failed) toast('error', tl(useStore.getState().ui.lang, 'The transfer is recorded here but not in the bank book yet: it is sent again automatically.')); }); } });
           }} />
       )}
       {done && <DoneModal orderId={done.orderId} change={done.change} onClose={() => { setDone(null); reset(); }} />}
@@ -217,6 +222,10 @@ function PayModal({ total, customerId, onClose, onPay }: { total: number; custom
   const [payRef, setPayRef] = useState('');
   const [useCredit, setUseCredit] = useState(false);
   const [payLater, setPayLater] = useState(false);
+  const { banks } = useMoneyAccounts();
+  const active = useMemo(() => (banks ?? []).filter((b) => b.active), [banks]);
+  const [bankPick, setBankPick] = useState<string>(() => { try { return localStorage.getItem(POS_BANK) ?? ''; } catch { return ''; } });
+  const bank = active.find((b) => b.id === bankPick) ?? (active.length === 1 ? active[0] : undefined);
   const cust = customerId ? db.customers.find((c) => c.id === customerId) : undefined;
   const credit = customerId ? customerCredit(db, customerId) : 0;
   const out = customerId ? customerOutstanding(db, customerId) : 0;
@@ -229,7 +238,7 @@ function PayModal({ total, customerId, onClose, onPay }: { total: number; custom
   const change = r2(Math.max(0, paid - due) > 0 ? Math.min(cashTendered, paid - due) : 0);
   useEffect(() => { setTender(remaining); }, [remaining, method]);
   // each payment line keeps its own reference (QR / transfer / card slip number), so a split payment stays traceable line by line
-  const addPay = () => { if (tender > 0) { setPays([...pays, { method, amount: tender, ...(method !== 'cash' && payRef.trim() ? { reference: payRef.trim().slice(0, 80) } : {}) }]); setPayRef(''); } };
+  const addPay = () => { if (tender > 0) { setPays([...pays, { method, amount: tender, ...(method !== 'cash' && payRef.trim() ? { reference: payRef.trim().slice(0, 80) } : {}), ...(intoBank(method) && bank ? { bank: { id: bank.id, code: bank.gl_account_code, label: `${bank.code} ••${bank.account_no.slice(-4)}` } } : {}) }]); setPayRef(''); } };
   const settled = remaining <= 0.004;
   const canLater = !!cust && cust.creditLimit > 0 && remaining <= available + 0.004;
   return (
@@ -242,13 +251,14 @@ function PayModal({ total, customerId, onClose, onPay }: { total: number; custom
           <div className="card card-b" style={{ background: 'var(--surface-2)' }}><div className="muted"><Tx>Amount due</Tx></div><div style={{ fontSize: 28, fontWeight: 700 }} className="num">{money(due)}</div></div>
           <div className="card card-b" style={{ background: remaining > 0 ? 'var(--warn-soft)' : 'var(--good-soft)' }}><div className="muted">{remaining > 0 ? <Tx>{'Remaining'}</Tx> : change > 0 ? <Tx>{'Change due'}</Tx> : <Tx>{'Settled'}</Tx>}</div><div style={{ fontSize: 28, fontWeight: 700 }} className="num">{remaining > 0 ? money(remaining) : money(change)}</div></div>
         </div>
-        {pays.map((p, i) => <div key={i} className="row between chip" style={{ padding: '6px 10px' }}><span className="row gap-6"><Tx>{METHOD_ICON[p.method]}</Tx><Tx>{PAY_METHODS.find((m) => m.key === p.method)?.label}</Tx>{p.reference && <span className="muted mono" style={{ fontSize: 12 }}>{p.reference}</span>}</span><span className="row gap-6"><b className="num">{money(p.amount)}</b><Button size="sm" icon variant="ghost" onClick={() => setPays(pays.filter((_, k) => k !== i))}><X size={14} /></Button></span></div>)}
+        {pays.map((p, i) => <div key={i} className="row between chip" style={{ padding: '6px 10px' }}><span className="row gap-6"><Tx>{METHOD_ICON[p.method]}</Tx><Tx>{PAY_METHODS.find((m) => m.key === p.method)?.label}</Tx>{p.bank?.label && <span className="muted" data-testid="pos-pay-bank">→ {p.bank.label}</span>}{p.reference && <span className="muted mono" style={{ fontSize: 12 }}>{p.reference}</span>}</span><span className="row gap-6"><b className="num">{money(p.amount)}</b><Button size="sm" icon variant="ghost" onClick={() => setPays(pays.filter((_, k) => k !== i))}><X size={14} /></Button></span></div>)}
         {!settled && (
           <>
             <div className="row wrap gap-6">{PAY_METHODS.map((m) => <Button key={m.key} variant={method === m.key ? 'primary' : undefined} onClick={() => setMethod(m.key)}><Tx>{METHOD_ICON[m.key]}</Tx> <Tx>{m.label}</Tx></Button>)}</div>
             {method === 'qr' && <div className="row gap-16 wrap" style={{ alignItems: 'center' }}><QR data={promptPayPayload(db.org.promptPayId, tender)} size={150} /><div className="text2" style={{ fontSize: 13 }}><Tx>Customer scans with any banking app.</Tx><br /><Tx>PromptPay ID</Tx>{' '}<b>{db.org.promptPayId}</b> · <b>{money(tender)}</b><br /><span className="muted"><Tx>Confirm only after the payment notification arrives.</Tx></span></div></div>}
             <div className="row">
               <Field label={method === 'cash' ? 'Cash received' : 'Amount'}><NumInput value={tender} onChange={setTender} /></Field>
+              {intoBank(method) && active.length > 0 && <Field label="Into bank account"><select className="select" value={bank?.id ?? ''} data-testid="pos-bank" onChange={(e) => { setBankPick(e.target.value); try { localStorage.setItem(POS_BANK, e.target.value); } catch { /* private mode */ } }}><option value="">{tl(useStore.getState().ui.lang, 'Not stated')}</option>{active.map((b) => <option key={b.id} value={b.id}>{b.code} ••{b.account_no.slice(-4)}</option>)}</select></Field>}
               {method !== 'cash' && <Field label="Reference (optional)"><Input value={payRef} maxLength={80} onChange={(e) => setPayRef(e.target.value)} placeholder="Ref / slip no." /></Field>}
               <div style={{ alignSelf: 'flex-end' }}><Button variant="soft" onClick={addPay}><Tx>Add payment</Tx></Button></div>
             </div>

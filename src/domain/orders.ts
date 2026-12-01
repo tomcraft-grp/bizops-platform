@@ -17,7 +17,7 @@ export interface NewOrderLine {
 }
 export interface NewOrderInput {
   channel: ChannelCode; branchId: ID; warehouseId?: ID; customerId?: ID; orderType?: OrderType; lines: NewOrderLine[];
-  promoCode?: string; couponId?: ID; manualDiscount?: number; payments?: { method: PayMethod; amount: number; reference?: string }[];
+  promoCode?: string; couponId?: ID; manualDiscount?: number; payments?: { method: PayMethod; amount: number; reference?: string; bank?: { id: string; code?: string | null } }[];
   useCredit?: boolean; payLater?: boolean; externalId?: string; platformVoucher?: number; idempotencyKey?: string; note?: string;
   shipping?: Order['shipping']; tableNo?: string; skipStockCheck?: boolean; skipPromotions?: boolean;
 }
@@ -175,7 +175,7 @@ export function createOrder(d: DB, ctx: Ctx, input: NewOrderInput): ID {
     const bal = orderBalance(o, allocatedMap(d)[id] || 0);
     if (bal <= 0.004) break;
     const amt = r2(Math.min(pay.amount, bal));
-    if (amt > 0) createReceipt(d, ctx, { customerId: input.customerId, amount: amt, method: pay.method, reference: pay.reference, allocations: [{ orderId: id, amount: amt }] });
+    if (amt > 0) createReceipt(d, ctx, { customerId: input.customerId, amount: amt, method: pay.method, reference: pay.reference, allocations: [{ orderId: id, amount: amt }], bank: pay.bank });
   }
   return id;
 }

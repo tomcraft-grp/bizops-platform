@@ -110,6 +110,14 @@ export interface SupplierPayment {
   /** the bank account / cash wallet it was paid from (payments recorded before this existed went to the ledger's bank or cash account) */
   payFrom?: PayFrom;
   reversal?: { ts: string; by: ID; reason: string; journalId?: ID };
+  /** paid from a bank account: its movement in the central bank book (sent by this device, see src/finance/bankSync.ts) */
+  bank?: BankSync;
+}
+/** A movement of money made on this device that the central bank book must also hold. `key` is made once, so sending it again never moves the money twice. */
+export interface BankSync {
+  key: string; bankId: string; state: 'pending' | 'done' | 'failed' | 'skipped'; txnNo?: string; error?: string;
+  /** the payment / receipt was cancelled here: its movement is taken back in the book too */
+  undo?: 'pending' | 'done' | 'failed'; undoError?: string;
 }
 export interface SupplierReturn {
   id: ID; no: string; supplierId: ID; warehouseId: ID; ts: string; reason: string;
@@ -200,6 +208,8 @@ export interface ReturnDoc {
 export interface Receipt {
   id: ID; no: string; ts: string; customerId?: ID; amount: number; method: PayMethod; reference?: string;
   slipId?: ID; status: 'posted' | 'void'; voidReason?: string; journalId?: ID; note?: string; createdBy: ID;
+  /** a transfer / QR into a bank account (the POS asks which): its movement in the central bank book (src/finance/bankSync.ts) */
+  bank?: BankSync;
 }
 export interface Allocation { id: ID; receiptId: ID; orderId: ID; amount: number; ts: string; active: boolean; kind: 'payment' | 'reversal' | 'credit' }
 export interface SlipRequest {

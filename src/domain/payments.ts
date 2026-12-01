@@ -1,6 +1,6 @@
 import type { ChannelCode, DB, ID, Order, PayMethod, Receipt, Settlement, SlipRequest } from './types';
-import { Ctx, audit, docNo, fail, nid, guard } from './core';
-import { cashAccount, cr, dr, post, reverseJournal } from './accounting';
+import { Ctx, audit, docNo, fail, nid, guard, syncKey } from './core';
+import { cashAccount, cr, dr, findAcct, post, reverseJournal } from './accounting';
 import { r2 } from '../lib/util';
 
 // ---------- derived views over the receipt/allocation ledger
@@ -50,7 +50,9 @@ export function customerOutstanding(d: DB, cid: ID, alloc = allocatedMap(d)) {
 // ---------- receipts
 export function createReceipt(
   d: DB, ctx: Ctx,
-  p: { customerId?: ID; amount: number; method: PayMethod; reference?: string; slipId?: ID; allocations?: { orderId: ID; amount: number }[] | 'fifo'; note?: string },
+  p: { customerId?: ID; amount: number; method: PayMethod; reference?: string; slipId?: ID; allocations?: { orderId: ID; amount: number }[] | 'fifo'; note?: string;
+    /** a transfer / QR into this bank account (the POS asks which): the debit goes to its ledger code when this device has it, and the central bank book is told */
+    bank?: { id: string; code?: string | null } },
 ): ID {
   guard(d, ctx, 'receivables:create');
   if (!(p.amount > 0)) fail('INVALID', 'Payment amount must be greater than zero');
@@ -77,11 +79,13 @@ export function createReceipt(
   const unapplied = r2(p.amount - allocTotal);
   if (unapplied > 0.004 && !p.customerId) fail('NEEDS_CUSTOMER', 'An overpayment can only be kept as credit for a known customer');
   const id = nid(d, 'RC');
+  const intoBank = !!p.bank?.id && (p.method === 'transfer' || p.method === 'qr');
   const jid = post(d, ctx, {
     memo: `Receipt${p.reference ? ' ' + p.reference : ''} (${p.method})`, refType: 'receipt', refId: id,
-    lines: [dr(cashAccount(p.method), p.amount), cr('ar', allocTotal), cr('customer_credit', unapplied)],
+    lines: [dr(intoBank ? (p.bank!.code && findAcct(d, p.bank!.code) ? p.bank!.code : 'bank') : cashAccount(p.method), p.amount), cr('ar', allocTotal), cr('customer_credit', unapplied)],
   });
-  d.receipts.push({ id, no: docNo(d, 'RCP'), ts: ctx.now, customerId: p.customerId, amount: p.amount, method: p.method, reference: p.reference, slipId: p.slipId, status: 'posted', journalId: jid, note: p.note, createdBy: ctx.userId });
+  d.receipts.push({ id, no: docNo(d, 'RCP'), ts: ctx.now, customerId: p.customerId, amount: p.amount, method: p.method, reference: p.reference, slipId: p.slipId, status: 'posted', journalId: jid, note: p.note, createdBy: ctx.userId,
+    ...(intoBank ? { bank: { key: syncKey('pos'), bankId: p.bank!.id, state: 'pending' as const } } : {}) });
   for (const a of allocs) d.allocations.push({ id: nid(d, 'AL'), receiptId: id, orderId: a.orderId, amount: a.amount, ts: ctx.now, active: true, kind: 'payment' });
   // payment history: who received how much, by which method, for which customer and orders (kept even when the receipt is voided later)
   const rc = d.receipts[d.receipts.length - 1];
@@ -122,6 +126,7 @@ export function voidReceipt(d: DB, ctx: Ctx, id: ID, reason: string) {
   for (const a of d.allocations) if (a.receiptId === id) a.active = false;
   if (r.journalId) reverseJournal(d, ctx, r.journalId, reason);
   r.status = 'void';
+  if (r.bank) r.bank.undo = 'pending';            // its movement in the central bank book is taken back too
   r.voidReason = reason;
   if (r.slipId) { const s = d.slips.find((x) => x.id === r.slipId); if (s) { s.status = 'pending'; s.receiptId = undefined; } }
   audit(d, ctx, 'receipt.void', 'receipt', id, `${r.no} voided: ${reason}`, 'critical');
