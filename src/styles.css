@@ -603,6 +603,18 @@ details.acc > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
   .xb-cell .input, .xb-cell .select { font-size: 16px; }
   .xb-past li { flex-direction: column; align-items: stretch; } .xb-past-r { flex-direction: row; justify-content: space-between; align-items: center; }
 }
+/* bill lines with quantity × unit price (migration 20261201100000): two more columns before the amount */
+.xb-q .xs-row { grid-template-columns: 30px minmax(200px, 2.2fr) minmax(140px, 1.2fr) minmax(84px, .7fr) minmax(110px, .9fr) minmax(120px, 1fr) minmax(120px, 1.2fr) 72px; }
+.xs-unit { position: relative; display: block; }
+.xs-unit .input { text-align: right; font-variant-numeric: tabular-nums; }
+.xs-unit small { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 11px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xs-money.calc .input { background: var(--surface-2); color: var(--text); }
+.xs-locked .xs-qty, .xs-locked .xs-price { text-align: right; align-items: flex-end; font-variant-numeric: tabular-nums; color: var(--text-2); }
+@media (max-width: 860px) {
+  .xb-q .xs-row { grid-template-columns: 1fr 1fr 1fr auto; grid-template-areas: "item item item act" "cat cat cat cat" "qty price amt amt" "notes notes notes notes"; }
+  .xb-q .xs-locked { grid-template-areas: "item item item act" "cat cat cat cat" "qty price amt amt" "notes notes notes notes"; }
+  .xs-qty { grid-area: qty; } .xs-price { grid-area: price; }
+}
 @media (max-width: 560px) { .exp-cats { grid-template-columns: repeat(2, 1fr); } .exp-big { font-size: 24px; } .exp-form .exp-actions .btn { flex: 1 1 100%; } }
 
 /* slip review dashboard (finance/SlipReview.tsx) */

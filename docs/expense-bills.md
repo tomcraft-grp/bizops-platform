@@ -25,9 +25,20 @@ entering details by lines; a SKU item should show its product picture"). No data
 
 Live data seen read-only 2026-12-01: 11 claims, all posted, none with a shop, tax ID or receipt number; they show as locked bills per day and way of paying.
 
-## Not done (needs a migration)
+## Quantity × unit price (migration 20261201100000, branch feat/expense-qty)
 
-Quantity × unit price columns: `expense_claims` has no quantity or unit price, so a line has one amount. Adding them is a database change.
+- `expense_claims.quantity` numeric(14,3) and `unit_price` numeric(14,4): both empty (a line with only an amount, as before) or both filled
+  (CHECK `expense_claims_qty_check`, with `is not null` spelled out: a NULL comparison would let a CHECK pass).
+- `expense_save` 16 arguments (the 14 + `p_quantity`, `p_unit_price`, no defaults so the 14-argument call stays unambiguous): with a quantity the
+  DATABASE computes the amount = round(quantity × unit price, 2), then saves through the 14-argument version (all rules, wallet, audit as before).
+- The 14-argument version (old builds, full form, a line saved without a quantity) clears quantity and unit price.
+- The app reads `select quantity` once: the two columns (Qty, Unit price) show only when the database has them, and the 16-argument call is only
+  made with a quantity. So the app is safe to publish before or after the migration.
+- The screen computes the amount with whole numbers (BigInt), the same rounding as the database; the amount box is locked while both are filled.
+- Tests: SQL 23/23 on the live project in rollback mode (`scripts/run-expense-qty-sql-tests.sh`), rollback proof OK (`scripts/run-expense-qty-down-proof.sh`);
+  unit (quantity parsing, exact rounding, checks, copy); browser 3 (before the migration: no columns, 14-argument save; after: computed and locked,
+  saved, reload, cleared; phone).
+- Rollback: `supabase/rollbacks/20261201100000_expense_line_qty_down.sql` (refuses once a claim has a quantity, unless forced).
 
 ## Tests
 
@@ -42,5 +53,6 @@ Quantity × unit price columns: `expense_claims` has no quantity or unit price, 
 2. กรอก **หัวบิล** ครั้งเดียว: ร้าน/ผู้รับเงิน (ร้านที่เคยจ่ายจะขึ้นให้เลือก และเติมเลขผู้เสียภาษีให้) เลขที่ใบเสร็จ วิธีจ่าย และบัญชีหรือกระเป๋าเงินสด
 3. ใส่ **รายการ** ทีละบรรทัด พิมพ์ชื่อหรือรหัสสินค้า (เช่น FG-000001) สินค้าจะแสดงรูปและเติมหมวดหมู่ให้ กด Enter เพื่อไปบรรทัดถัดไป
 4. ใบเสร็จอีกใบ กด **บิลใหม่**
-5. ซื้อของชุดเดิมซ้ำ กด **ดึงรายการจากบิลเก่า** เลือกบิล แล้วแก้จำนวนเงินตามจริง
-6. กด **บันทึก** รายการเป็นแบบร่างจนกว่าจะอนุมัติและลงบัญชีเหมือนเดิม
+5. (หลังติดตั้ง) ใส่ **จำนวน** และ **ราคาต่อหน่วย** ได้ ระบบคำนวณจำนวนเงินให้ ถ้าไม่ใส่ก็พิมพ์จำนวนเงินตรงได้เหมือนเดิม
+6. ซื้อของชุดเดิมซ้ำ กด **ดึงรายการจากบิลเก่า** เลือกบิล แล้วแก้จำนวนเงินตามจริง
+7. กด **บันทึก** รายการเป็นแบบร่างจนกว่าจะอนุมัติและลงบัญชีเหมือนเดิม

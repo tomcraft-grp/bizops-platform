@@ -34,7 +34,9 @@ export interface Claim {
   reviewed_at: string | null; review_note: string | null; posted_at: string | null; posting_date: string | null; journal_no: string | null; posted_ref: string | null;
   cancelled_at: string | null; cancel_reason: string | null; reversal_journal_no: string | null; created_at: string;
   /** the catalogue product (public.sku_registry), the bank account a transfer / QR was paid from, the queued journal and the bank movement */
-  sku_code?: string | null; bank_account_id?: string | null; cash_wallet_id?: string | null; cash_txn_id?: string | null; gl_queue_id?: string | null; bank_txn_id?: string | null; reviewed_by?: string | null; posted_by?: string | null;
+  sku_code?: string | null; bank_account_id?: string | null; cash_wallet_id?: string | null;
+  /** quantity × unit price of the line (migration 20261201100000; both null: a line with only an amount) */
+  quantity?: number | null; unit_price?: number | null; cash_txn_id?: string | null; gl_queue_id?: string | null; bank_txn_id?: string | null; reviewed_by?: string | null; posted_by?: string | null;
   category?: Pick<Category, 'code' | 'name_en' | 'name_th' | 'icon'> | null;
 }
 export interface DashboardData {
@@ -163,14 +165,23 @@ export interface ClaimInput {
   sku?: string | null; bankAccountId?: string | null;
   /** the cash wallet a cash expense was paid from (null: cash on hand, no wallet) */
   cashWalletId?: string | null;
+  /** quantity and unit price of the line (both or neither): the database then computes the amount */
+  quantity?: number | null; unitPrice?: number | null;
 }
 export async function saveClaim(i: ClaimInput): Promise<Claim> {
   const r = await supabase.rpc('expense_save', {
     p_id: i.id ?? null, p_expense_date: i.expenseDate, p_category: i.categoryId, p_description: i.description, p_amount: i.amount, p_tax_type: i.taxType, p_payment_method: i.paymentMethod,
     p_vendor: i.vendor ?? null, p_vendor_tax_id: i.vendorTaxId ?? null, p_reference_no: i.referenceNo ?? null, p_notes: i.notes ?? null,
     p_sku: i.sku || null, p_bank_account: needsBank(i.paymentMethod) ? i.bankAccountId || null : null, p_cash_wallet: i.paymentMethod === 'cash' ? i.cashWalletId || null : null,
+    // the 16-argument version only when there is a quantity: without one the 14-argument call works on every database version (and clears an old quantity)
+    ...(i.quantity != null && i.unitPrice != null ? { p_quantity: i.quantity, p_unit_price: i.unitPrice } : {}),
   });
   return must(r) as Claim;
+}
+/** Whether this database has line quantities yet (migration 20261201100000): reading the column fails when it does not exist. */
+export async function loadQtySupport(): Promise<boolean> {
+  const r = await supabase.from('expense_claims').select('quantity').limit(1);
+  return !r.error;
 }
 export const submitClaim = async (id: string) => must(await supabase.rpc('expense_submit', { p_id: id })) as Claim;
 export const cancelClaim = async (id: string, reason: string) => must(await supabase.rpc('expense_cancel', { p_id: id, p_reason: reason })) as Claim;

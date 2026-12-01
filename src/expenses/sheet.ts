@@ -4,7 +4,7 @@
 import type { TaxType } from '../domain/expenseLedger';
 import { needsBank, type Category, type Claim, type PayMethod, type ProductOption, type Status } from './api';
 
-export interface SavedFields { description: string; categoryId: string; amount: number; method: PayMethod; notes: string; sku: string | null; bankId: string; walletId?: string; vendor?: string; vendorTaxId?: string; referenceNo?: string }
+export interface SavedFields { description: string; categoryId: string; amount: number; method: PayMethod; notes: string; sku: string | null; bankId: string; walletId?: string; vendor?: string; vendorTaxId?: string; referenceNo?: string; qty?: number | null; unitPrice?: number | null }
 export interface SheetRow {
   /** stable React key: stays the same when the row is saved and gets an id */
   key: string;
@@ -23,6 +23,8 @@ export interface SheetRow {
   bill?: string;
   /** header of the bill, the same on every line of it: shop / payee, its 13-digit tax ID, the receipt or invoice number */
   vendor?: string; vendorTaxId?: string; referenceNo?: string;
+  /** quantity and unit price as typed (both or neither): the amount is then quantity × unit price */
+  qty?: string; unitPrice?: string;
   taxType: TaxType;
   /** the category was filled in from a suggestion, so picking another suggestion may replace it */
   auto?: boolean;
@@ -49,6 +51,35 @@ const fmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 export const formatAmount = (n: number) => fmt.format(n);
 export const MAX_AMOUNT = 99_999_999;
 
+/** A quantity: above zero, at most 3 decimals ("1.5", "12"), or null. */
+export function parseQty(s: string): number | null {
+  const t = s.replace(/[\s,]/g, '');
+  if (!t || !/^\d*\.?\d{0,3}$/.test(t) || t === '.') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 && n <= 9_999_999 ? n : null;
+}
+/** A unit price: zero or more, at most 4 decimals, or null. */
+export function parsePrice(s: string): number | null {
+  const t = s.replace(/[\s,฿]/g, '');
+  if (!t || !/^\d*\.?\d{0,4}$/.test(t) || t === '.') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= MAX_AMOUNT ? n : null;
+}
+/** quantity × unit price rounded to the satang exactly as the database does (whole numbers, no floating-point drift). */
+export function lineAmount(qty: number, price: number): number {
+  const q = BigInt(Math.round(qty * 1000)), p = BigInt(Math.round(price * 10000));
+  return Number((q * p + 50_000n) / 100_000n) / 100;
+}
+const fmtQty = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3, useGrouping: false });
+const fmtPrice = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+export const formatQty = (n: number) => fmtQty.format(n);
+export const formatPrice = (n: number) => fmtPrice.format(n);
+/** both typed and valid: the amount they make; otherwise null */
+export function qtyAmount(r: Pick<SheetRow, 'qty' | 'unitPrice'>): number | null {
+  const q = parseQty(r.qty ?? ''), p = parsePrice(r.unitPrice ?? '');
+  return q !== null && p !== null ? lineAmount(q, p) : null;
+}
+
 /** yyyy-mm-dd plus n days, computed in UTC so no time zone can shift the day. */
 export function shiftDay(key: string, n: number): string {
   const [y, m, d] = key.split('-').map(Number);
@@ -70,15 +101,16 @@ export function rowFromClaim(c: Claim): SheetRow {
   const amount = Number(c.amount_paid);
   const sku = c.sku_code ?? null, bankId = c.bank_account_id ?? '', walletId = c.cash_wallet_id ?? '';
   const vendor = c.vendor ?? '', vendorTaxId = c.vendor_tax_id ?? '', referenceNo = c.reference_no ?? '';
+  const q = c.quantity != null ? Number(c.quantity) : null, p = c.quantity != null && c.unit_price != null ? Number(c.unit_price) : null;
   return {
     key: `c-${c.id}`, id: c.id, status: c.status, expenseNo: c.expense_no, description: c.description, categoryId: c.category_id, amount: formatAmount(amount), method: c.payment_method,
-    notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, bill: billKeyOf({ vendor, vendorTaxId, referenceNo, method: c.payment_method, bankId, walletId }), taxType: c.tax_type,
-    saved: { description: c.description, categoryId: c.category_id, amount, method: c.payment_method, notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo }, base: c,
+    notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, qty: q !== null ? formatQty(q) : '', unitPrice: p !== null ? formatPrice(p) : '', bill: billKeyOf({ vendor, vendorTaxId, referenceNo, method: c.payment_method, bankId, walletId }), taxType: c.tax_type,
+    saved: { description: c.description, categoryId: c.category_id, amount, method: c.payment_method, notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, qty: q, unitPrice: p }, base: c,
   };
 }
 /** A row kept in this browser by an earlier version of the app has no product / bank / bill fields yet. */
 export const withDefaults = (r: SheetRow): SheetRow => {
-  const out = { ...r, sku: r.sku ?? null, bankId: r.bankId ?? '', walletId: r.walletId ?? '', vendor: r.vendor ?? r.base?.vendor ?? '', vendorTaxId: r.vendorTaxId ?? r.base?.vendor_tax_id ?? '', referenceNo: r.referenceNo ?? r.base?.reference_no ?? '' };
+  const out = { ...r, sku: r.sku ?? null, bankId: r.bankId ?? '', walletId: r.walletId ?? '', vendor: r.vendor ?? r.base?.vendor ?? '', vendorTaxId: r.vendorTaxId ?? r.base?.vendor_tax_id ?? '', referenceNo: r.referenceNo ?? r.base?.reference_no ?? '', qty: r.qty ?? '', unitPrice: r.unitPrice ?? '' };
   return { ...out, bill: r.bill ?? billKeyOf(headerOf(out)) };
 };
 
@@ -120,7 +152,7 @@ export function setBillHeader(rows: SheetRow[], bill: string, p: Partial<BillHea
 export const lineFor = (b: Pick<Bill, 'key' | 'header'>): SheetRow => blankRow(b.header.method, b.header.bankId, b.header.walletId, { bill: b.key, vendor: b.header.vendor, vendorTaxId: b.header.vendorTaxId, referenceNo: b.header.referenceNo });
 
 /** Earlier bills of the person (from their saved expenses), newest first, to copy from ("get lines from an earlier bill"). */
-export interface PastBill { key: string; day: string; header: BillHeader; lines: { description: string; categoryId: string; amount: number; notes: string; sku: string | null }[]; total: number }
+export interface PastBill { key: string; day: string; header: BillHeader; lines: { description: string; categoryId: string; amount: number; notes: string; sku: string | null; qty?: number | null; unitPrice?: number | null }[]; total: number }
 export function pastBills(history: Claim[], except?: string): PastBill[] {
   const at = new Map<string, PastBill>();
   // oldest first, so the lines of a bill keep the order they were typed in (the history comes newest first)
@@ -131,7 +163,7 @@ export function pastBills(history: Claim[], except?: string): PastBill[] {
     if (except && c.expense_date === except) continue;
     let b = at.get(k);
     if (!b) { b = { key: k, day: c.expense_date, header: h, lines: [], total: 0 }; at.set(k, b); }
-    b.lines.push({ description: c.description, categoryId: c.category_id, amount: Number(c.amount_paid), notes: c.notes ?? '', sku: c.sku_code ?? null });
+    b.lines.push({ description: c.description, categoryId: c.category_id, amount: Number(c.amount_paid), notes: c.notes ?? '', sku: c.sku_code ?? null, qty: c.quantity != null ? Number(c.quantity) : null, unitPrice: c.unit_price != null ? Number(c.unit_price) : null });
     b.total = cents(b.total + Number(c.amount_paid));
   }
   return [...at.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
@@ -142,6 +174,7 @@ export function copyBill(p: PastBill, activeCats: Set<string>): SheetRow[] {
   return p.lines.map((l) => ({
     ...blankRow(p.header.method, p.header.bankId, p.header.walletId, { bill, vendor: p.header.vendor, vendorTaxId: p.header.vendorTaxId, referenceNo: '' }),
     description: l.description, categoryId: activeCats.has(l.categoryId) ? l.categoryId : '', amount: formatAmount(l.amount), notes: l.notes, sku: l.sku, auto: true,
+    qty: l.qty != null && l.unitPrice != null ? formatQty(l.qty) : '', unitPrice: l.qty != null && l.unitPrice != null ? formatPrice(l.unitPrice) : '',
   }));
 }
 /** Shops paid before, most used first, with the tax ID used last time (for the shop box of a bill). */
@@ -159,7 +192,7 @@ export function vendorsFrom(history: Claim[]): { name: string; taxId: string; us
 /** New rows, drafts and rejected expenses can be changed here. Anything posted (or sent through the old approval step) is locked (the database enforces the same).
  *  "VAT added on top" is edited in the full form: there the amount typed is the price before VAT, here it is the money paid. */
 export const isEditable = (r: SheetRow) => (r.status === null || r.status === 'draft' || r.status === 'rejected') && r.taxType !== 'vat_excluded';
-export const isBlank = (r: SheetRow) => r.id === null && !r.description.trim() && !r.amount.trim() && !r.notes.trim() && !r.categoryId;
+export const isBlank = (r: SheetRow) => r.id === null && !r.description.trim() && !r.amount.trim() && !r.notes.trim() && !r.categoryId && !(r.qty ?? '').trim() && !(r.unitPrice ?? '').trim();
 export function isDirty(r: SheetRow): boolean {
   if (r.id === null) return !isBlank(r);
   if (!isEditable(r) || !r.saved) return false;
@@ -167,10 +200,11 @@ export function isDirty(r: SheetRow): boolean {
   return r.description.trim() !== s.description || r.categoryId !== s.categoryId || parseAmount(r.amount) !== s.amount || r.method !== s.method || r.notes.trim() !== s.notes
     || (r.sku ?? null) !== (s.sku ?? null) || (needsBank(r.method) ? r.bankId ?? '' : '') !== (needsBank(s.method) ? s.bankId ?? '' : '')
     || (r.method === 'cash' ? r.walletId ?? '' : '') !== (s.method === 'cash' ? s.walletId ?? '' : '')
-    || (r.vendor ?? '').trim() !== (s.vendor ?? '') || (r.vendorTaxId ?? '').trim() !== (s.vendorTaxId ?? '') || (r.referenceNo ?? '').trim() !== (s.referenceNo ?? '');
+    || (r.vendor ?? '').trim() !== (s.vendor ?? '') || (r.vendorTaxId ?? '').trim() !== (s.vendorTaxId ?? '') || (r.referenceNo ?? '').trim() !== (s.referenceNo ?? '')
+    || parseQty(r.qty ?? '') !== (s.qty ?? null) || parsePrice(r.unitPrice ?? '') !== (s.unitPrice ?? null);
 }
 
-export type RowErrors = Partial<Record<'description' | 'category' | 'amount' | 'notes' | 'bank' | 'vendor' | 'vendorTaxId' | 'referenceNo', 'required' | 'inactive' | 'too_long' | 'invalid' | 'too_big'>>;
+export type RowErrors = Partial<Record<'description' | 'category' | 'amount' | 'notes' | 'bank' | 'vendor' | 'vendorTaxId' | 'referenceNo' | 'qty' | 'unitPrice', 'required' | 'inactive' | 'too_long' | 'invalid' | 'too_big'>>;
 /** The bill header checks the database makes (vendor ≤ 200, tax ID 13 digits, reference ≤ 100). */
 export function validateHeader(h: Pick<BillHeader, 'vendor' | 'vendorTaxId' | 'referenceNo'>): RowErrors {
   const e: RowErrors = {};
@@ -190,6 +224,14 @@ export function validateRow(r: SheetRow, catById: Record<string, Category | unde
   if (!r.amount.trim()) e.amount = 'required'; else if (n === null) e.amount = 'invalid'; else if (n > MAX_AMOUNT) e.amount = 'too_big';
   if (r.notes.trim().length > 1000) e.notes = 'too_long';
   if (needsBank(r.method) && !r.bankId) e.bank = 'required';
+  // quantity and unit price: both or neither; with both, the amount is theirs
+  const qt = (r.qty ?? '').trim(), pt = (r.unitPrice ?? '').trim();
+  if (qt || pt) {
+    if (!qt) e.qty = 'required'; else if (parseQty(qt) === null) e.qty = 'invalid';
+    if (!pt) e.unitPrice = 'required'; else if (parsePrice(pt) === null) e.unitPrice = 'invalid';
+    const a = qtyAmount(r);
+    if (a !== null) { if (a <= 0) e.amount = 'required'; else if (a > MAX_AMOUNT) e.amount = 'too_big'; else delete e.amount; }
+  }
   return { ...e, ...validateHeader({ vendor: r.vendor ?? '', vendorTaxId: r.vendorTaxId ?? '', referenceNo: r.referenceNo ?? '' }) };
 }
 
@@ -283,7 +325,7 @@ export function mergeDay(server: Claim[], stash: SheetRow[], method: PayMethod, 
     const i = rows.findIndex((r) => r.id === s.id);
     if (i < 0 || !isEditable(rows[i])) { dropped++; continue; }
     rows[i] = { ...rows[i], description: s.description, categoryId: s.categoryId, amount: s.amount, method: s.method, notes: s.notes, auto: s.auto, sku: s.sku, bankId: s.bankId, walletId: s.walletId,
-      vendor: s.vendor, vendorTaxId: s.vendorTaxId, referenceNo: s.referenceNo, bill: s.bill };
+      vendor: s.vendor, vendorTaxId: s.vendorTaxId, referenceNo: s.referenceNo, bill: s.bill, qty: s.qty, unitPrice: s.unitPrice };
   }
   // one blank line to type into: at the end of the last bill that can still take lines, else a new bill
   const last = rows[rows.length - 1];

@@ -24,6 +24,8 @@ export interface ExpenseCtxValue {
   products: ProductOption[]; productBySku: Record<string, ProductOption>; banks: BankOption[]; bankById: Record<string, BankOption>;
   /** active cash wallets (empty when there is none, or the database does not have them yet) */
   cashWallets: CashOption[]; cashById: Record<string, CashOption>;
+  /** the database has line quantities (quantity × unit price); false until migration 20261201100000 is applied */
+  qtyOn?: boolean;
 }
 export const ExpenseCtx = createContext<ExpenseCtxValue | null>(null);
 export const useExpense = () => { const v = useContext(ExpenseCtx); if (!v) throw new Error('ExpenseCtx missing'); return v; };

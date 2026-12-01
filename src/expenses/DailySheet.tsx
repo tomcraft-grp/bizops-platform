@@ -17,7 +17,7 @@ import { CatIcon, StatusBadge, useExpense } from './parts';
 import { ItemBox, type ItemOption } from './ItemBox';
 import { ExpenseForm } from './ExpenseForm';
 import {
-  blankRow, copyBill, dayTotals, fillFromSuggestion, formatAmount, groupBills, isBlank, isDirty, isEditable, lineFor, matchSuggestion, mergeDay, newBillKey, newRowTaxType, parseAmount, pastBills,
+  blankRow, copyBill, dayTotals, fillFromSuggestion, formatAmount, formatPrice, formatQty, groupBills, parsePrice, parseQty, qtyAmount, isBlank, isDirty, isEditable, lineFor, matchSuggestion, mergeDay, newBillKey, newRowTaxType, parseAmount, pastBills,
   rowFromClaim, setBillHeader, shiftDay, stashOf, suggestionsFrom, validateHeader, validateRow, vendorsFrom, withDefaults, type Bill, type BillHeader, type PastBill, type RowErrors, type SheetRow, type Suggestion,
 } from './sheet';
 
@@ -53,7 +53,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   const T = useT();
   const lang = useLang();
   const confirm = useConfirm();
-  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById } = useExpense();
+  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById, qtyOn } = useExpense();
   const today = dayKey(new Date());
   const [day, setDay] = useState(today);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -171,6 +171,11 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     patch(r.key, (x) => { const y = { ...x, description: text, sku: null }; return m ? { ...fillFromSuggestion(y, m, !x.categoryId || !!x.auto), method: x.method, bankId: x.bankId, walletId: x.walletId } : y; });
     clearErr(r.key, 'description'); if (m) clearErr(r.key, 'category');
   };
+  const typeQty = (r: SheetRow, f: 'qty' | 'unitPrice', v: string) => {
+    const clean = v.replace(/[^0-9.,]/g, '');
+    patch(r.key, (x) => { const y = { ...x, [f]: clean }; const a = qtyAmount(y); return a !== null ? { ...y, amount: formatAmount(a) } : y; });
+    clearErr(r.key, f); clearErr(r.key, 'amount');
+  };
   const headerErrKey = (b: string) => `bill:${b}`;
   const setHeader = (b: Bill, p: Partial<BillHeader>) => {
     const method = p.method ?? b.header.method;
@@ -208,6 +213,8 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     if (f === 'vendor') return T('At most 200 characters', 'ไม่เกิน 200 ตัวอักษร');
     if (f === 'vendorTaxId') return T('A tax ID is 13 digits', 'เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก');
     if (f === 'referenceNo') return T('At most 100 characters', 'ไม่เกิน 100 ตัวอักษร');
+    if (f === 'qty') return code === 'required' ? T('Enter the quantity too', 'ใส่จำนวนด้วย') : T('Above 0, up to 3 decimals', 'มากกว่า 0 ทศนิยมไม่เกิน 3 ตำแหน่ง');
+    if (f === 'unitPrice') return code === 'required' ? T('Enter the unit price too', 'ใส่ราคาต่อหน่วยด้วย') : T('Numbers only, up to 4 decimals', 'ใส่ตัวเลข ทศนิยมไม่เกิน 4 ตำแหน่ง');
     return T('At most 1,000 characters', 'ไม่เกิน 1,000 ตัวอักษร');
   };
 
@@ -239,6 +246,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
             taxType: r.id ? r.taxType : newRowTaxType(catById[r.categoryId], settings.vat_registered), paymentMethod: r.method,
             vendor: (r.vendor ?? '').trim(), vendorTaxId: (r.vendorTaxId ?? '').trim(), referenceNo: (r.referenceNo ?? '').trim(), notes: r.notes.trim(),
             sku: r.sku, bankAccountId: r.bankId, cashWalletId: r.walletId || null,
+            ...(qtyOn && qtyAmount(r) !== null ? { quantity: parseQty(r.qty ?? ''), unitPrice: parsePrice(r.unitPrice ?? '') } : {}),
           });
           ok++;
           // the row keeps its place, key and bill; from now on it is that claim (a second save updates it)
@@ -296,9 +304,10 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     return <span className="xs-prod" title={T('Product from the catalogue', 'สินค้าจากรายการสินค้า')}><Package size={12} aria-hidden />{p ? `${lang === 'th' ? CLASS_META[p.sku_category].th : CLASS_META[p.sku_category].en} · ` : ''}{sku}</span>;
   };
   const paidFrom = (h: BillHeader) => (needsBank(h.method) ? bankLabel(lang, bankById[h.bankId]) || (h.bankId ? T('(account no longer active)', '(บัญชีปิดใช้แล้ว)') : '') : h.method === 'cash' ? (h.walletId ? cashById[h.walletId]?.name ?? T('cash wallet', 'กระเป๋าเงินสด') : T('cash on hand', 'เงินสดในมือ')) : '');
+  const unitOf = (sku: string | null) => { const p = sku ? productBySku[sku] : undefined; return p ? (lang === 'th' ? p.unit_th || p.unit_en : p.unit_en || p.unit_th) ?? '' : ''; };
   let lineNo = 0;
   return (
-    <div className="xs xb" onKeyDown={onKeys}>
+    <div className={cx('xs xb', qtyOn && 'xb-q')} onKeyDown={onKeys}>
       <div className="xs-head">
         <div className="xs-date">
           <div className="xs-date-nav">
@@ -382,6 +391,8 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                 <span role="columnheader" className="xs-n">#</span>
                 <span role="columnheader">{T('Item (name or SKU)', 'รายการ (ชื่อหรือรหัสสินค้า)')}</span>
                 <span role="columnheader">{T('Category', 'หมวดหมู่')}</span>
+                {qtyOn && <span role="columnheader" className="num">{T('Qty', 'จำนวน')}</span>}
+                {qtyOn && <span role="columnheader" className="num">{T('Unit price (฿)', 'ราคาต่อหน่วย')}</span>}
                 <span role="columnheader" className="num">{T('Amount (฿)', 'จำนวนเงิน (บาท)')}</span>
                 <span role="columnheader">{T('Notes', 'หมายเหตุ')}</span>
                 <span role="columnheader" className="sr-only">{T('Actions', 'จัดการ')}</span>
@@ -398,6 +409,8 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                     <span className="xs-n" role="cell">{i + 1}</span>
                     <span role="cell" className="xs-item"><b className="xs-lt">{pic ? <span className="xs-ico pic" aria-hidden><img src={pic} alt="" width={24} height={24} /></span> : <span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>}{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
                     <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
+                    {qtyOn && <span role="cell" className="xs-qty num">{r.qty ? `${r.qty} ${unitOf(r.sku)}`.trim() : ''}</span>}
+                    {qtyOn && <span role="cell" className="xs-price num">{r.unitPrice ? `฿${r.unitPrice}` : ''}</span>}
                     <span role="cell" className="xs-amt num"><b>{n !== null ? formatAmount(n) : r.amount}</b></span>
                     <span role="cell" className="xs-notes muted">{r.notes}</span>
                     <span role="cell" className="xs-act"><Button size="sm" variant="ghost" icon aria-label={T('Open details', 'ดูรายละเอียด')} title={T('Open details', 'ดูรายละเอียด')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button></span>
@@ -421,10 +434,25 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                         </select>
                         {e.category && <span className="exp-err">{errText('category', e.category)}</span>}
                       </span>
+                      {qtyOn && <span role="cell" className="xs-qty">
+                        <span className="xs-unit">
+                          <input className={cx('input num', e.qty && 'bad')} inputMode="decimal" autoComplete="off" placeholder="–" readOnly={!edit} aria-label={T(`Quantity, row ${i + 1}`, `จำนวน แถว ${i + 1}`)} aria-invalid={!!e.qty}
+                            value={r.qty ?? ''} onChange={(ev) => typeQty(r, 'qty', ev.target.value)} onBlur={() => { const q = parseQty(r.qty ?? ''); if (q !== null && r.qty !== formatQty(q)) patch(r.key, { qty: formatQty(q) }); }} />
+                          {unitOf(r.sku) && <small className="muted">{unitOf(r.sku)}</small>}
+                        </span>
+                        {e.qty && <span className="exp-err">{errText('qty', e.qty)}</span>}
+                      </span>}
+                      {qtyOn && <span role="cell" className="xs-price">
+                        <span className={cx('xs-money', e.unitPrice && 'bad')}><i aria-hidden>฿</i>
+                          <input className="input num" inputMode="decimal" autoComplete="off" placeholder="–" readOnly={!edit} aria-label={T(`Unit price, row ${i + 1}`, `ราคาต่อหน่วย แถว ${i + 1}`)} aria-invalid={!!e.unitPrice}
+                            value={r.unitPrice ?? ''} onChange={(ev) => typeQty(r, 'unitPrice', ev.target.value)} onBlur={() => { const p = parsePrice(r.unitPrice ?? ''); if (p !== null && r.unitPrice !== formatPrice(p)) patch(r.key, { unitPrice: formatPrice(p) }); }} onKeyDown={onEnter(r.key)} />
+                        </span>
+                        {e.unitPrice && <span className="exp-err">{errText('unitPrice', e.unitPrice)}</span>}
+                      </span>}
                       <span role="cell" className="xs-amt">
-                        <span className={cx('xs-money', e.amount && 'bad')}>
+                        <span className={cx('xs-money', e.amount && 'bad', qtyOn && qtyAmount(r) !== null && 'calc')} title={qtyOn && qtyAmount(r) !== null ? T('Quantity × unit price', 'จำนวน × ราคาต่อหน่วย') : undefined}>
                           <i aria-hidden>฿</i>
-                          <input className="input num" inputMode="decimal" autoComplete="off" placeholder="0.00" readOnly={!edit} aria-label={T(`Amount, row ${i + 1}`, `จำนวนเงิน แถว ${i + 1}`)} aria-invalid={!!e.amount}
+                          <input className="input num" inputMode="decimal" autoComplete="off" placeholder="0.00" readOnly={!edit || (qtyOn && qtyAmount(r) !== null)} aria-label={T(`Amount, row ${i + 1}`, `จำนวนเงิน แถว ${i + 1}`)} aria-invalid={!!e.amount}
                             value={r.amount} onBlur={() => { if (n !== null && r.amount !== formatAmount(n)) patch(r.key, { amount: formatAmount(n) }); }}
                             onChange={(ev) => { patch(r.key, { amount: ev.target.value.replace(/[^0-9.,]/g, '') }); clearErr(r.key, 'amount'); }} onKeyDown={onEnter(r.key)} />
                         </span>

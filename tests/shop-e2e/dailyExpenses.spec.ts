@@ -49,6 +49,8 @@ class FakeExpenses {
   failOn = new Map<string, number>();
   /** answer expense_save slowly, to test a double click */
   slowSave = 0;
+  /** migration 20261201100000 applied (expense_claims.quantity / unit_price, the 16-argument expense_save); off = the live database before it */
+  qty = false;
   private n = 0;
   seed(o: Partial<C>): C {
     const c = this.make({ expense_date: TODAY, description: 'Seed', amount_paid: 100, category_id: 'cat-food', status: 'draft', ...o });
@@ -122,12 +124,18 @@ class FakeExpenses {
         if (!desc) fail('Describe what the money was spent on');
         if (!(Number(a.p_amount) > 0)) fail('Enter an amount greater than zero');
         if (String(a.p_expense_date) > TODAY) fail('The expense date cannot be in the future');
+        // the 16-argument version: only after the migration; the amount is quantity × unit price, computed here as in the database
+        const withQty = 'p_quantity' in a;
+        if (withQty && !this.qty) fail('Could not find the function public.expense_save(p_amount, p_bank_account, p_cash_wallet, p_category, p_description, p_expense_date, p_id, p_notes, p_payment_method, p_quantity, p_reference_no, p_sku, p_tax_type, p_unit_price, p_vendor, p_vendor_tax_id) in the schema cache');
+        if (withQty && (a.p_quantity == null) !== (a.p_unit_price == null)) fail('EXP_QTY_PAIR: Enter both the quantity and the unit price, or neither');
+        if (withQty && a.p_quantity != null) a.p_amount = Math.round(Number(a.p_quantity) * Number(a.p_unit_price) * 100) / 100;
         const bankWay = ['bank_transfer', 'qr'].includes(String(a.p_payment_method));
         if ('p_bank_account' in a && bankWay && !a.p_bank_account) fail('Choose the bank account the money was paid from');
         const fields = { expense_date: String(a.p_expense_date), payment_date: String(a.p_expense_date), category_id: String(catId), description: desc, amount_paid: Math.round(Number(a.p_amount) * 100) / 100,
           payment_method: String(a.p_payment_method), paid_from: a.p_payment_method === 'cash' ? 'cash' : 'bank', notes: (a.p_notes as string | null)?.trim() || null, vendor: (a.p_vendor as string | null)?.trim() || null, vendor_tax_id: (a.p_vendor_tax_id as string | null)?.trim() || null, reference_no: (a.p_reference_no as string | null)?.trim() || null, tax_type: String(a.p_tax_type),
           sku_code: (a.p_sku as string | null) ?? null, bank_account_id: bankWay ? (a.p_bank_account as string | null) ?? null : null,
           cash_wallet_id: a.p_payment_method === 'cash' ? (a.p_cash_wallet as string | null) ?? null : null,
+          ...(this.qty ? { quantity: withQty ? (a.p_quantity as number | null) ?? null : null, unit_price: withQty ? (a.p_unit_price as number | null) ?? null : null } : {}),
           treatment: STOCK_CATS.some((c) => c.id === catId) ? 'inventory' : 'expense', reviewed_at: null };
         if (!a.p_id) { const c = this.make({ ...fields, status: 'draft' }); this.claims.push(c); return this.withCat(c); }
         const c = this.claims.find((x) => x.id === a.p_id) ?? fail('Expense not found');
@@ -163,6 +171,7 @@ class FakeExpenses {
       if (p === '/rest/v1/expense_categories') return json(route, ALL_CATS);
       if (p === '/rest/v1/expense_settings') return json(route, { vat_registered: true, vat_rate: 0.07, wht_account_code: '2210', fixed_asset_account_code: '1500', fixed_asset_warn_amount: 0 });
       if (p === '/rest/v1/expense_claims') {
+        if (!this.qty && (url.searchParams.get('select') ?? '').includes('quantity')) return json(route, { code: '42703', message: 'column expense_claims.quantity does not exist', details: null, hint: null }, 400);
         let rows = this.claims.slice();
         const by = url.searchParams.get('created_by'); if (by) rows = rows.filter((c) => c.created_by === by.replace('eq.', ''));
         for (const f of url.searchParams.getAll('expense_date')) {
@@ -789,5 +798,70 @@ test.describe('bills: Thai, accessibility, phone', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${w}`).toBeLessThanOrEqual(0);
     }
     await page.screenshot({ path: 'test-results/xb-phone-th.png', fullPage: true });
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ quantity × unit price (migration 20261201100000)
+const qtyBox = (page: Page, n: number) => page.getByLabel(L(`Quantity, row ${n}`, `จำนวน แถว ${n}`));
+const priceBox = (page: Page, n: number) => page.getByLabel(L(`Unit price, row ${n}`, `ราคาต่อหน่วย แถว ${n}`));
+
+test.describe('quantity × unit price', () => {
+  test.use({ viewport: { width: 1366, height: 900 } });
+
+  test('before the migration (the live database today): no quantity columns, and saving works exactly as before', async ({ page }) => {
+    const fx = await boot(page);
+    await expect(qtyBox(page, 1)).toHaveCount(0);
+    await expect(priceBox(page, 1)).toHaveCount(0);
+    await fillRow(page, 1, { item: 'Coffee', cat: 'cat-food', amount: '80' });
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    expect('p_quantity' in fx.calls.find((c) => c.fn === 'expense_save')!.args).toBe(false);
+  });
+
+  test('after the migration: quantity × unit price makes the amount (locked), is saved with the line, comes back after a reload, and clearing it lets the amount be typed again', async ({ page }) => {
+    const fx = new FakeExpenses(); fx.qty = true; fx.products = PRODUCTS;
+    await boot(page, fx);
+    await item(page, 1).click(); await item(page, 1).fill('RM-000001');
+    await page.getByTestId('xs-opt').filter({ hasText: 'RM-000001' }).click();
+    await expect(page.getByTestId('xs-row').first().locator('.xs-unit small')).toHaveText('kg');   // the product's unit next to the quantity
+    await qtyBox(page, 1).fill('3'); await priceBox(page, 1).fill('12.5');
+    await expect(amount(page, 1)).toHaveValue('37.50');
+    await expect(amount(page, 1)).not.toBeEditable();
+    await expect(page.getByTestId('xs-total')).toHaveText('฿37.50');
+    await priceBox(page, 1).press('Enter');                                         // Enter in the unit price: the next line
+    await expect(item(page, 2)).toBeFocused();
+    await fillRow(page, 2, { item: 'Tea', cat: 'cat-food', amount: '20' });
+    await qtyBox(page, 2).fill('2');
+    await saveBtn(page).click();
+    await expect(page.getByText(/^(Enter the unit price too|ใส่ราคาต่อหน่วยด้วย)$/)).toBeVisible();
+    expect(fx.calls.filter((c) => c.fn === 'expense_save')).toHaveLength(0);
+    await qtyBox(page, 2).fill('');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
+    const saves = fx.calls.filter((c) => c.fn === 'expense_save').map((c) => c.args);
+    expect(saves[0]).toMatchObject({ p_sku: 'RM-000001', p_quantity: 3, p_unit_price: 12.5, p_amount: 37.5 });
+    expect('p_quantity' in saves[1]).toBe(false);
+    expect(fx.live().map((c) => [c.description, c.amount_paid, c.quantity, c.unit_price])).toEqual([['Fresh coconut sugar', 37.5, 3, 12.5], ['Tea', 20, null, null]]);
+    await page.reload();
+    await expect(qtyBox(page, 1)).toHaveValue('3'); await expect(priceBox(page, 1)).toHaveValue('12.50'); await expect(amount(page, 1)).toHaveValue('37.50');
+    // no quantity any more: the amount can be typed, and the save clears the quantity
+    await qtyBox(page, 1).fill(''); await priceBox(page, 1).fill('');
+    await expect(amount(page, 1)).toBeEditable();
+    await amount(page, 1).fill('40');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    expect(fx.live()[0]).toMatchObject({ amount_paid: 40, quantity: null, unit_price: null });
+  });
+
+  test('after the migration, on a phone: the quantity, price and amount fit on one line and nothing scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fx = new FakeExpenses(); fx.qty = true;
+    await boot(page, fx);
+    await fillRow(page, 1, { item: 'Cups', cat: 'cat-office', amount: '1' });
+    await qtyBox(page, 1).fill('4'); await priceBox(page, 1).fill('25');
+    await expect(amount(page, 1)).toHaveValue('100.00');
+    const [q, p, a] = await Promise.all([qtyBox(page, 1).boundingBox(), priceBox(page, 1).boundingBox(), amount(page, 1).boundingBox()]);
+    expect(Math.abs(q!.y - p!.y)).toBeLessThan(4); expect(Math.abs(p!.y - a!.y)).toBeLessThan(4);
+    for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${w}`).toBeLessThanOrEqual(0); }
   });
 });

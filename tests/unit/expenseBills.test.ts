@@ -126,3 +126,44 @@ describe('the item box finds a product by its SKU code too', () => {
     expect(filterSuggestions(list, 'cof').map((x) => x.text)).toEqual(['Coffee']);
   });
 });
+
+import { formatPrice, formatQty, lineAmount, parsePrice, parseQty, qtyAmount } from '../../src/expenses/sheet';
+
+describe('quantity × unit price (migration 20261201100000)', () => {
+  it('reads quantities (above 0, 3 decimals) and unit prices (0 or more, 4 decimals)', () => {
+    expect([parseQty('3'), parseQty('1.5'), parseQty('1,000'), parseQty('0'), parseQty('1.2345'), parseQty('-1'), parseQty('')]).toEqual([3, 1.5, 1000, null, null, null, null]);
+    expect([parsePrice('12.5'), parsePrice('฿ 0.3333'), parsePrice('0'), parsePrice('1.23456'), parsePrice('abc')]).toEqual([12.5, 0.3333, 0, null, null]);
+  });
+  it('the line amount is rounded to the satang exactly like the database, without floating-point drift', () => {
+    expect(lineAmount(3, 12.5)).toBe(37.5);
+    expect(lineAmount(3, 0.3333)).toBe(1);
+    expect(lineAmount(1.5, 80)).toBe(120);
+    expect(lineAmount(1, 1.005)).toBe(1.01);          // half a satang goes up, as round() in Postgres
+    expect(lineAmount(0.333, 3)).toBe(1);
+    expect(lineAmount(9_999_999, 99_999_999)).toBe(999_999_890_000_001);   // exact even far beyond what floats multiply exactly
+  });
+  it('formats for the boxes', () => {
+    expect([formatQty(1.5), formatQty(1000), formatPrice(12.5), formatPrice(0.3333)]).toEqual(['1.5', '1000', '12.50', '0.3333']);
+  });
+  it('a line with both makes an amount; one without the other is refused; a saved quantity counts for unsaved changes', () => {
+    const line = (o: Partial<SheetRow>): SheetRow => ({ ...blankRow('cash'), description: 'Cups', categoryId: 'food', amount: '37.50', ...o });
+    expect(qtyAmount(line({ qty: '3', unitPrice: '12.5' }))).toBe(37.5);
+    expect(qtyAmount(line({ qty: '3' }))).toBeNull();
+    expect(validateRow(line({ qty: '3', unitPrice: '12.5' }), cats)).toEqual({});
+    expect(validateRow(line({ qty: '3' }), cats).unitPrice).toBe('required');
+    expect(validateRow(line({ unitPrice: '5' }), cats).qty).toBe('required');
+    expect(validateRow(line({ qty: '0', unitPrice: '5' }), cats).qty).toBe('invalid');
+    expect(validateRow(line({ qty: '2', unitPrice: '0', amount: '' }), cats).amount).toBe('required');
+    const saved = rowFromClaim(claim({ quantity: 3, unit_price: 12.5, amount_paid: 37.5 }));
+    expect([saved.qty, saved.unitPrice]).toEqual(['3', '12.50']);
+    expect(isDirty(saved)).toBe(false);
+    expect(isDirty({ ...saved, qty: '4' })).toBe(true);
+    expect(isDirty({ ...saved, qty: '', unitPrice: '' })).toBe(true);
+    expect(isDirty(rowFromClaim(claim()))).toBe(false);                     // a claim from before the migration (no quantity)
+  });
+  it('copying an earlier bill keeps the quantities', () => {
+    const p = pastBills([claim({ vendor: 'Makro', description: 'Cups', quantity: 3, unit_price: 12.5, amount_paid: 37.5 })]);
+    const [l] = copyBill(p[0], new Set(['food']));
+    expect([l.qty, l.unitPrice, l.amount]).toEqual(['3', '12.50', '37.50']);
+  });
+});
