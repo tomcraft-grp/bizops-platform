@@ -19,6 +19,7 @@ import { TH_PREORDERS } from './i18n.preorders';
 import { TH_DELIVERY } from './i18n.delivery';
 import { TH_CENTRAL_AR } from './i18n.centralAr';
 import { TH_SLIPCHECK } from './i18n.slipcheck';
+import { TH_INVENTORY } from './i18n.inventory';
 
 export type Lang = 'en' | 'th';
 
@@ -152,6 +153,7 @@ for (const [k, v] of Object.entries(TH_POLICY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_PURCHASING)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_LINE)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_PRODUCTION)) if (!(k in TH)) TH[k] = v;
+for (const [k, v] of Object.entries(TH_INVENTORY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_PREORDERS)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_DELIVERY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_CENTRAL_AR)) if (!(k in TH)) TH[k] = v;

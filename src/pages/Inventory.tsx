@@ -1,240 +1,198 @@
+// Inventory, the easy version: three everyday actions, status cards that filter the list, a warehouse switch, pictures,
+// and an item card behind every row. Every change is still a movement in the ledger with its journal (src/domain/inventory.ts).
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowRightLeft, ClipboardList, Plus, SlidersHorizontal, Truck } from 'lucide-react';
-import { useDB, useLang } from '../domain/store';
-import { adjustStock, closeTransferShort, createTransfer, inTransitQty, inTransitValue, lotsFor, postCount, receiveTransfer, reconcileStock, reservedMap, startCount, stockValue, bkey } from '../domain/inventory';
-import { Badge, Banner, Button, Card, DataTable, Empty, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Seg, Tabs, Textarea, useConfirm, useHas, useRun, Tx } from '../ui/kit';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeftRight, Boxes, CalendarClock, ClipboardCheck, PackageX, SlidersHorizontal, Truck, TrendingDown, Wallet } from 'lucide-react';
+import { useDB } from '../domain/store';
+import { bkey, closeTransferShort, inTransitValue, lotsFor, receiveTransfer, reconcileStock, reservedMap, stockValue } from '../domain/inventory';
+import type { ID } from '../domain/types';
+import { Badge, Banner, Button, Card, DataTable, Empty, Kpi, Modal, NumInput, PageHead, Seg, Select, Tabs, useConfirm, useHas, useRun } from '../ui/kit';
 import { HBars } from '../ui/charts';
 import { cx, dateFmt, dateTimeFmt, daysBetween, money, money0, qtyFmt, r3 } from '../lib/util';
-import type { ID, MoveType } from '../domain/types';
-import { lowStock } from '../ui/data';
 import { StockFilterBar } from '../ui/StockFilterBar';
-import { EMPTY_STOCK_FILTERS, activeFilterCount, buildStockRows, filterOptions, matchingProducts, type StockFilters } from '../domain/stockFilters';
-import { t as tl } from '../lib/i18n';
+import { EMPTY_STOCK_FILTERS, activeFilterCount, filterOptions, matchingProducts, type StockFilters } from '../domain/stockFilters';
 import { engineText } from '../production/forms';
+import { Pic } from '../production/ProductPicker';
+import { useT } from '../production/parts';
+import { useShopThumbs } from '../shop/thumbs';
+import { MOVE_LABEL, MOVE_TONE, STOCK_VIEWS, expiringMap, stockNote, transitMap, viewRows, type StockView } from '../inventory/model';
+import { AdjustSheet, MoveSheet } from '../inventory/Sheets';
+import { ItemCard, LevelBar, StatusBadge, type ItemAction } from '../inventory/ItemCard';
+import { Counts } from '../inventory/Counts';
 
 type Tab = 'stock' | 'movements' | 'transfers' | 'counts' | 'lots' | 'valuation';
-const MOVE_TONE: Record<string, 'good' | 'bad' | 'info' | 'warn' | ''> = { receipt: 'good', sale: '', backflush: '', adjust: 'warn', count: 'warn', transfer_out: 'info', transfer_in: 'info', prod_issue: '', prod_output: 'good', waste: 'bad', return_in: 'good', return_out: 'bad', opening: '' };
+const VIEW_ICON: Record<StockView, JSX.Element> = { all: <Boxes size={16} />, low: <TrendingDown size={16} />, out: <PackageX size={16} />, transit: <Truck size={16} />, expiring: <CalendarClock size={16} /> };
+type Sheet = ItemAction | { kind: 'count'; productId?: ID; warehouseId?: ID } | { kind: 'move'; productId?: ID; warehouseId?: ID } | null;
 
 export default function Inventory() {
-  const db = useDB();
+  const db = useDB(), T = useT();
   const [sp, setSp] = useSearchParams();
   const tab = (sp.get('tab') as Tab) || 'stock';
-  const canCreate = useHas('inventory:create');
-  const canCost = useHas('finance:cost');
+  const view = (STOCK_VIEWS.some((v) => v.id === sp.get('view')) ? sp.get('view') : 'all') as StockView;
+  const setView = (v: StockView) => setSp(v === 'all' ? { tab: 'stock' } : { tab: 'stock', view: v });
+  const canCreate = useHas('inventory:create'), canCost = useHas('finance:cost'), canCount = useHas('inventory:edit');
   const [flt, setFlt] = useState<StockFilters>(EMPTY_STOCK_FILTERS);
-  const [adj, setAdj] = useState(false);
-  const [tr, setTr] = useState(false);
-  const reserved = useMemo(() => reservedMap(db), [db.orders]);
-  const low = useMemo(() => lowStock(db), [db]);
-  const rows = useMemo(() => buildStockRows(db, flt, reserved), [db.balances, db.products, db.warehouses, reserved, flt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [card, setCard] = useState<ID | null>(null);
+  const thumbs = useShopThumbs(tab === 'stock');
+  const reserved = useMemo(() => reservedMap(db), [db.orders]); // eslint-disable-line react-hooks/exhaustive-deps
+  const transit = useMemo(() => transitMap(db), [db.transfers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const expiring = useMemo(() => expiringMap(db, new Date()), [db.movements]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = useMemo(() => Object.fromEntries(STOCK_VIEWS.map((v) => [v.id, viewRows(db, flt, reserved, v.id, transit, expiring)])) as Record<StockView, ReturnType<typeof viewRows>>,
+    [db.balances, db.products, db.warehouses, reserved, transit, expiring, flt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = all[view];
   const fOptions = useMemo(() => filterOptions(db), [db.products]); // eslint-disable-line react-hooks/exhaustive-deps
   const stockedProducts = useMemo(() => db.products.filter((p) => p.kind !== 'menu').length, [db.products]);
-  const nProducts = useMemo(() => matchingProducts(rows), [rows]);
-  const total = stockValue(db);
-  const recon = useMemo(() => reconcileStock(db), [db.movements, db.balances]);
+  const recon = useMemo(() => reconcileStock(db), [db.movements, db.balances]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openTransfers = db.transfers.filter((t) => t.status === 'in_transit' || t.status === 'partial').length;
+  const openCounts = db.counts.filter((c) => c.status === 'open').length;
+  const act = (a: ItemAction) => setSheet(a);
 
   return (
     <>
-      <PageHead title="Inventory & warehouses" desc="Every stock change is an immutable movement. Balances are a projection that must reconcile to the ledger — see the check on the Valuation tab."
-        actions={canCreate && <><Button onClick={() => setAdj(true)}><SlidersHorizontal size={15} />{' '}<Tx>Adjust / waste</Tx></Button><Button variant="primary" onClick={() => setTr(true)}><ArrowRightLeft size={15} />{' '}<Tx>New transfer</Tx></Button></>} />
-      <div className="grid g4 mb16">
-        <Kpi label="Stock value" value={money0(total)} sub={`+ ${money0(inTransitValue(db))} in transit`} />
-        <Kpi label="Below reorder level" value={low.length} tone={low.length ? 'bad' : 'good'} sub="across all warehouses" />
-        <Kpi label="Movements recorded" value={db.movements.length.toLocaleString()} sub="append-only ledger" />
-        <Kpi label="Ledger reconciliation" value={recon.diffs.length ? <Tx vars={{ n: recon.diffs.length }}>{'{n} diffs'}</Tx> : 'OK'} tone={recon.diffs.length ? 'bad' : 'good'} sub={<Tx vars={{ n: recon.checked }}>{'{n} balances checked'}</Tx>} />
-      </div>
-      <Tabs value={tab} onChange={(t) => setSp({ tab: t })} tabs={[{ v: 'stock', label: 'Stock levels' }, { v: 'movements', label: 'Movement ledger' }, { v: 'transfers', label: 'Transfers', count: db.transfers.filter((t) => t.status === 'in_transit' || t.status === 'partial').length || '' }, { v: 'counts', label: 'Stock counts' }, { v: 'lots', label: 'Lots & expiry' }, { v: 'valuation', label: 'Valuation' }]} />
+      <PageHead title="Inventory & warehouses" desc="See what you have, adjust it, move it between warehouses and count it."
+        actions={<>
+          {canCreate && <Button onClick={() => setSheet({ kind: 'count' })} data-testid="act-adjust"><SlidersHorizontal size={15} />{' '}{T('Adjust stock')}</Button>}
+          {canCreate && <Button onClick={() => setSheet({ kind: 'move' })} data-testid="act-move"><ArrowLeftRight size={15} />{' '}{T('Move stock')}</Button>}
+          {canCount && <Button variant="primary" onClick={() => setSp({ tab: 'counts' })} data-testid="act-count"><ClipboardCheck size={15} />{' '}{T('Count stock')}{openCounts ? ` (${openCounts})` : ''}</Button>}
+        </>} />
+      {recon.diffs.length > 0 && <Banner tone="bad"><AlertTriangle size={15} />{' '}{T('{n} stock balances do not match their movements. Open Value & check and tell the person who looks after the system.', { n: recon.diffs.length })}</Banner>}
+      <Tabs value={tab} onChange={(t) => setSp({ tab: t })} tabs={[{ v: 'stock', label: 'Stock' }, { v: 'movements', label: 'History' }, { v: 'transfers', label: 'Moves', count: openTransfers || '' }, { v: 'counts', label: 'Stock counts', count: openCounts || '' }, { v: 'lots', label: 'Lots & expiry' }, { v: 'valuation', label: 'Value & check' }]} />
 
       {tab === 'stock' && (
-        <Card flush>
-          <StockFilterBar f={flt} onChange={(patch) => setFlt((cur) => ({ ...cur, ...patch }))} onClear={() => setFlt(EMPTY_STOCK_FILTERS)} warehouses={db.warehouses} options={fOptions} products={nProducts} totalProducts={stockedProducts} rows={rows.length} />
-          <DataTable rows={rows} rowKey={(r) => r.p.id + (r.w?.id ?? '-')} pageSize={16}
-            empty={<Empty title="No items match these filters" hint="Try removing a filter or searching with fewer words." action={activeFilterCount(flt) > 0 ? <Button onClick={() => setFlt(EMPTY_STOCK_FILTERS)}><Tx>Clear filters</Tx></Button> : undefined} />}
-            cols={[
-              { key: 'p', header: 'Item', sort: (r) => r.p.name, render: (r) => <><b>{r.p.name}</b><div className="sub">{r.p.sku}{r.p.brand ? ` · ${r.p.brand}` : ''}</div></> },
-              { key: 'st', header: 'Status', sort: (r) => (r.p.active ? 1 : 0), render: (r) => <Badge tone={r.p.active ? 'good' : 'warn'} dot>{r.p.active ? 'Active' : 'Inactive'}</Badge> },
-              { key: 'w', header: 'Warehouse', hideSm: true, sort: (r) => r.w?.name ?? '', render: (r) => r.w?.name ?? '–' },
-              { key: 'q', header: 'On hand', num: true, sort: (r) => r.qty, render: (r) => <span className={cx(r.min != null && r.qty < r.min && 'bad')}>{qtyFmt(r.qty)} {r.p.unit}</span> },
-              { key: 'r', header: 'Reserved', num: true, hideSm: true, render: (r) => (r.res ? qtyFmt(r.res) : '–') },
-              { key: 'a', header: 'Available', num: true, render: (r) => qtyFmt(r3(r.qty - r.res)) },
-              { key: 't', header: 'In transit', num: true, hideSm: true, render: (r) => { const q = r.w ? inTransitQty(db, r.p.id, r.w.id) : 0; return q ? qtyFmt(q) : '–'; } },
-              { key: 'lv', header: 'Min / Max', num: true, hideSm: true, render: (r) => (r.min != null ? `${qtyFmt(r.min)} / ${qtyFmt(r.max ?? 0)}` : '–') },
-              { key: 'cr', header: 'Created', hideSm: true, sort: (r) => r.p.createdAt ?? '', render: (r) => (r.p.createdAt ? dateFmt(r.p.createdAt) : '–') },
-              ...(canCost ? [{ key: 'v', header: 'Value', num: true, sort: (r: { value: number }) => r.value, render: (r: { value: number }) => money(r.value) }] : []),
-              { key: 's', header: 'Stock level', render: (r) => (r.qty <= 0 ? <Badge tone="bad"><Tx>out of stock</Tx></Badge> : r.min != null && r.qty < r.min ? <Badge tone="bad"><AlertTriangle size={11} />{' '}<Tx>reorder</Tx></Badge> : <Badge tone="good"><Tx>ok</Tx></Badge>) },
-            ]} />
-        </Card>
+        <>
+          <div className="grid inv-cards mb16" role="group" aria-label={T('Filter by summary card')} data-testid="inv-cards">
+            {STOCK_VIEWS.map((v) => {
+              const n = matchingProducts(all[v.id]);
+              return <Kpi key={v.id} label={v.label} icon={VIEW_ICON[v.id]} value={n} active={view === v.id} onClick={() => setView(v.id)}
+                tone={v.id === 'low' || v.id === 'out' || v.id === 'expiring' ? (n ? 'bad' : 'good') : undefined}
+                sub={v.id === 'all' ? T('{r} stock rows', { r: all.all.length }) : v.id === 'expiring' ? T('within {d} days or expired', { d: 7 }) : v.id === 'transit' ? T('sent, not received yet') : v.id === 'low' ? T('below the minimum') : T('nothing left')} />;
+            })}
+            {canCost && <Kpi label="Stock value" icon={<Wallet size={16} />} value={money0(stockValue(db))} sub={T('+ {v} on the way', { v: money0(inTransitValue(db)) })} />}
+          </div>
+          {db.warehouses.length > 1 && <div className="inv-wh mb8" data-testid="inv-wh"><Seg label={T('Warehouse')} value={flt.warehouse || 'all'} onChange={(w) => setFlt((f) => ({ ...f, warehouse: w === 'all' ? '' : w }))} options={[{ v: 'all', label: T('All warehouses') }, ...db.warehouses.map((w) => ({ v: w.id, label: w.name }))]} /></div>}
+          <Card flush>
+            <StockFilterBar f={flt} onChange={(patch) => setFlt((cur) => ({ ...cur, ...patch }))} onClear={() => setFlt(EMPTY_STOCK_FILTERS)} warehouses={db.warehouses} options={fOptions} products={matchingProducts(rows)} totalProducts={stockedProducts} rows={rows.length} folded />
+            <DataTable rows={rows} rowKey={(r) => r.p.id + (r.w?.id ?? '-')} pageSize={16} resetKey={view}
+              empty={<Empty title={view === 'all' ? 'No items match these filters' : 'Nothing here right now'} hint={view === 'all' ? 'Try removing a filter or searching with fewer words.' : 'Good news, or try All items.'} action={activeFilterCount(flt) > 0 ? <Button onClick={() => setFlt(EMPTY_STOCK_FILTERS)}>{T('Clear filters')}</Button> : view !== 'all' ? <Button onClick={() => setView('all')}>{T('All items')}</Button> : undefined} />}
+              cols={[
+                { key: 'p', header: 'Item', sort: (r) => r.p.name, render: (r) => (
+                  <button type="button" className="inv-item linkish" onClick={() => setCard(r.p.id)} data-testid="inv-item">
+                    <Pic p={r.p} url={thumbs[r.p.sku]} size={40} />
+                    <span><b>{r.p.name}</b>{!r.p.active && <> <Badge tone="warn">{T('Inactive')}</Badge></>}<span className="sub mono">{r.p.sku}{r.p.brand ? ` · ${r.p.brand}` : ''}</span><span className="inv-sm-only"><StatusBadge qty={r.qty} min={r.min} /></span></span>
+                  </button>) },
+                { key: 'w', header: 'Warehouse', hideSm: true, sort: (r) => r.w?.name ?? '', render: (r) => r.w?.name ?? '–' },
+                { key: 'q', header: 'On hand', num: true, sort: (r) => r.qty, render: (r) => <span className="inv-qty-cell"><span><b className={cx(r.qty <= 0 && 'bad')}>{qtyFmt(r.qty)}</b> {r.p.unit}</span><LevelBar qty={r.qty} min={r.min} max={r.max} /></span> },
+                { key: 'a', header: 'Available', num: true, hideSm: true, render: (r) => qtyFmt(r3(r.qty - r.res)) },
+                ...(view === 'transit' ? [{ key: 't', header: 'On the way', num: true, render: (r: (typeof rows)[number]) => <b>{qtyFmt(r.w ? transit[bkey(r.w.id, r.p.id)] ?? 0 : 0)}</b> }] : []),
+                ...(view === 'expiring' ? [{ key: 'e', header: 'Expires', render: (r: (typeof rows)[number]) => { const e = r.w ? expiring[bkey(r.w.id, r.p.id)] : undefined; return e ? <Badge tone={e.slice(0, 10) < new Date().toISOString().slice(0, 10) ? 'bad' : 'warn'}>{dateFmt(e)}</Badge> : '–'; } }] : []),
+                ...(canCost ? [{ key: 'v', header: 'Value', num: true, hideSm: true, sort: (r: { value: number }) => r.value, render: (r: { value: number }) => money(r.value) }] : []),
+                { key: 's', header: 'Status', hideSm: true, sort: (r) => (r.qty <= 0 ? 0 : r.min != null && r.qty < r.min ? 1 : 2), render: (r) => <StatusBadge qty={r.qty} min={r.min} /> },
+                ...(canCreate ? [{ key: 'x', header: '', render: (r: (typeof rows)[number]) => (
+                  <div className="row gap-4 inv-row-acts">
+                    <Button size="sm" onClick={() => act({ kind: 'count', productId: r.p.id, warehouseId: r.w?.id })} aria-label={T('Adjust {name}', { name: r.p.name })}><SlidersHorizontal size={13} /><span className="inv-act-txt">{' '}{T('Adjust')}</span></Button>
+                    {db.warehouses.length > 1 && r.qty > 0 && <Button size="sm" onClick={() => act({ kind: 'move', productId: r.p.id, warehouseId: r.w?.id })} aria-label={T('Move {name}', { name: r.p.name })}><ArrowLeftRight size={13} /><span className="inv-act-txt">{' '}{T('Move')}</span></Button>}
+                  </div>) }] : []),
+              ]} />
+          </Card>
+          <div className="muted mt8" style={{ fontSize: 12.5 }}>{T('Goods from a supplier are received in')}{' '}<Link to="/purchasing?tab=orders">{T('Purchasing')}</Link>.</div>
+        </>
       )}
       {tab === 'movements' && <Movements />}
-      {tab === 'transfers' && <Transfers />}
+      {tab === 'transfers' && <Transfers onNew={canCreate ? () => setSheet({ kind: 'move' }) : undefined} />}
       {tab === 'counts' && <Counts />}
       {tab === 'lots' && <Lots />}
       {tab === 'valuation' && (
         <div className="grid g2">
           <Card title="Value by warehouse"><HBars items={db.warehouses.map((w) => ({ label: w.name, value: stockValue(db, w.id) }))} fmt={money0} /></Card>
           <Card title="Ledger ↔ balance reconciliation">
-            {recon.diffs.length === 0 ? <Banner tone="good"><Tx>All</Tx>{' '}{recon.checked}{' '}<Tx>balances equal the sum of their movements (quantity and value).</Tx></Banner> : <Banner tone="bad">{recon.diffs.length}{' '}<Tx>differences found.</Tx></Banner>}
-            <div className="muted mt8" style={{ fontSize: 13 }}><Tx>Costing method:</Tx>{' '}<b><Tx>weighted average</Tx></b>{' '}<Tx>per product and warehouse. Transfers carry cost; production output absorbs materials + labor + overhead; waste is expensed; landed costs are allocated into receipts.</Tx></div>
+            {recon.diffs.length === 0 ? <Banner tone="good">{T('All {n} balances equal the sum of their movements (quantity and value).', { n: recon.checked })}</Banner> : <Banner tone="bad">{T('{n} differences found.', { n: recon.diffs.length })}</Banner>}
+            <div className="muted mt8" style={{ fontSize: 13 }}>{T('Costing method: weighted average per product and warehouse. Moves carry their cost; production output absorbs materials, labour and overhead; waste is an expense.')}</div>
           </Card>
         </div>
       )}
-      {adj && <AdjustModal onClose={() => setAdj(false)} />}
-      {tr && <TransferModal onClose={() => setTr(false)} />}
+      {card && <ItemCard productId={card} thumb={thumbs[db.products.find((p) => p.id === card)?.sku ?? '']} onClose={() => setCard(null)} onAction={act} />}
+      {sheet && sheet.kind !== 'move' && <AdjustSheet productId={sheet.productId} warehouseId={sheet.warehouseId} mode={sheet.kind} onClose={() => setSheet(null)} />}
+      {sheet && sheet.kind === 'move' && <MoveSheet productId={sheet.productId} fromWh={sheet.warehouseId} onClose={() => setSheet(null)} />}
     </>
   );
 }
 
 function Movements() {
-  const db = useDB();
+  const db = useDB(), T = useT();
   const [type, setType] = useState('');
   const [pid, setPid] = useState('');
   const canCost = useHas('finance:cost');
   const rows = useMemo(() => db.movements.filter((m) => (!type || m.type === type) && (!pid || m.productId === pid)).slice().reverse(), [db.movements, type, pid]);
-  const lang = useLang(), T = (s: string, v?: Record<string, string | number>) => tl(lang, s, v);
   // a production movement names its order: by number, so that it can be searched and followed
   const orderNo = (m: (typeof rows)[number]) => (m.refType === 'production' ? db.productionOrders.find((o) => o.id === m.refId)?.no : undefined);
   const who = (id: ID) => db.users.find((u) => u.id === id)?.name ?? '';
   const types = Array.from(new Set(db.movements.map((m) => m.type)));
+  const prod = (id: ID) => db.products.find((p) => p.id === id);
   return (
     <Card flush>
-      <DataTable rows={rows} rowKey={(m) => m.id} pageSize={16} search={(m) => `${db.products.find((p) => p.id === m.productId)?.name ?? ''} ${db.products.find((p) => p.id === m.productId)?.sku ?? ''} ${orderNo(m) ?? ''} ${m.refType} ${m.note ?? ''} ${who(m.userId)}`}
-        toolbar={<><Select sm style={{ width: 'auto' }} value={pid} onChange={(e) => setPid(e.target.value)}><option value="">All products</option>{db.products.filter((p) => p.kind !== 'menu').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Select sm style={{ width: 'auto' }} value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t} value={t}>{t}</option>)}</Select></>}
+      <DataTable rows={rows} rowKey={(m) => m.id} pageSize={16} search={(m) => `${prod(m.productId)?.name ?? ''} ${prod(m.productId)?.sku ?? ''} ${orderNo(m) ?? ''} ${m.refType} ${T(MOVE_LABEL[m.type])} ${m.note ?? ''} ${who(m.userId)}`}
+        toolbar={<><Select sm style={{ width: 'auto' }} value={pid} onChange={(e) => setPid(e.target.value)} aria-label={T('Item')}><option value="">{T('All products')}</option>{db.products.filter((p) => p.kind !== 'menu').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select><Select sm style={{ width: 'auto' }} value={type} onChange={(e) => setType(e.target.value)} aria-label={T('What happened')}><option value="">{T('Everything')}</option>{types.map((t) => <option key={t} value={t}>{T(MOVE_LABEL[t])}</option>)}</Select></>}
         cols={[
           { key: 'd', header: 'Time', render: (m) => dateTimeFmt(m.ts) },
-          { key: 'p', header: 'Item', render: (m) => <><b>{db.products.find((p) => p.id === m.productId)?.name}</b><div className="sub">{db.warehouses.find((w) => w.id === m.warehouseId)?.name}</div></> },
-          { key: 't', header: 'Type', render: (m) => <Badge tone={MOVE_TONE[m.type as MoveType]}>{m.type.replace('_', ' ')}</Badge> },
-          { key: 'q', header: 'Qty', num: true, render: (m) => <b className={m.qty > 0 ? 'good' : 'bad'}>{m.qty > 0 ? '+' : ''}{qtyFmt(m.qty)} {db.products.find((p) => p.id === m.productId)?.unit ?? ''}</b> },
+          { key: 'p', header: 'Item', render: (m) => <><b>{prod(m.productId)?.name}</b><div className="sub">{db.warehouses.find((w) => w.id === m.warehouseId)?.name}</div></> },
+          { key: 't', header: 'What happened', render: (m) => <Badge tone={MOVE_TONE[m.type]}>{T(MOVE_LABEL[m.type])}</Badge> },
+          { key: 'q', header: 'Qty', num: true, render: (m) => <b className={m.qty > 0 ? 'good' : 'bad'}>{m.qty > 0 ? '+' : ''}{qtyFmt(m.qty)} {prod(m.productId)?.unit ?? ''}</b> },
           ...(canCost ? [{ key: 'v', header: 'Value', num: true, render: (m: { value: number }) => money(m.value) }] : []),
-          { key: 'r', header: 'Reference', hideSm: true, render: (m) => <span className="muted">{orderNo(m) ? <b>{orderNo(m)}</b> : m.refType} {m.note ? engineText(T, m.note) : ''}{m.lot ? <> · <Tx vars={{ lot: m.lot }}>{'lot {lot}'}</Tx></> : ''}</span> },
+          { key: 'r', header: 'Reference', hideSm: true, render: (m) => <span className="muted">{orderNo(m) ? <b>{orderNo(m)}</b> : null} {m.note ? stockNote(T, m.note, engineText) : ''}{m.lot ? <> · {T('lot {lot}', { lot: m.lot })}</> : ''}</span> },
           { key: 'u', header: 'By', hideSm: true, render: (m) => who(m.userId) },
         ]} />
     </Card>
   );
 }
 
-function Transfers() {
-  const db = useDB();
-  const run = useRun();
-  const confirm = useConfirm();
+const TRANSFER_STATUS: Record<string, string> = { in_transit: 'On the way', partial: 'Partly received', received: 'Received', closed_short: 'Closed short' };
+
+function Transfers({ onNew }: { onNew?: () => void }) {
+  const db = useDB(), run = useRun(), confirm = useConfirm(), T = useT();
   const canEdit = useHas('inventory:edit');
   const [recv, setRecv] = useState<ID | null>(null);
+  const wName = (id: ID) => db.warehouses.find((w) => w.id === id)?.name ?? id;
   return (
     <Card flush>
-      <DataTable rows={[...db.transfers].reverse()} rowKey={(t) => t.id} pageSize={10} empty={<Empty icon={<Truck size={22} />} title="No transfers yet" hint="Create a transfer to move stock between warehouses with an in-transit stage." />}
+      <DataTable rows={[...db.transfers].reverse()} rowKey={(t) => t.id} pageSize={10}
+        toolbar={onNew && <Button size="sm" variant="primary" onClick={onNew}><ArrowLeftRight size={14} />{' '}{T('Move stock')}</Button>}
+        empty={<Empty icon={<Truck size={22} />} title="No moves yet" hint="Move stock between warehouses: in one step when it has arrived, or with an On the way stage." />}
         cols={[
-          { key: 'no', header: 'Transfer', render: (t) => <><b>{t.no}</b><div className="sub">{dateTimeFmt(t.createdAt)}</div></> },
-          { key: 'r', header: 'Route', render: (t) => <>{db.warehouses.find((w) => w.id === t.fromWh)?.name} → {db.warehouses.find((w) => w.id === t.toWh)?.name}</> },
-          { key: 'l', header: 'Lines', render: (t) => t.lines.map((l) => `${qtyFmt(l.receivedQty)}/${qtyFmt(l.qty)} ${db.products.find((p) => p.id === l.productId)?.name}`).slice(0, 2).join(', ') + (t.lines.length > 2 ? ` +${t.lines.length - 2}` : '') },
-          { key: 's', header: 'Status', render: (t) => <Badge tone={t.status === 'received' ? 'good' : t.status === 'closed_short' ? 'bad' : 'warn'} dot>{t.status.replace('_', ' ')}</Badge> },
-          { key: 'a', header: '', render: (t) => (t.status === 'in_transit' || t.status === 'partial') && canEdit ? <div className="row gap-4"><Button size="sm" variant="primary" onClick={() => setRecv(t.id)}><Tx>Receive</Tx></Button><Button size="sm" variant="ghost" onClick={async () => { const x = await confirm({ title: 'Close short?', body: 'Remaining quantities are written off as inventory loss.', reason: true, danger: true, confirmLabel: 'Close short' }); if (x.ok) run((d, c) => closeTransferShort(d, c, t.id, x.reason), { ok: 'Closed short — loss posted' }); }}><Tx>Close short</Tx></Button></div> : null },
+          { key: 'no', header: 'Move', render: (t) => <><b>{t.no}</b><div className="sub">{dateTimeFmt(t.createdAt)}</div></> },
+          { key: 'r', header: 'Route', render: (t) => <>{wName(t.fromWh)} → {wName(t.toWh)}</> },
+          { key: 'l', header: 'Items', render: (t) => t.lines.map((l) => `${qtyFmt(l.receivedQty)}/${qtyFmt(l.qty)} ${db.products.find((p) => p.id === l.productId)?.name}`).slice(0, 2).join(', ') + (t.lines.length > 2 ? ` +${t.lines.length - 2}` : '') },
+          { key: 's', header: 'Status', render: (t) => <Badge tone={t.status === 'received' ? 'good' : t.status === 'closed_short' ? 'bad' : 'warn'} dot>{T(TRANSFER_STATUS[t.status] ?? t.status)}</Badge> },
+          { key: 'a', header: '', render: (t) => (t.status === 'in_transit' || t.status === 'partial') && canEdit ? <div className="row gap-4"><Button size="sm" variant="primary" onClick={() => setRecv(t.id)}>{T('Receive')}</Button><Button size="sm" variant="ghost" onClick={async () => { const x = await confirm({ title: 'Close short?', body: 'Remaining quantities are written off as inventory loss.', reason: true, danger: true, confirmLabel: 'Close short' }); if (x.ok) run((d, c) => closeTransferShort(d, c, t.id, x.reason), { ok: T('Closed short — loss posted') }); }}>{T('Close short')}</Button></div> : null },
         ]} />
       {recv && <ReceiveTransfer id={recv} onClose={() => setRecv(null)} />}
     </Card>
   );
 }
 function ReceiveTransfer({ id, onClose }: { id: ID; onClose: () => void }) {
-  const db = useDB();
-  const run = useRun();
+  const db = useDB(), run = useRun(), T = useT();
   const t = db.transfers.find((x) => x.id === id)!;
   const [q, setQ] = useState<Record<ID, number>>(() => Object.fromEntries(t.lines.map((l) => [l.productId, r3(l.qty - l.receivedQty - (l.shortClosed || 0))])));
   return (
-    <Modal title={`Receive ${t.no}`} onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" onClick={() => run((d, c) => receiveTransfer(d, c, id, Object.entries(q).map(([productId, qty]) => ({ productId, qty }))), { ok: 'Stock received', perm: 'inventory:edit', onOk: onClose })}><Tx>Confirm receipt</Tx></Button></>}>
-      <div className="muted mb8"><Tx>Enter what actually arrived. A partial receipt leaves the rest in transit.</Tx></div>
-      <table className="t compact"><thead><tr><th><Tx>Item</Tx></th><th className="num"><Tx>Sent</Tx></th><th className="num"><Tx>Outstanding</Tx></th><th className="num"><Tx>Receive now</Tx></th></tr></thead>
-        <tbody>{t.lines.map((l) => { const out = r3(l.qty - l.receivedQty - (l.shortClosed || 0)); const p = db.products.find((x) => x.id === l.productId)!; return <tr key={l.productId}><td>{p.name}</td><td className="num">{qtyFmt(l.qty)}</td><td className="num">{qtyFmt(out)}</td><td className="num"><NumInput style={{ width: 90 }} value={q[l.productId] ?? 0} disabled={out <= 0} onChange={(n) => setQ({ ...q, [l.productId]: Math.min(out, Math.max(0, n || 0)) })} /> {p.unit}</td></tr>; })}</tbody></table>
-    </Modal>
-  );
-}
-
-function Counts() {
-  const db = useDB();
-  const run = useRun();
-  const canEdit = useHas('inventory:approve');
-  const [open, setOpen] = useState<ID | null>(null);
-  const [wh, setWh] = useState(db.warehouses[0].id);
-  return (
-    <div className="col gap-16">
-      {canEdit && <Card title="Start a stock count"><div className="row"><Select style={{ width: 260 }} value={wh} onChange={(e) => setWh(e.target.value)}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select><Button variant="primary" onClick={() => run((d, c) => startCount(d, c, wh), { ok: 'Count sheet created', onOk: (id) => setOpen(id) })}><ClipboardList size={15} />{' '}<Tx>Create count sheet</Tx></Button></div></Card>}
-      <Card flush><DataTable rows={[...db.counts].reverse()} rowKey={(c) => c.id} empty={<Empty title="No counts yet" />}
-        cols={[{ key: 'no', header: 'Count', render: (c) => <b>{c.no}</b> }, { key: 'w', header: 'Warehouse', render: (c) => db.warehouses.find((w) => w.id === c.warehouseId)?.name }, { key: 'd', header: 'Created', render: (c) => dateTimeFmt(c.createdAt) }, { key: 's', header: 'Status', render: (c) => <Badge tone={c.status === 'posted' ? 'good' : 'warn'} dot>{c.status}</Badge> }, { key: 'v', header: 'Variances', num: true, render: (c) => c.lines.filter((l) => l.countedQty != null && Math.abs(l.countedQty - l.systemQty) > 0.0005).length },
-          { key: 'a', header: '', render: (c) => <Button size="sm" onClick={() => setOpen(c.id)}>{c.status === 'open' ? <Tx>{'Enter counts'}</Tx> : <Tx>{'View'}</Tx>}</Button> }]} /></Card>
-      {open && <CountSheet id={open} onClose={() => setOpen(null)} />}
-    </div>
-  );
-}
-function CountSheet({ id, onClose }: { id: ID; onClose: () => void }) {
-  const lang = useLang();
-  const db = useDB();
-  const run = useRun();
-  const canCost = useHas('finance:cost');
-  const c = db.counts.find((x) => x.id === id)!;
-  const [v, setV] = useState<Record<ID, number | null>>(() => Object.fromEntries(c.lines.map((l) => [l.productId, l.countedQty])));
-  const diffs = c.lines.filter((l) => v[l.productId] != null && Math.abs((v[l.productId] ?? 0) - l.systemQty) > 0.0005);
-  return (
-    <Modal title={`Stock count ${c.no}`} desc={db.warehouses.find((w) => w.id === c.warehouseId)?.name} size="lg" onClose={onClose} footer={c.status === 'open' ? <><Button onClick={onClose}><Tx>Close</Tx></Button><Button variant="primary" onClick={() => run((d, ctx) => postCount(d, ctx, id, v), { ok: 'Count posted — adjustments recorded', perm: 'inventory:approve', onOk: onClose })}><Tx>Post count (</Tx>{diffs.length}{' '}<Tx>variance</Tx>{diffs.length === 1 ? '' : 's'})</Button></> : <Button onClick={onClose}><Tx>Close</Tx></Button>}>
-      <div className="table-wrap max" role="region" aria-label={tl(lang, 'Scrollable table')} tabIndex={0}><table className="t compact"><thead><tr><th><Tx>Item</Tx></th><th className="num"><Tx>System</Tx></th><th className="num"><Tx>Counted</Tx></th><th className="num"><Tx>Variance</Tx></th></tr></thead>
-        <tbody>{c.lines.map((l) => { const p = db.products.find((x) => x.id === l.productId)!; const cv = v[l.productId]; const diff = cv == null ? null : r3(cv - l.systemQty); return (
-          <tr key={l.productId}><td>{p.name}</td><td className="num">{qtyFmt(l.systemQty)}</td><td className="num">{c.status === 'open' ? <input className="input sm" type="number" step="any" style={{ width: 90, textAlign: 'right' }} value={cv ?? ''} onChange={(e) => setV({ ...v, [l.productId]: e.target.value === '' ? null : Number(e.target.value) })} /> : qtyFmt(l.countedQty ?? 0)}</td><td className={cx('num', diff ? (diff < 0 ? 'bad' : 'good') : '')}>{diff == null ? '' : diff === 0 ? '–' : (diff > 0 ? '+' : '') + qtyFmt(diff)}</td></tr>); })}</tbody></table></div>
-      {canCost && <div className="muted mt8" style={{ fontSize: 12 }}><Tx>Variances are valued at weighted-average cost and posted to Inventory adjustments & shrinkage.</Tx></div>}
+    <Modal title={T('Receive {no}', { no: t.no })} onClose={onClose} footer={<><Button onClick={onClose}>{T('Cancel')}</Button><Button variant="primary" onClick={() => run((d, c) => receiveTransfer(d, c, id, Object.entries(q).map(([productId, qty]) => ({ productId, qty }))), { ok: T('Stock received'), perm: 'inventory:edit', onOk: onClose })}>{T('Confirm receipt')}</Button></>}>
+      <div className="muted mb8">{T('Enter what actually arrived. A partial receipt leaves the rest in transit.')}</div>
+      <table className="t compact"><thead><tr><th>{T('Item')}</th><th className="num">{T('Sent')}</th><th className="num">{T('Outstanding')}</th><th className="num">{T('Receive now')}</th></tr></thead>
+        <tbody>{t.lines.map((l) => { const out = r3(l.qty - l.receivedQty - (l.shortClosed || 0)); const p = db.products.find((x) => x.id === l.productId)!; return <tr key={l.productId}><td>{p.name}</td><td className="num">{qtyFmt(l.qty)}</td><td className="num">{qtyFmt(out)}</td><td className="num"><NumInput style={{ width: 90 }} value={q[l.productId] ?? 0} disabled={out <= 0} aria-label={T('Receive now')} onChange={(n) => setQ({ ...q, [l.productId]: Math.min(out, Math.max(0, n || 0)) })} /> {p.unit}</td></tr>; })}</tbody></table>
     </Modal>
   );
 }
 
 function Lots() {
-  const db = useDB();
-  const lots = useMemo(() => lotsFor(db), [db.movements]);
+  const db = useDB(), T = useT();
+  const lots = useMemo(() => lotsFor(db), [db.movements]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Card flush title="Lots & expiry (first-expired-first-out)" sub="Derived from receipts with a lot number; consumption is allocated to the earliest expiry first.">
       <DataTable rows={lots} rowKey={(l) => l.productId + l.warehouseId + l.lot} pageSize={14} empty={<Empty title="No lot-tracked stock" />}
         cols={[
           { key: 'p', header: 'Item', render: (l) => <b>{db.products.find((p) => p.id === l.productId)?.name}</b> }, { key: 'w', header: 'Warehouse', render: (l) => db.warehouses.find((w) => w.id === l.warehouseId)?.name }, { key: 'l', header: 'Lot', render: (l) => <span className="mono">{l.lot}</span> },
           { key: 'e', header: 'Expiry', render: (l) => (l.expiry ? dateFmt(l.expiry) : '–') }, { key: 'r', header: 'Remaining', num: true, render: (l) => qtyFmt(l.remaining) },
-          { key: 's', header: '', render: (l) => { if (!l.expiry) return null; const d = daysBetween(new Date(), l.expiry); return d < 0 ? <Badge tone="bad"><Tx>expired</Tx></Badge> : d <= 5 ? <Badge tone="warn">{d}{' '}<Tx>days left</Tx></Badge> : <Badge tone="good">{d}{' '}<Tx>days</Tx></Badge>; } },
+          { key: 's', header: '', render: (l) => { if (!l.expiry) return null; const d = daysBetween(new Date(), l.expiry); return d < 0 ? <Badge tone="bad">{T('expired')}</Badge> : d <= 5 ? <Badge tone="warn">{T('{n} days left', { n: d })}</Badge> : <Badge tone="good">{T('{n} days', { n: d })}</Badge>; } },
         ]} />
     </Card>
   );
 }
-
-function AdjustModal({ onClose }: { onClose: () => void }) {
-  const db = useDB();
-  const run = useRun();
-  const [f, setF] = useState({ productId: '', warehouseId: db.warehouses[0].id, qty: 0, reason: '', kind: 'waste' as 'adjust' | 'waste' });
-  const p = db.products.find((x) => x.id === f.productId);
-  const bal = p ? db.balances[bkey(f.warehouseId, p.id)]?.qty ?? 0 : 0;
-  return (
-    <Modal title="Stock adjustment / waste" size="sm" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!f.productId || !f.qty || !f.reason.trim()} onClick={() => run((d, c) => adjustStock(d, c, { ...f, qty: f.kind === 'waste' ? -Math.abs(f.qty) : f.qty }), { ok: 'Adjustment posted (audited)', perm: 'inventory:create', onOk: onClose })}><Tx>Post</Tx></Button></>}>
-      <div className="col">
-        <Seg value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[{ v: 'waste', label: 'Waste / spoilage' }, { v: 'adjust', label: 'Correction (+/−)' }]} />
-        <Field label="Warehouse"><Select value={f.warehouseId} onChange={(e) => setF({ ...f, warehouseId: e.target.value })}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
-        <Field label="Item"><Select value={f.productId} onChange={(e) => setF({ ...f, productId: e.target.value })}><option value="">Select…</option>{db.products.filter((x) => x.kind !== 'menu' && (x.active || x.id === f.productId || (db.balances[bkey(f.warehouseId, x.id)]?.qty ?? 0) > 0)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
-        <Field label={f.kind === 'waste' ? `Quantity wasted${p ? ` (${p.unit})` : ''}` : 'Quantity (+ add / − remove)'} hint={p ? `On hand: ${qtyFmt(bal)} ${p.unit}` : undefined}><NumInput value={f.qty || ''} onChange={(n) => setF({ ...f, qty: isNaN(n) ? 0 : n })} /></Field>
-        <Field label="Reason (required)"><Textarea value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
-      </div>
-    </Modal>
-  );
-}
-
-function TransferModal({ onClose }: { onClose: () => void }) {
-  const db = useDB();
-  const run = useRun();
-  const [from, setFrom] = useState('W3');
-  const [to, setTo] = useState('W1');
-  const [lines, setLines] = useState<{ productId: ID; qty: number }[]>([{ productId: '', qty: 0 }]);
-  return (
-    <Modal title="New stock transfer" size="lg" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" onClick={() => run((d, c) => createTransfer(d, c, { fromWh: from, toWh: to, lines: lines.filter((l) => l.productId && l.qty > 0) }), { ok: 'Dispatched — stock is now in transit', perm: 'inventory:create', onOk: onClose })}><Tx>Dispatch</Tx></Button></>}>
-      <div className="form-grid">
-        <Field label="From"><Select value={from} onChange={(e) => setFrom(e.target.value)}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
-        <Field label="To"><Select value={to} onChange={(e) => setTo(e.target.value)}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
-      </div>
-      <div className="col mt16">
-        {lines.map((l, i) => { const p = db.products.find((x) => x.id === l.productId); const have = p ? db.balances[bkey(from, p.id)]?.qty ?? 0 : 0; return (
-          <div key={i} className="row"><Select value={l.productId} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, productId: e.target.value } : x)))}><option value="">Select item…</option>{db.products.filter((x) => x.kind !== 'menu' && (db.balances[bkey(from, x.id)]?.qty ?? 0) > 0).map((x) => <option key={x.id} value={x.id}>{x.name} ({qtyFmt(db.balances[bkey(from, x.id)].qty)} {x.unit})</option>)}</Select>
-            <NumInput style={{ width: 100 }} value={l.qty || ''} onChange={(n) => setLines(lines.map((x, k) => (k === i ? { ...x, qty: Math.min(have, Math.max(0, n || 0)) } : x)))} /><span className="muted" style={{ width: 50 }}>{p?.unit}</span><Button icon variant="ghost" onClick={() => setLines(lines.filter((_, k) => k !== i))}>×</Button></div>); })}
-        <div><Button size="sm" onClick={() => setLines([...lines, { productId: '', qty: 0 }])}><Plus size={14} />{' '}<Tx>Add line</Tx></Button></div>
-        <div className="muted" style={{ fontSize: 12 }}><Tx>Stock leaves the source immediately and sits in</Tx>{' '}<b><Tx>In transit</Tx></b>{' '}<Tx>until the destination confirms receipt. Partial receipts are supported.</Tx></div>
-      </div>
-    </Modal>
-  );
-}
-export const _i = [Input, Textarea];

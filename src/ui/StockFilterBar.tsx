@@ -13,16 +13,18 @@ import { Button, Check, Field, Input, SearchBox, Select } from './kit';
 
 const STOCKED_KINDS: ProductKind[] = ['material', 'packaging', 'wip', 'finished', 'resale'];
 
-export function StockFilterBar({ f, onChange, onClear, warehouses, options, products, totalProducts, rows }: {
+export function StockFilterBar({ f, onChange, onClear, warehouses, options, products, totalProducts, rows, folded }: {
   f: StockFilters; onChange: (patch: Partial<StockFilters>) => void; onClear: () => void; warehouses: Warehouse[];
   options: { categories: string[]; brands: string[]; units: string[] }; products: number; totalProducts: number; rows: number;
+  /** the groups stay behind the Filters button on every screen size, not only on phones */
+  folded?: boolean;
 }) {
   const lang = useLang();
   const [open, setOpen] = useState(false);
   const n = activeFilterCount(f);
   const pick = <K extends keyof StockFilters>(k: K) => (e: { target: { value: string } }) => onChange({ [k]: e.target.value } as Partial<StockFilters>);
   return (
-    <div className="filter-panel">
+    <div className={cx('filter-panel', folded && 'folded')}>
       <div className="filter-top">
         <div className="filter-search"><SearchBox value={f.q} onChange={(v) => onChange({ q: v })} placeholder="Search SKU, name, brand, barcode…" /></div>
         <Button className="filter-toggle" aria-expanded={open} onClick={() => setOpen(!open)}><SlidersHorizontal size={15} />{' '}{t(lang, 'Filters')}{n ? ` (${n})` : ''}</Button>

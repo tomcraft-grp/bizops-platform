@@ -10,10 +10,10 @@ import { PICKER_ROWS, searchProducts } from './forms';
 import { useT } from './parts';
 
 /** Small picture in a row: the online-shop picture, else the picture or emoji kept in this browser. Decorative: the name is next to it. */
-function Pic({ p, url }: { p: Product; url?: string }) {
+export function Pic({ p, url, size = 36 }: { p: Product; url?: string; size?: number }) {
   const [bad, setBad] = useState<string | null>(null);
-  if (url && bad !== url) return <img className="img-thumb" src={url} alt="" width={36} height={36} style={{ width: 36, height: 36 }} loading="lazy" decoding="async" onError={() => setBad(url)} />;
-  return <ProductEmoji p={p} size={36} />;
+  if (url && bad !== url) return <img className="img-thumb" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" decoding="async" onError={() => setBad(url)} />;
+  return <ProductEmoji p={p} size={size} />;
 }
 
 /**

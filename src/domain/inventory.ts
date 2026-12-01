@@ -221,13 +221,59 @@ export function inTransitValue(d: DB): number {
 }
 
 // ---------- stock counts
-export function startCount(d: DB, ctx: Ctx, warehouseId: ID, note?: string): ID {
+/** A count sheet for a warehouse: every item it holds or keeps a level for; `category` narrows it to one product category. */
+export function startCount(d: DB, ctx: Ctx, warehouseId: ID, note?: string, opts?: { category?: string }): ID {
   guard(d, ctx, 'inventory:edit');
+  if (!d.warehouses.some((w) => w.id === warehouseId)) fail('NOT_FOUND', 'Warehouse not found');
   const id = nid(d, 'SC');
   const lines = d.products
-    .filter((p) => p.kind !== 'menu' && (getBal(d, warehouseId, p.id).qty !== 0 || p.levels[warehouseId]))
+    .filter((p) => p.kind !== 'menu' && (getBal(d, warehouseId, p.id).qty !== 0 || p.levels[warehouseId]) && (!opts?.category || p.category === opts.category))
     .map((p) => ({ productId: p.id, systemQty: getBal(d, warehouseId, p.id).qty, countedQty: null as number | null }));
   d.counts.push({ id, no: docNo(d, 'CNT'), warehouseId, createdAt: ctx.now, status: 'open', lines, note });
+  return id;
+}
+function openCount(d: DB, id: ID): StockCount {
+  const c = d.counts.find((x) => x.id === id) || fail('NOT_FOUND', 'Count not found');
+  if (c.status === 'posted') fail('INVALID', 'Count already posted');
+  return c;
+}
+/** Keeps what was counted so far without changing stock: the sheet can be closed and finished later (blank = not counted yet). */
+export function saveCountProgress(d: DB, ctx: Ctx, id: ID, counted: Record<ID, number | null>): number {
+  guard(d, ctx, 'inventory:edit');
+  const c = openCount(d, id);
+  for (const l of c.lines) if (l.productId in counted) {
+    const v = counted[l.productId];
+    if (v != null && (!isFinite(v) || v < 0)) fail('INVALID', 'A counted quantity cannot be negative');
+    l.countedQty = v ?? null;
+  }
+  return c.lines.filter((l) => l.countedQty != null).length;
+}
+/** Adds an item that is on the shelf but not on the sheet (it had no stock in the system). */
+export function addCountLine(d: DB, ctx: Ctx, id: ID, productId: ID) {
+  guard(d, ctx, 'inventory:edit');
+  const c = openCount(d, id);
+  const p = product(d, productId);
+  if (p.kind === 'menu') fail('INVALID', 'A recipe holds no stock');
+  if (c.lines.some((l) => l.productId === productId)) fail('INVALID', 'This item is already on the count sheet');
+  c.lines.push({ productId, systemQty: getBal(d, c.warehouseId, productId).qty, countedQty: null });
+}
+
+/** "I counted it": the quantity really there; the difference is posted as a stock adjustment. Returns the movement id. */
+export function setActualStock(d: DB, ctx: Ctx, p: { productId: ID; warehouseId: ID; actual: number; reason?: string }): ID {
+  if (!isFinite(p.actual) || p.actual < 0) fail('INVALID', 'A counted quantity cannot be negative');
+  const prod = product(d, p.productId);
+  const was = getBal(d, p.warehouseId, p.productId).qty;
+  const diff = r3(p.actual - was);
+  if (Math.abs(diff) < 0.0005) fail('INVALID', 'The count equals the stock in the system: nothing to change');
+  const why = p.reason?.trim();
+  return adjustStock(d, ctx, { productId: p.productId, warehouseId: p.warehouseId, qty: diff, kind: 'adjust', reason: `Counted ${r3(p.actual)} ${prod.unit} (system ${r3(was)})${why ? ` · ${why}` : ''}` });
+}
+
+/** A move between two warehouses that has already arrived: dispatched and received in one step (the same entries as the two steps). */
+export function moveNow(d: DB, ctx: Ctx, p: { fromWh: ID; toWh: ID; lines: { productId: ID; qty: number }[]; note?: string }): ID {
+  const id = createTransfer(d, ctx, p);
+  const t = d.transfers.find((x) => x.id === id)!;
+  receiveTransfer(d, ctx, id, t.lines.map((l) => ({ productId: l.productId, qty: l.qty })));
   return id;
 }
 export function postCount(d: DB, ctx: Ctx, id: ID, counted: Record<ID, number | null>) {

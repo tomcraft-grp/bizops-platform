@@ -81,14 +81,16 @@ async function open(page: Page, o: { lang?: 'en' | 'th'; feed?: unknown[]; shop?
   };
   return { errors, reprice };
 }
-/** Puts stock in the way staff do it: Inventory, Adjust, Correction. A product that is new in a warehouse comes in at its cost from the registry. */
+/** Puts stock in the way staff do it: Inventory, Adjust stock, Add / remove. A product that is new in a warehouse comes in at its cost from the registry. */
 async function stockIn(page: Page, list: [string, number][], wh = 'W3', sign = 1) {
   await page.goto('/#/inventory');
   for (const [name, n] of list) {
-    await page.getByRole('button', { name: 'Adjust / waste' }).click();
-    const m = page.locator('.modal'); await m.getByRole('tab', { name: 'Correction (+/−)' }).click();
-    await m.getByRole('combobox', { name: 'Warehouse' }).selectOption(wh); await m.getByRole('combobox', { name: 'Item' }).selectOption({ label: name });
-    await m.getByRole('spinbutton').fill(String(sign * n)); await m.getByRole('textbox').fill('Opening count'); await m.getByRole('button', { name: 'Post' }).click(); await expect(m).toHaveCount(0);
+    await page.getByRole('button', { name: 'Adjust stock' }).click();
+    const m = page.locator('.modal'); await m.getByRole('tab', { name: 'Add / remove' }).click();
+    await m.getByRole('combobox', { name: 'Warehouse' }).selectOption(wh);
+    await m.getByRole('combobox', { name: 'Item' }).fill(name);
+    await m.locator('.pp-row').filter({ has: page.locator('b', { hasText: new RegExp(`^${name}$`) }) }).first().click();
+    await m.getByRole('spinbutton').fill(String(sign * n)); await m.getByTestId('adj-reason').fill('Opening count'); await m.getByRole('button', { name: 'Save', exact: true }).click(); await expect(m).toHaveCount(0);
   }
 }
 const STOCK: [string, number][] = [['Pod Grape', 100], ['Coil Mesh', 100], ['Sleeve', 1000]];
@@ -253,7 +255,7 @@ test('(5) Finished Goods Receipt: location, quantity, cost, entries, manufacturi
   const fgr = db.journals.find((j) => j.memo.includes('FGR-'))!; expect(fgr.lines).toEqual([expect.objectContaining({ account: '1210', debit: 1900 }), expect.objectContaining({ account: '1220', credit: 1900 })]);
   await tab(page, 'Finished goods receipts'); const r = page.getByTestId('tab-receipts').locator('table.t tbody tr').first();
   for (const x of ['FGR-000001', 'Receipt from production', 'Ari store & kitchen', '+100 pcs', '฿19.00', '฿1,900.00', fgr.no, 'BOM v1']) await expect(r).toContainText(x);
-  await page.goto('/#/inventory?tab=movements'); await expect(page.locator('table.t tbody tr', { hasText: 'Gift box' })).toContainText('prod output');
+  await page.goto('/#/inventory?tab=movements'); await expect(page.locator('table.t tbody tr', { hasText: 'Gift box' })).toContainText('Produced');
   expect(errors).toEqual([]);
 });
 
