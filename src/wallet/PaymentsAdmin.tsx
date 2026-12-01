@@ -9,7 +9,8 @@ import { act, toast, useDB, useLang } from '../domain/store';
 import { t as tl } from '../lib/i18n';
 import { dateTimeFmt, money } from '../lib/util';
 import { roleCode } from '../domain/accounting';
-import { eventLabel, financeNetCredit, planFinanceRow, postFinanceRow, verifyPosted } from '../domain/financeLedger';
+import { eventLabel, expenseStockPlan, financeNetCredit, planFinanceRow, postFinanceRow, verifyPosted, type StockReceiveOpts } from '../domain/financeLedger';
+import { claimQuantities } from '../expenses/api';
 import { Badge, Banner, Button, Drawer, Empty, Field, Input, Modal, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, Textarea, onTabKeys, useHas } from '../ui/kit';
 import { canFinance, finance, FinanceRole } from '../finance/api';
 import { CustomerPaymentHistory } from '../finance/PaymentHistory';
@@ -324,16 +325,29 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
   const [busy, setBusy] = useState('');
   const [date, setDate] = useState('');
   const manage = canFinance(role, 'manage');
+  // stock bought as an expense: the quantity is read from the expense itself, and the warehouse it arrives in is chosen on this device
+  const [qty, setQty] = useState<{ state: 'loading' | 'ok' | 'failed'; map: Record<string, number | null> }>({ state: 'ok', map: {} });
+  const stockClaim = (row: GlRow) => { const dt = row.detail ?? {}; return row.event_type === 'EXPENSE_PAYMENT' && dt.treatment === 'inventory' && typeof dt.sku_code === 'string' && dt.sku_code && typeof dt.claim_id === 'string' ? dt.claim_id : null; };
+  const stockWh = (db.org.expenseWarehouseId && db.warehouses.some((w) => w.id === db.org.expenseWarehouseId) ? db.org.expenseWarehouseId : (db.warehouses.find((w) => w.kind === 'central') ?? db.warehouses[0])?.id) ?? '';
+  const receiveOf = (row: GlRow): StockReceiveOpts => { const c = stockClaim(row); return { warehouseId: stockWh, qty: c ? qty.map[c] ?? null : null }; };
   const load = useCallback(() => {
     walletAdmin.glQueue(show, 300).then((r) => { setData(r); setError(null); }).catch((e) => setError(msg(e)));
     walletAdmin.glReconciliation().then(setRec).catch(() => setRec(null));
   }, [show]);
   useEffect(load, [load]);
+  useEffect(() => {
+    const ids = [...new Set((data?.items ?? []).filter(() => show === 'pending').map(stockClaim).filter((x): x is string => !!x))];
+    if (!ids.length) { setQty({ state: 'ok', map: {} }); return undefined; }
+    let on = true; setQty((q) => ({ ...q, state: 'loading' }));
+    claimQuantities(ids).then((map) => { if (on) setQty({ state: 'ok', map }); }).catch(() => { if (on) setQty({ state: 'failed', map: {} }); });
+    return () => { on = false; };
+  }, [data, show]); // eslint-disable-line react-hooks/exhaustive-deps
   const acct = (code: string) => { const a = db.accounts.find((x) => x.code === code); return a ? `${a.code} ${lang === 'th' ? a.nameTh : a.name}` : code; };
   const resolved = (row: GlRow) => planFinanceRow(db, row, data!.settings, date ? { date: new Date(date + 'T12:00:00+07:00').toISOString() } : {});
   const postOne = async (row: GlRow): Promise<boolean> => {
     try {
-      const r = act((d, ctx) => postFinanceRow(d, ctx, row, data!.settings, date ? { date: new Date(date + 'T12:00:00+07:00').toISOString() } : {}), { perm: 'accounting:create' });
+      const r = act((d, ctx) => postFinanceRow(d, ctx, row, data!.settings, { ...(date ? { date: new Date(date + 'T12:00:00+07:00').toISOString() } : {}), receive: receiveOf(row) }), { perm: 'accounting:create' });
+      if (r.received) toast('info', T('{q} {u} {name} received into {w}', { q: r.received.qty, u: r.received.unit, name: r.received.productName, w: db.warehouses.find((w) => w.id === r.received!.warehouseId)?.name ?? '' }));
       try { await walletAdmin.glMarkPosted(row.id, r.journalNo); } catch (e) { toast('error', T('Posted as {no} in the ledger, but the database could not record it ({why}). Open this list again to finish.', { no: r.journalNo, why: msg(e) })); return false; }
       return true;
     } catch (e) { toast('error', `${row.ref_no ?? row.event_type}: ${msg(e)}`); return false; }
@@ -344,7 +358,7 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
     setBusy('all'); let n = 0; const done = new Set<string>();
     for (const row of [...data.items].sort((a, b) => a.seq - b.seq)) {
       const blocked = row.blocked_by && !done.has(row.blocked_by.id);
-      if (blocked || !resolved(row).ok) continue;
+      if (blocked || !resolved(row).ok || (stockClaim(row) && qty.state === 'loading')) continue;
       if (await postOne(row)) { n++; done.add(row.id); } else break;
     }
     toast(n ? 'success' : 'info', T('{n} entries posted', { n })); setBusy(''); load();
@@ -355,7 +369,8 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
   };
   const customerCredit = roleCode(db, 'customer_credit') ?? '2300';
   const local = useMemo(() => (data && show === 'posted' ? verifyPosted(db, data.items.map((r) => ({ id: r.id, amount: r.amount, journal_no: r.journal_no, event_type: r.event_type }))) : null), [db.journals, data, show]);
-  const ready = data ? data.items.filter((r) => show === 'pending' && !r.blocked_by && resolved(r).ok).length : 0;
+  const ready = data ? data.items.filter((r) => show === 'pending' && !r.blocked_by && resolved(r).ok && !(stockClaim(r) && qty.state === 'loading')).length : 0;
+  const hasStock = !!data?.items.some((r) => show === 'pending' && stockClaim(r));
 
   return (
     <div className="col gap-12" style={{ marginTop: 12 }}>
@@ -374,6 +389,7 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
         <div className="seg" role="tablist" onKeyDown={onTabKeys}><button type="button" role="tab" aria-selected={show === 'pending'} tabIndex={show === 'pending' ? 0 : -1} className={show === 'pending' ? 'on' : ''} onClick={() => setShow('pending')}>{T('Waiting')}</button><button type="button" role="tab" aria-selected={show === 'posted'} tabIndex={show === 'posted' ? 0 : -1} className={show === 'posted' ? 'on' : ''} onClick={() => setShow('posted')}>{T('Posted')}</button></div>
         {show === 'pending' && <>
           <Field label={T('Post on date (optional)')}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          {hasStock && <Field label={T('Stock bought as an expense arrives in')}><Select value={stockWh} data-testid="expense-stock-wh" onChange={(e) => { const v = e.target.value; act((d) => { d.org.expenseWarehouseId = v; }, { perm: 'accounting:create' }); }}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>}
           <Button variant="primary" disabled={!canPost || !!busy || !ready} loading={busy === 'all'} onClick={() => void postAll()}>{T('Post all that are ready')} ({ready})</Button>
         </>}
         {!canPost && show === 'pending' && <span className="muted">{T('Posting needs accounting permission on this device.')}</span>}
@@ -392,6 +408,14 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
                 return <tr key={i}><td style={{ width: 40 }}>{l.side === 'dr' ? 'Dr' : 'Cr'}</td><td>{acct(code)}{l.role === 'bank' && l.bank_account_id && row.banks[l.bank_account_id] ? ` (${row.banks[l.bank_account_id].code})` : ''}</td><td className="r">{money(l.amount)}</td></tr>;
               })}</tbody></table>
               {p && !p.ok && <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--crit-text)', fontSize: 12.5 }}>{p.errors.map((e, i) => <li key={i}>{T(e)}</li>)}</ul>}
+              {show === 'pending' && stockClaim(row) && (() => {
+                if (qty.state === 'loading') return <div className="muted" style={{ fontSize: 12.5 }} data-testid="expense-stock">{T('Reading the quantity from the expense…')}</div>;
+                if (qty.state === 'failed') return <div style={{ fontSize: 12.5, color: 'var(--warn-text)' }} data-testid="expense-stock">{T('The quantity could not be read from the expense: stock is not received when this is posted. Open this list again to try again.')}</div>;
+                const sp = expenseStockPlan(db, row, receiveOf(row));
+                return sp.stock
+                  ? <div style={{ fontSize: 12.5, color: 'var(--good-text)' }} data-testid="expense-stock">{T('Posting also receives {q} {u} {name} into {w} ({v})', { q: sp.stock.qty, u: sp.stock.unit, name: sp.stock.productName, w: db.warehouses.find((w) => w.id === sp.stock!.warehouseId)?.name ?? '', v: money(sp.stock.value) })}</div>
+                  : sp.note ? <div style={{ fontSize: 12.5, color: 'var(--warn-text)' }} data-testid="expense-stock">{T(sp.note, sp.vars)}</div> : null;
+              })()}
               {show === 'pending' && <div className="row gap-6">
                 <Button variant="primary" size="sm" disabled={!canPost || !!busy || !!row.blocked_by || !p?.ok} loading={busy === row.id} onClick={() => void post(row)}>{T('Post to ledger')}</Button>
                 {manage && <Button size="sm" variant="ghost" onClick={() => void voidRow(row)}>{T('Void')}</Button>}

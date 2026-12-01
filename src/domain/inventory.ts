@@ -29,6 +29,8 @@ export function globalAvgCost(d: DB, pid: ID): number {
 export interface MoveParams {
   productId: ID; warehouseId: ID; qty: number; type: MoveType; refType: string; refId: ID;
   unitCost?: number; value?: number; note?: string; lot?: string; expiry?: string; allowNegative?: boolean;
+  /** for a movement OUT: take exactly this value (a positive number) instead of the average cost, e.g. undoing a receipt at the value it came in with */
+  outValue?: number;
 }
 
 /** The ONLY way stock changes. Appends an immutable movement and updates the balance projection. */
@@ -53,7 +55,8 @@ export function moveStock(d: DB, ctx: Ctx, p: MoveParams): Movement {
     if (bal.qty + 1e-6 < out && !p.allowNegative && !d.org.allowNegativeStock) {
       fail('INSUFFICIENT_STOCK', `Insufficient stock for ${prod.name} at ${wh?.name ?? p.warehouseId}: need ${out}, have ${r3(bal.qty)} ${prod.unit}`);
     }
-    if (Math.abs(bal.qty - out) < 1e-6) value = -r2(bal.value);
+    if (p.outValue != null) value = -r2(Math.abs(p.outValue));
+    else if (Math.abs(bal.qty - out) < 1e-6) value = -r2(bal.value);
     else {
       const avg = bal.qty > 0 ? bal.value / bal.qty : bal.lastCost || prod.stdCost;
       value = -r2(out * avg);

@@ -6,6 +6,7 @@
 import { r2 } from '../lib/util';
 import { findAcct, isLocked, post, resolveLine, ROLE_KEYS } from './accounting';
 import { audit, Ctx, fail, guard, nid } from './core';
+import { moveStock } from './inventory';
 import type { DB, ID, JournalLine } from './types';
 
 export interface FinancePlanLine { side: 'dr' | 'cr'; role: string; amount: number; bank_account_id?: string; wallet?: boolean; vat?: 'split' }
@@ -67,8 +68,31 @@ export function planFinanceRow(d: DB, row: FinanceQueueRow, s: FinancePostSettin
 
 export const financeJournal = (d: DB, rowId: ID) => d.journals.find((j) => j.refType === FINANCE_REF_TYPE && j.refId === rowId);
 
+// ---------------------------------------------------------------------------------------------------------------- stock bought as an expense
+/** A stock purchase recorded as a daily expense (treatment 'inventory', a catalogue product, a quantity) is received into a warehouse when
+ *  its row is posted here, at the value the journal debits to inventory (net of claimable VAT): the stock value and the inventory accounts
+ *  move together. A reversal takes the same quantity and value out again. Without a quantity, or a product this device does not have yet,
+ *  the entry posts as before and says why nothing was received. */
+export const EXPENSE_STOCK_REF = 'expense';
+export interface ExpenseStock { productId: ID; productName: string; unit: string; qty: number; warehouseId: ID; value: number }
+export interface StockReceiveOpts { warehouseId?: ID; qty?: number | null }
+export interface ExpenseStockPlan { stock: ExpenseStock | null; note: string | null; vars?: Record<string, string | number> }
+export function expenseStockPlan(d: DB, row: FinanceQueueRow, o: StockReceiveOpts): ExpenseStockPlan {
+  const dt = row.detail ?? {};
+  const sku = typeof dt.sku_code === 'string' ? dt.sku_code : '';
+  if (row.event_type !== 'EXPENSE_PAYMENT' || dt.treatment !== 'inventory' || !sku) return { stock: null, note: null };
+  const p = d.products.find((x) => x.sku === sku && x.kind !== 'menu');
+  if (!p) return { stock: null, note: 'The product {sku} is not on this device yet: stock is not received.', vars: { sku } };
+  if (!(o.qty && o.qty > 0)) return { stock: null, note: 'No quantity on the expense: stock is not received. Enter the quantity with the expense, or receive it on the Inventory page.' };
+  const w = o.warehouseId ? d.warehouses.find((x) => x.id === o.warehouseId) : undefined;
+  if (!w) return { stock: null, note: 'Choose the warehouse that stock bought as an expense arrives in.' };
+  const debit = row.plan.find((l) => l.side === 'dr' && l.role !== 'input_vat');
+  if (!debit || !(debit.amount > 0)) return { stock: null, note: null };
+  return { stock: { productId: p.id, productName: p.name, unit: p.unit, qty: o.qty, warehouseId: w.id, value: r2(debit.amount) }, note: null };
+}
+
 /** Post one queue row. Idempotent: a row that already has its journal on this device returns that journal (nothing new is posted). */
-export function postFinanceRow(d: DB, ctx: Ctx, row: FinanceQueueRow, s: FinancePostSettings, opts: { date?: string } = {}): { journalId: ID; journalNo: string; date: string; already: boolean } {
+export function postFinanceRow(d: DB, ctx: Ctx, row: FinanceQueueRow, s: FinancePostSettings, opts: { date?: string; receive?: StockReceiveOpts } = {}): { journalId: ID; journalNo: string; date: string; already: boolean; received?: ExpenseStock | null } {
   guard(d, ctx, 'accounting:create');
   const have = financeJournal(d, row.id);
   if (have) return { journalId: have.id, journalNo: have.no, date: have.date, already: true };
@@ -83,19 +107,29 @@ export function postFinanceRow(d: DB, ctx: Ctx, row: FinanceQueueRow, s: Finance
   const jid = post(d, ctx, { date: plan.date, memo, refType: FINANCE_REF_TYPE, refId: row.id, lines: plan.lines, dim: typeof dt.branch_id === 'string' && dt.branch_id ? { branchId: dt.branch_id } : undefined, info });
   if (!jid) fail('EMPTY', 'The journal has no lines');
   const j = d.journals.find((x) => x.id === jid)!;
+  let received: ExpenseStock | null = null;
   if (row.event_type === 'EXPENSE_PAYMENT') {
     // the expense register feeds the VAT report (input VAT only when it is claimable), as for an expense posted on this device
     const debit = row.plan.find((l) => l.side === 'dr' && l.role !== 'input_vat');
     d.expenses.push({ id: nid(d, 'EX'), no: String(dt.expense_no ?? row.ref_no ?? ''), date: j.date, account: debit ? j.lines.find((l) => l.debit > 0)?.account ?? debit.role : '', vendor: String(dt.vendor || dt.description || ''),
       amount: r2(row.amount), vat: r2(Number(dt.vat ?? 0)), paidFrom: dt.paid_from === 'cash' ? 'cash' : 'bank', branchId: typeof dt.branch_id === 'string' ? dt.branch_id : undefined,
       note: typeof dt.description === 'string' ? dt.description : undefined, journalId: jid! });
+    // stock bought as an expense arrives in the warehouse, in the same step as its journal (so posting again receives nothing twice)
+    const sp = opts.receive ? expenseStockPlan(d, row, opts.receive) : null;
+    if (sp?.stock) {
+      moveStock(d, ctx, { productId: sp.stock.productId, warehouseId: sp.stock.warehouseId, qty: sp.stock.qty, type: 'receipt', refType: EXPENSE_STOCK_REF, refId: row.id, value: sp.stock.value, note: `Expense ${String(dt.expense_no ?? row.ref_no ?? '')}` });
+      received = sp.stock;
+    }
   } else if (row.event_type === 'EXPENSE_REVERSAL') {
     // the original journal is marked reversed by this one, so the register and the VAT report leave it out (the original stays as it was)
     const orig = typeof dt.reverses_queue_id === 'string' ? financeJournal(d, dt.reverses_queue_id) : undefined;
     if (orig && orig.status !== 'reversed') { orig.status = 'reversed'; orig.reversedBy = jid!; j.reverses = orig.id; }
+    // what the expense received goes out again at the same value (even if part of it was sold since: the ledger stays equal to the stock value)
+    const back = typeof dt.reverses_queue_id === 'string' ? d.movements.filter((m) => m.refType === EXPENSE_STOCK_REF && m.refId === dt.reverses_queue_id && m.qty > 0) : [];
+    for (const m of back) moveStock(d, ctx, { productId: m.productId, warehouseId: m.warehouseId, qty: -m.qty, type: 'return_out', refType: EXPENSE_STOCK_REF, refId: row.id, outValue: m.value, allowNegative: true, note: `Expense reversed ${String(dt.expense_no ?? row.ref_no ?? '')}` });
   }
-  audit(d, ctx, 'finance.post', 'journal', jid!, `${memo} (${r2(row.amount)}) posted as ${j.no}`, 'info');
-  return { journalId: jid!, journalNo: j.no, date: plan.date, already: false };
+  audit(d, ctx, 'finance.post', 'journal', jid!, `${memo} (${r2(row.amount)}) posted as ${j.no}${received ? `; received ${received.qty} ${received.unit} ${received.productName}` : ''}`, 'info');
+  return { journalId: jid!, journalNo: j.no, date: plan.date, already: false, received };
 }
 
 /** Of the rows the database says are posted: which have their journal on THIS device, and do the amounts agree? */

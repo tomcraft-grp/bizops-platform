@@ -14,6 +14,8 @@ export type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'online' | 'wholes
 export interface Org {
   name: string; legalName: string; taxId: string; address: string; phone: string;
   vatRate: number; vatRegistered: boolean; currency: 'THB';
+  /** the warehouse that stock bought as a daily expense arrives in when this device posts it (else the central warehouse) */
+  expenseWarehouseId?: string;
   costingMethod: 'WAC'; allowNegativeStock: boolean; allocateOpex: 'none' | 'revenue';
   receiptFooter: string; promptPayId: string; pointValue: number;
   fiscalYearStart: string; accountingBasis: 'accrual' | 'cash'; taxInclusivePricing: boolean; defaultTaxCode: string; requireJournalApproval: boolean;

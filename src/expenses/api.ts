@@ -178,6 +178,13 @@ export async function saveClaim(i: ClaimInput): Promise<Claim> {
   });
   return must(r) as Claim;
 }
+/** The quantity of each expense (null: none), for receiving stock bought as an expense when its entry is posted. */
+export async function claimQuantities(ids: string[]): Promise<Record<string, number | null>> {
+  if (!ids.length) return {};
+  const r = await supabase.from('expense_claims').select('id, quantity').in('id', ids);
+  const rows = must(r) as { id: string; quantity: number | null }[];
+  return Object.fromEntries(rows.map((x) => [x.id, x.quantity == null ? null : Number(x.quantity)]));
+}
 /** Whether this database has line quantities yet (migration 20261201100000): reading the column fails when it does not exist. */
 export async function loadQtySupport(): Promise<boolean> {
   const r = await supabase.from('expense_claims').select('quantity').limit(1);

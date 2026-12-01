@@ -135,4 +135,13 @@ export const TH_SHOP: Record<string, string> = {
 
   // checkout: slip required
   'Customers must attach the transfer slip with the order': 'ลูกค้าต้องแนบสลีปการโอนเงินพร้อมการสั่งซื้อ', 'No delivery address given: please call the customer': 'ลูกค้าไม่ได้ระบุที่อยู่จัดส่ง กรุณาโทรสอบถามลูกค้า',
+  // accounting ledger: stock bought as a daily expense is received when its entry is posted
+  'Stock bought as an expense arrives in': 'สินค้าที่ซื้อผ่านรายจ่ายเข้าคลัง',
+  'Reading the quantity from the expense…': 'กำลังอ่านจำนวนจากรายจ่าย…',
+  'The quantity could not be read from the expense: stock is not received when this is posted. Open this list again to try again.': 'อ่านจำนวนจากรายจ่ายไม่ได้ ถ้าลงบัญชีตอนนี้จะยังไม่รับของเข้าคลัง เปิดรายการนี้ใหม่อีกครั้งเพื่อลองอีกรอบ',
+  'Posting also receives {q} {u} {name} into {w} ({v})': 'ลงบัญชีแล้วจะรับ {name} {q} {u} เข้า {w} ด้วย ({v})',
+  '{q} {u} {name} received into {w}': 'รับ {name} {q} {u} เข้า {w} แล้ว',
+  'The product {sku} is not on this device yet: stock is not received.': 'สินค้า {sku} ยังไม่อยู่ในเครื่องนี้ จึงยังไม่รับของเข้าคลัง',
+  'No quantity on the expense: stock is not received. Enter the quantity with the expense, or receive it on the Inventory page.': 'รายจ่ายนี้ไม่มีจำนวน จึงยังไม่รับของเข้าคลัง ใส่จำนวนในรายจ่าย หรือรับเข้าเองที่หน้าคลังสินค้า',
+  'Choose the warehouse that stock bought as an expense arrives in.': 'เลือกคลังที่รับสินค้าซึ่งซื้อผ่านรายจ่าย',
 };
