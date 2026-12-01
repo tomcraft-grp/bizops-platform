@@ -1,20 +1,24 @@
-// Daily expense sheet: pick a day, type one row per expense (item, category, how paid, amount, note), save them together.
-// Every row is its own expense claim (public.expense_claims) written by expense_save, the same single writer the full form uses, so
-// approval, tax review and posting work as before. Unsaved rows are kept in this browser per person and day until they are saved,
-// so changing the day, switching tabs or reloading never loses them. Saving gives each new row its claim id at once: saving again
-// (after a failure, or a second click) updates that claim instead of creating a second one.
+// Daily expenses, entered like a document in an accounting program: pick a day, then one BILL per receipt. A bill has a header (shop / payee,
+// its tax ID, the receipt number, how and from where it was paid) and below it a table of lines (item, category, amount, notes), like the
+// lines of a purchase document. An item can be looked up by name or SKU code (a catalogue product shows its picture), and the lines of an
+// earlier bill can be copied in ("get lines from an earlier bill").
+// Every line is still its own expense claim (public.expense_claims) written by expense_save, the single writer the full form uses, with the
+// bill header on each line, so approval, tax review and posting work exactly as before. Bills are put back together from what their lines
+// share. Unsaved lines are kept in this browser per person and day until they are saved, so changing the day, switching tabs or reloading
+// never loses them. Saving gives each new line its claim id at once: saving again updates that claim instead of creating a second one.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, FileText, Package, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Copy, ExternalLink, FilePlus2, FileText, Lock, Package, Plus, Search, Trash2 } from 'lucide-react';
 import { toast, useLang } from '../domain/store';
 import { Badge, Button, Modal, useConfirm } from '../ui/kit';
 import { cx, dayKey } from '../lib/util';
+import { useShopThumbs } from '../shop/thumbs';
 import { CLASS_META, METHOD_META, bankLabel, cancelClaim, catName, listClaims, needsBank, saveClaim, useT, type Claim, type PayMethod } from './api';
 import { CatIcon, StatusBadge, useExpense } from './parts';
 import { ItemBox, type ItemOption } from './ItemBox';
 import { ExpenseForm } from './ExpenseForm';
 import {
-  blankRow, dayTotals, fillFromSuggestion, formatAmount, isBlank, isDirty, isEditable, matchSuggestion, mergeDay, newRowTaxType, parseAmount, rowFromClaim, shiftDay, stashOf, suggestionsFrom,
-  validateRow, withDefaults, type RowErrors, type SheetRow, type Suggestion,
+  blankRow, copyBill, dayTotals, fillFromSuggestion, formatAmount, groupBills, isBlank, isDirty, isEditable, lineFor, matchSuggestion, mergeDay, newBillKey, newRowTaxType, parseAmount, pastBills,
+  rowFromClaim, setBillHeader, shiftDay, stashOf, suggestionsFrom, validateHeader, validateRow, vendorsFrom, withDefaults, type Bill, type BillHeader, type PastBill, type RowErrors, type SheetRow, type Suggestion,
 } from './sheet';
 
 const STASH = 'expenseSheet.v1';
@@ -43,6 +47,7 @@ function stashedDays(uid: string, except: string): { day: string; n: number }[] 
 }
 
 type Sheet = { day: string; rows: SheetRow[] };
+const billOf = (r: SheetRow) => r.bill ?? '';
 
 export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: number; onOpen: (id: string) => void; onChanged: () => void }) {
   const T = useT();
@@ -58,21 +63,26 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   const [busy, setBusy] = useState<'' | 'save' | 'submit'>('');
   const [history, setHistory] = useState<Claim[]>([]);
   const [full, setFull] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [others, setOthers] = useState<{ day: string; n: number }[]>([]);
   const busyRef = useRef(false);
   const sheetRef = useRef<Sheet | null>(null);
   sheetRef.current = sheet;
   const itemRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const focusNext = useRef<string | null>(null);
+  const thumbs = useShopThumbs(true);
   const active = useMemo(() => categories.filter((c) => c.active), [categories]);
   const suggestions = useMemo(() => suggestionsFrom(history, categories, lang, products), [history, categories, lang, products]);
   // each suggestion carries the icon of its category and, small at the end, the category name (not repeated when the suggestion IS the category);
-  // a product of the catalogue shows its class and code instead ("วัตถุดิบ · RM-000001")
+  // a product of the catalogue shows its picture, its class and code ("วัตถุดิบ · RM-000001") and is also found by typing that code
   const options = useMemo<ItemOption[]>(() => suggestions.map((x) => {
     const c = x.categoryId ? catById[x.categoryId] : undefined, name = c ? catName(lang, c) : '';
-    if (x.sku) return { text: x.text, icon: c?.icon ?? 'package', sub: `${x.productClass ? (lang === 'th' ? CLASS_META[x.productClass].th : CLASS_META[x.productClass].en) : ''} · ${x.sku}` };
+    if (x.sku) return { text: x.text, icon: c?.icon ?? 'package', img: thumbs[x.sku], keys: x.sku, sub: `${x.productClass ? (lang === 'th' ? CLASS_META[x.productClass].th : CLASS_META[x.productClass].en) : ''} · ${x.sku}` };
     return { text: x.text, icon: c?.icon, sub: name && name !== x.text ? name : undefined };
-  }), [suggestions, catById, lang]);
+  }), [suggestions, catById, lang, thumbs]);
+  const vendors = useMemo(() => vendorsFrom(history), [history]);
+  const vendorOptions = useMemo<ItemOption[]>(() => vendors.map((v) => ({ text: v.name, icon: 'receipt', sub: v.taxId || undefined, keys: v.taxId })), [vendors]);
+  const past = useMemo(() => pastBills(history), [history]);
   /** a single active bank account is chosen for you; with several, you choose */
   const defaultBank = banks.length === 1 ? banks[0].id : '';
   const defaultWallet = cashWallets[0]?.id ?? '';
@@ -95,11 +105,11 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       const cur = sheetRef.current?.day === d ? sheetRef.current.rows : [];
       const live = sheetRef.current?.day === d ? stashOf(cur) : readStash(userId, d);
       const merged = mergeDay(rows, live, 'cash', defaultWallet);
-      // rows already on screen keep their React key, so a background reload never remounts a row (a choice made at that moment would be lost)
-      const keyOf = new Map(cur.filter((r) => r.id).map((r) => [r.id, r.key]));
-      const lastCur = cur[cur.length - 1], keep = merged.rows.map((r) => (r.id && keyOf.has(r.id) ? { ...r, key: keyOf.get(r.id)! } : r));
-      const lastNew = keep[keep.length - 1];
-      if (lastCur && lastNew && lastCur.id === null && lastNew.id === null && isBlank(lastCur) && isBlank(lastNew) && !keep.some((r) => r.key === lastCur.key)) keep[keep.length - 1] = { ...lastNew, key: lastCur.key };
+      // rows already on screen keep their React key and their bill, so a background reload never remounts a row or splits a bill
+      const keyOf = new Map(cur.filter((r) => r.id).map((r) => [r.id, r]));
+      const keep = merged.rows.map((r) => { const on = r.id ? keyOf.get(r.id) : undefined; return on ? { ...r, key: on.key, bill: on.bill } : r; });
+      const lastCur = cur[cur.length - 1], lastNew = keep[keep.length - 1];
+      if (lastCur && lastNew && lastCur.id === null && lastNew.id === null && isBlank(lastCur) && isBlank(lastNew) && !keep.some((r) => r.key === lastCur.key)) keep[keep.length - 1] = { ...lastNew, key: lastCur.key, bill: keep.some((r) => r !== lastNew && r.bill === lastCur.bill) || keep.length === 1 ? lastCur.bill : lastNew.bill };
       setSheet({ day: d, rows: keep });
       if (merged.dropped) toast('error', T(`${merged.dropped} unsaved change(s) could not be kept: those expenses were posted to accounting or cancelled in the meantime.`, `มี ${merged.dropped} รายการที่แก้ไว้แต่เก็บไม่ได้ เพราะรายการนั้นถูกลงบัญชีหรือยกเลิกไปแล้ว`));
     } catch (e) { if (my === reqSeq.current) { setLoadErr((e as Error).message); if (!quiet) setSheet(null); } }
@@ -118,36 +128,67 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   // ---------------------------------------------------------------- editing
   const rows = sheet?.day === day ? sheet.rows : null;
   const totals = useMemo(() => dayTotals(rows ?? []), [rows]);
+  const bills = useMemo(() => groupBills(rows ?? []), [rows]);
   const setRows = (fn: (r: SheetRow[]) => SheetRow[]) => setSheet((s) => (s ? { ...s, rows: fn(s.rows) } : s));
   const patch = (key: string, p: Partial<SheetRow> | ((r: SheetRow) => SheetRow)) => {
     setRows((rs) => rs.map((r) => (r.key === key ? (typeof p === 'function' ? p(r) : { ...r, ...p }) : r)));
     setRowErr((e) => (e[key] ? { ...e, [key]: '' } : e));
   };
   const clearErr = (key: string, f: keyof RowErrors) => setErrs((e) => (e[key]?.[f] ? { ...e, [key]: { ...e[key], [f]: undefined } } : e));
-  const addRow = () => {
+  /** a new line at the end of a bill (the cursor goes into it); an empty last line is used instead of adding another */
+  const addLine = (b: Pick<Bill, 'key' | 'header'>) => {
     if (!rows) return;
-    const last = rows[rows.length - 1];
+    const mine = rows.filter((r) => billOf(r) === b.key);
+    const last = mine[mine.length - 1];
     if (last && isBlank(last) && isEditable(last)) { itemRefs.current[last.key]?.focus(); return; }
-    const r = blankRow(last?.method ?? 'cash', last?.bankId || defaultBank, last ? last.walletId ?? '' : defaultWallet);
+    const r = lineFor(b);
+    focusNext.current = r.key;
+    setRows((rs) => { const at = rs.map(billOf).lastIndexOf(b.key); const out = [...rs]; out.splice(at < 0 ? out.length : at + 1, 0, r); return out; });
+  };
+  /** a new bill at the end, paid the way the last bill was (a different shop is the usual reason for a new bill) */
+  const addBill = () => {
+    if (!rows) return;
+    const lastBill = bills[bills.length - 1];
+    if (lastBill && !lastBill.count && lastBill.rows.every((r) => r.id === null) && !lastBill.header.vendor && !lastBill.header.referenceNo) { itemRefs.current[lastBill.rows[0].key]?.focus(); return; }
+    const h = lastBill?.header;
+    const r = blankRow(h?.method ?? 'cash', h?.bankId || defaultBank, h ? h.walletId : defaultWallet, { bill: newBillKey() });
     focusNext.current = r.key;
     setRows((rs) => [...rs, r]);
   };
+  const addRow = () => { const b = bills[bills.length - 1]; if (b && !b.locked) addLine(b); else addBill(); };
   const nextRow = (key: string) => {
     if (!rows) return;
-    const i = rows.findIndex((r) => r.key === key);
-    const next = rows.slice(i + 1).find(isEditable);
-    if (next) itemRefs.current[next.key]?.focus(); else addRow();
+    const i = rows.findIndex((r) => r.key === key), bill = billOf(rows[i]);
+    const next = rows.slice(i + 1).find((r) => isEditable(r) && billOf(r) === bill);
+    const b = bills.find((x) => x.key === bill);
+    if (next) itemRefs.current[next.key]?.focus(); else if (b) addLine(b);
   };
   const onEnter = (key: string) => (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); nextRow(key); } };
   const typeItem = (r: SheetRow, text: string) => {
     const m: Suggestion | null = matchSuggestion(suggestions, text);
     // a typed text that is not a product unlinks the product (the row becomes a free-text item)
-    patch(r.key, (x) => { const y = { ...x, description: text, sku: null }; return m ? fillFromSuggestion(y, m, !x.categoryId || !!x.auto) : y; });
+    // how it was paid belongs to the bill: a suggestion fills the item and its category, never the line's way of paying
+    patch(r.key, (x) => { const y = { ...x, description: text, sku: null }; return m ? { ...fillFromSuggestion(y, m, !x.categoryId || !!x.auto), method: x.method, bankId: x.bankId, walletId: x.walletId } : y; });
     clearErr(r.key, 'description'); if (m) clearErr(r.key, 'category');
   };
-  const changeMethod = (r: SheetRow, m: PayMethod) => {
-    patch(r.key, { method: m, bankId: needsBank(m) ? r.bankId || defaultBank : '', walletId: m === 'cash' ? r.walletId || defaultWallet : '' });
-    clearErr(r.key, 'bank');
+  const headerErrKey = (b: string) => `bill:${b}`;
+  const setHeader = (b: Bill, p: Partial<BillHeader>) => {
+    const method = p.method ?? b.header.method;
+    const q: Partial<BillHeader> = { ...p };
+    if (p.method) { q.bankId = needsBank(method) ? b.header.bankId || defaultBank : ''; q.walletId = method === 'cash' ? b.header.walletId || defaultWallet : ''; }
+    // a shop paid before brings its tax ID along, when none is typed yet
+    if (p.vendor !== undefined && !b.header.vendorTaxId) { const v = vendors.find((x) => x.name.trim().toLowerCase() === p.vendor!.trim().toLowerCase()); if (v?.taxId) q.vendorTaxId = v.taxId; }
+    setRows((rs) => setBillHeader(rs, b.key, q));
+    setErrs((e) => { const k = headerErrKey(b.key); if (!e[k]) return e; const n = { ...e }; delete n[k]; for (const r of b.rows) if (n[r.key]) n[r.key] = { ...n[r.key], bank: undefined, vendor: undefined, vendorTaxId: undefined, referenceNo: undefined }; return n; });
+  };
+  const takeCopy = (p: PastBill) => {
+    const lines = copyBill(p, new Set(active.map((c) => c.id)));
+    if (!lines.length) return;
+    focusNext.current = lines[0].key;
+    // an untouched empty bill at the end is replaced by the copy
+    setRows((rs) => { const last = groupBills(rs).at(-1); const drop = last && !last.count && last.rows.every((r) => r.id === null) && !last.header.vendor && !last.header.referenceNo ? new Set(last.rows.map((r) => r.key)) : null; return [...rs.filter((r) => !drop?.has(r.key)), ...lines]; });
+    setCopying(false);
+    toast('success', T(`${lines.length} line(s) copied into a new bill: check the amounts, then save`, `ดึง ${lines.length} รายการมาเป็นบิลใหม่แล้ว ตรวจจำนวนเงินแล้วกดบันทึก`));
   };
 
   const changeDay = (d: string) => {
@@ -164,6 +205,9 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     if (f === 'category') return code === 'inactive' ? T('This category is closed: pick another', 'หมวดนี้ปิดใช้แล้ว เลือกหมวดอื่น') : T('Pick a category', 'เลือกหมวดหมู่');
     if (f === 'amount') return code === 'too_big' ? T('Too large', 'จำนวนเงินมากเกินไป') : code === 'invalid' ? T('Numbers only, up to 2 decimals', 'ใส่ตัวเลข ทศนิยมไม่เกิน 2 ตำแหน่ง') : T('Enter the amount', 'ใส่จำนวนเงิน');
     if (f === 'bank') return T('Choose the bank account', 'เลือกบัญชีธนาคาร');
+    if (f === 'vendor') return T('At most 200 characters', 'ไม่เกิน 200 ตัวอักษร');
+    if (f === 'vendorTaxId') return T('A tax ID is 13 digits', 'เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก');
+    if (f === 'referenceNo') return T('At most 100 characters', 'ไม่เกิน 100 ตัวอักษร');
     return T('At most 1,000 characters', 'ไม่เกิน 1,000 ตัวอักษร');
   };
 
@@ -176,10 +220,12 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     let latest = cur.rows;
     const bad: Record<string, RowErrors> = {};
     for (const r of dirty) { const e = validateRow(r, catById); if (Object.keys(e).length) bad[r.key] = e; }
+    // header problems are shown once, under the header of the bill
+    for (const r of dirty) { const e = bad[r.key]; if (e && (e.bank || e.vendor || e.vendorTaxId || e.referenceNo)) bad[headerErrKey(billOf(r))] = { bank: e.bank, vendor: e.vendor, vendorTaxId: e.vendorTaxId, referenceNo: e.referenceNo }; }
     setErrs(bad);
     if (Object.keys(bad).length) {
       toast('error', T('Some rows are not complete: fix the fields marked in red', 'บางแถวยังกรอกไม่ครบ กรุณาแก้ช่องที่มีสีแดง'));
-      const k = Object.keys(bad)[0]; itemRefs.current[k]?.focus();
+      const k = Object.keys(bad).find((x) => !x.startsWith('bill:')); if (k) itemRefs.current[k]?.focus();
       return null;
     }
     busyRef.current = true; setBusy('save');
@@ -191,12 +237,12 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
           const c = await saveClaim({
             id: r.id, expenseDate: cur.day, categoryId: r.categoryId, description: r.description.trim(), amount: parseAmount(r.amount)!,
             taxType: r.id ? r.taxType : newRowTaxType(catById[r.categoryId], settings.vat_registered), paymentMethod: r.method,
-            vendor: r.base?.vendor ?? '', vendorTaxId: r.base?.vendor_tax_id ?? '', referenceNo: r.base?.reference_no ?? '', notes: r.notes.trim(),
+            vendor: (r.vendor ?? '').trim(), vendorTaxId: (r.vendorTaxId ?? '').trim(), referenceNo: (r.referenceNo ?? '').trim(), notes: r.notes.trim(),
             sku: r.sku, bankAccountId: r.bankId, cashWalletId: r.walletId || null,
           });
           ok++;
-          // the row keeps its place and key; from now on it is that claim (a second save updates it)
-          const done = { ...rowFromClaim(c), key: r.key };
+          // the row keeps its place, key and bill; from now on it is that claim (a second save updates it)
+          const done = { ...rowFromClaim(c), key: r.key, bill: r.bill };
           latest = latest.map((x) => (x.key === r.key ? done : x));
           setSheet((s) => (s && s.day === cur.day ? { ...s, rows: s.rows.map((x) => (x.key === r.key ? done : x)) } : s));
         } catch (e) { failed[r.key] = (e as Error).message; }
@@ -213,7 +259,11 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   const removeRow = async (r: SheetRow) => {
     if (busyRef.current) return;
     if (r.id === null) {
-      setRows((rs) => { const left = rs.filter((x) => x.key !== r.key); return left.some((x) => isEditable(x) && isBlank(x)) ? left : [...left, blankRow(r.method, r.bankId, r.walletId ?? '')]; });
+      setRows((rs) => {
+        const left = rs.filter((x) => x.key !== r.key);
+        if (left.some((x) => isEditable(x) && isBlank(x)) || left.some((x) => isEditable(x) && billOf(x) === billOf(r))) return left;
+        return left.length ? left : [blankRow(r.method, r.bankId, r.walletId ?? '')];
+      });
       setErrs((e) => ({ ...e, [r.key]: {} }));
       return;
     }
@@ -245,8 +295,10 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     const p = productBySku[sku];
     return <span className="xs-prod" title={T('Product from the catalogue', 'สินค้าจากรายการสินค้า')}><Package size={12} aria-hidden />{p ? `${lang === 'th' ? CLASS_META[p.sku_category].th : CLASS_META[p.sku_category].en} · ` : ''}{sku}</span>;
   };
+  const paidFrom = (h: BillHeader) => (needsBank(h.method) ? bankLabel(lang, bankById[h.bankId]) || (h.bankId ? T('(account no longer active)', '(บัญชีปิดใช้แล้ว)') : '') : h.method === 'cash' ? (h.walletId ? cashById[h.walletId]?.name ?? T('cash wallet', 'กระเป๋าเงินสด') : T('cash on hand', 'เงินสดในมือ')) : '');
+  let lineNo = 0;
   return (
-    <div className="xs" onKeyDown={onKeys}>
+    <div className="xs xb" onKeyDown={onKeys}>
       <div className="xs-head">
         <div className="xs-date">
           <div className="xs-date-nav">
@@ -261,6 +313,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
           <div className="xs-date-label"><b>{dateLabel(day, lang)}</b>{isToday && <Badge tone="info">{T('Today', 'วันนี้')}</Badge>}</div>
         </div>
         <div className="xs-stats" aria-live="polite">
+          <div className="xs-stat"><span>{T('Bills', 'จำนวนบิล')}</span><b data-testid="xb-count">{bills.filter((b) => b.count).length}</b></div>
           <div className="xs-stat"><span>{T('Items', 'จำนวนรายการ')}</span><b data-testid="xs-count">{totals.count}</b></div>
           <div className="xs-stat main"><span>{T('Total for the day', 'รวมทั้งวัน')}</span><b data-testid="xs-total">฿{formatAmount(totals.total)}</b></div>
         </div>
@@ -273,97 +326,131 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
         </div>)}
 
       {loadErr && <div className="exp-err xs-loaderr" role="alert">{loadErr} <Button size="sm" onClick={() => void loadDay(day, false)}>{T('Try again', 'ลองอีกครั้ง')}</Button></div>}
-      {!rows ? (!loadErr && <div className="card-b"><div className="spinner" /></div>) : (
-        <div className="xs-grid" role="table" aria-label={T('Expenses of the day', 'รายจ่ายของวัน')}>
-          <div className="xs-row xs-hrow" role="row">
-            <span role="columnheader" className="xs-n">#</span>
-            <span role="columnheader">{T('Expense item', 'รายการ')}</span>
-            <span role="columnheader">{T('Category', 'หมวดหมู่')}</span>
-            <span role="columnheader">{T('Paid by', 'จ่ายโดย')}</span>
-            <span role="columnheader" className="num">{T('Amount (฿)', 'จำนวนเงิน (บาท)')}</span>
-            <span role="columnheader">{T('Notes', 'หมายเหตุ')}</span>
-            <span role="columnheader" className="sr-only">{T('Actions', 'จัดการ')}</span>
-          </div>
-          {rows.map((r, i) => {
-            const e = errs[r.key] ?? {};
-            const edit = isEditable(r) && busy === '';
-            const dirty = isDirty(r);
-            const n = parseAmount(r.amount);
-            if (!isEditable(r)) return (
-              <div key={r.key} className="xs-row xs-locked" role="row" data-testid="xs-row">
-                <span className="xs-n" role="cell">{i + 1}</span>
-                <span role="cell" className="xs-item"><b className="xs-lt"><span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
-                <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
-                <span role="cell" className="xs-method">{methodLabel(r.method)}{needsBank(r.method) && r.bankId && <small className="muted xs-bankline">{bankLabel(lang, bankById[r.bankId]) || T('bank account', 'บัญชีธนาคาร')}</small>}{r.method === 'cash' && r.walletId && <small className="muted xs-bankline">{cashById[r.walletId]?.name ?? T('cash wallet', 'กระเป๋าเงินสด')}</small>}</span>
-                <span role="cell" className="xs-amt num"><b>{n !== null ? formatAmount(n) : r.amount}</b></span>
-                <span role="cell" className="xs-notes muted">{r.notes}</span>
-                <span role="cell" className="xs-act"><Button size="sm" variant="ghost" icon aria-label={T('Open details', 'ดูรายละเอียด')} title={T('Open details', 'ดูรายละเอียด')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button></span>
-              </div>);
-            return (
-              <Fragment key={r.key}>
-                <div className={cx('xs-row', dirty && 'dirty', rowErr[r.key] && 'failed')} role="row" data-testid="xs-row">
-                  <span className="xs-n" role="cell" title={dirty ? T('Not saved yet', 'ยังไม่บันทึก') : undefined}>{dirty ? <i className="xs-dot" aria-label={T('Not saved yet', 'ยังไม่บันทึก')} /> : i + 1}</span>
-                  <span role="cell" className="xs-item">
-                    <ItemBox inputRef={(el) => { itemRefs.current[r.key] = el; }} value={r.description} options={options} icon={catById[r.categoryId]?.icon} invalid={!!e.description} readOnly={!edit}
-                      placeholder={T('e.g. Coffee, Gasoline…', 'เช่น กาแฟ ค่าน้ำมัน…')} label={T(`Expense item, row ${i + 1}`, `รายการ แถว ${i + 1}`)} listLabel={T(`Suggestions for the item, row ${i + 1}`, `รายการแนะนำ แถว ${i + 1}`)} onChange={(text) => typeItem(r, text)} />
-                    {e.description && <span className="exp-err">{errText('description', e.description)}</span>}
-                    {(r.status === 'rejected' || r.id || r.sku) && <span className="xs-meta">{r.status && <StatusBadge status={r.status} />}{r.status === 'rejected' && r.base?.reject_reason && <span className="muted">{r.base.reject_reason}</span>}{productTag(r.sku)}</span>}
-                  </span>
-                  <span role="cell" className="xs-cat">
-                    <select className={cx('select', e.category && 'bad')} value={r.categoryId} disabled={!edit} aria-label={T(`Category, row ${i + 1}`, `หมวดหมู่ แถว ${i + 1}`)} aria-invalid={!!e.category}
-                      onChange={(ev) => { patch(r.key, { categoryId: ev.target.value, auto: false }); clearErr(r.key, 'category'); }}>
-                      <option value="">{T('Category…', 'เลือกหมวด…')}</option>
-                      {active.map((c) => <option key={c.id} value={c.id}>{catName(lang, c)}</option>)}
-                      {r.categoryId && !catById[r.categoryId]?.active && <option value={r.categoryId}>{catName(lang, catById[r.categoryId] ?? r.base?.category)} ({T('closed', 'ปิดใช้')})</option>}
-                    </select>
-                    {e.category && <span className="exp-err">{errText('category', e.category)}</span>}
-                  </span>
-                  <span role="cell" className="xs-method">
-                    <select className="select" value={r.method} disabled={!edit} aria-label={T(`Paid by, row ${i + 1}`, `จ่ายโดย แถว ${i + 1}`)} onChange={(ev) => changeMethod(r, ev.target.value as PayMethod)}>
-                      {(Object.keys(METHOD_META) as PayMethod[]).map((m) => <option key={m} value={m}>{methodLabel(m)}</option>)}
-                    </select>
-                    {needsBank(r.method) && (
-                      <select className={cx('select xs-bank', e.bank && 'bad')} value={r.bankId} disabled={!edit} data-testid="xs-bank" aria-label={T(`Bank account, row ${i + 1}`, `บัญชีธนาคาร แถว ${i + 1}`)} aria-invalid={!!e.bank}
-                        onChange={(ev) => { patch(r.key, { bankId: ev.target.value }); clearErr(r.key, 'bank'); }}>
-                        <option value="">{T('Bank account…', 'เลือกบัญชีธนาคาร…')}</option>
-                        {banks.map((b) => <option key={b.id} value={b.id}>{bankLabel(lang, b)}</option>)}
-                        {r.bankId && !bankById[r.bankId] && <option value={r.bankId}>{T('(account no longer active)', '(บัญชีปิดใช้แล้ว)')}</option>}
-                      </select>)}
-                    {r.method === 'cash' && (cashWallets.length > 0 || !!r.walletId) && (
-                      <select className="select xs-bank" value={r.walletId ?? ''} disabled={!edit} data-testid="xs-cash" aria-label={T(`Cash wallet, row ${i + 1}`, `กระเป๋าเงินสด แถว ${i + 1}`)}
-                        onChange={(ev) => patch(r.key, { walletId: ev.target.value })}>
-                        <option value="">{T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
-                        {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                        {r.walletId && !cashById[r.walletId] && <option value={r.walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
-                      </select>)}
-                    {e.bank && <span className="exp-err">{errText('bank', e.bank)}</span>}
-                  </span>
-                  <span role="cell" className="xs-amt">
-                    <span className={cx('xs-money', e.amount && 'bad')}>
-                      <i aria-hidden>฿</i>
-                      <input className="input num" inputMode="decimal" autoComplete="off" placeholder="0.00" readOnly={!edit} aria-label={T(`Amount, row ${i + 1}`, `จำนวนเงิน แถว ${i + 1}`)} aria-invalid={!!e.amount}
-                        value={r.amount} onBlur={() => { if (n !== null && r.amount !== formatAmount(n)) patch(r.key, { amount: formatAmount(n) }); }}
-                        onChange={(ev) => { patch(r.key, { amount: ev.target.value.replace(/[^0-9.,]/g, '') }); clearErr(r.key, 'amount'); }} onKeyDown={onEnter(r.key)} />
-                    </span>
-                    {e.amount && <span className="exp-err">{errText('amount', e.amount)}</span>}
-                  </span>
-                  <span role="cell" className="xs-notes">
-                    <input className={cx('input', e.notes && 'bad')} value={r.notes} maxLength={1000} readOnly={!edit} placeholder={T('Optional', 'ไม่บังคับ')} aria-label={T(`Notes, row ${i + 1}`, `หมายเหตุ แถว ${i + 1}`)}
-                      onChange={(ev) => { patch(r.key, { notes: ev.target.value }); clearErr(r.key, 'notes'); }} onKeyDown={onEnter(r.key)} />
-                  </span>
-                  <span role="cell" className="xs-act">
-                    {r.id && <Button size="sm" variant="ghost" icon aria-label={T('Open details (receipts, VAT)', 'ดูรายละเอียด (ใบเสร็จ, VAT)')} title={T('Open details (receipts, VAT)', 'ดูรายละเอียด (ใบเสร็จ, VAT)')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button>}
-                    {!(r.id === null && isBlank(r) && rows.length === 1) && <Button size="sm" variant="ghost" icon aria-label={T(`Delete row ${i + 1}`, `ลบแถว ${i + 1}`)} title={T('Delete row', 'ลบแถว')} onClick={() => void removeRow(r)}><Trash2 size={15} /></Button>}
-                  </span>
-                </div>
-                {rowErr[r.key] && <div className="xs-rowerr exp-err" role="alert">{T('Not saved', 'ยังไม่ได้บันทึก')}: {rowErr[r.key]}</div>}
-              </Fragment>);
-          })}
-        </div>)}
+      {!rows ? (!loadErr && <div className="card-b"><div className="spinner" /></div>) : bills.map((b, bi) => {
+        const h = b.header, he = errs[headerErrKey(b.key)] ?? {}, hEdit = !b.locked && busy === '';
+        const live = { ...validateHeader(h), ...he };
+        return (
+          <section key={b.key} className={cx('xb-bill', b.locked && 'locked', b.unsaved > 0 && 'dirty')} data-testid="xb-bill" aria-label={T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}>
+            <div className="xb-title">
+              <b>{T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}</b>
+              {h.vendor && <span className="muted">· {h.vendor}</span>}
+              {b.locked && <Badge tone="info"><Lock size={11} aria-hidden />{' '}{T('Sent or posted: the header is locked', 'ส่งหรือลงบัญชีแล้ว: หัวบิลแก้ไม่ได้')}</Badge>}
+              <span className="xb-sum">{T(`${b.count} item(s)`, `${b.count} รายการ`)} · <b data-testid="xb-total">฿{formatAmount(b.total)}</b></span>
+            </div>
+            <div className="xb-head" role="group" aria-label={T(`Header of bill ${bi + 1}`, `หัวบิลที่ ${bi + 1}`)} data-testid="xb-head">
+              <label className="xb-cell xb-vendor"><span>{T('Shop / payee', 'ร้านค้า / ผู้รับเงิน')}</span>
+                {hEdit ? <ItemBox value={h.vendor} options={vendorOptions} icon="receipt" invalid={!!live.vendor} maxLength={200} placeholder={T('Optional', 'ไม่บังคับ')}
+                  label={T(`Shop or payee, bill ${bi + 1}`, `ร้านค้าหรือผู้รับเงิน บิลที่ ${bi + 1}`)} listLabel={T(`Shops paid before, bill ${bi + 1}`, `ร้านที่เคยจ่าย บิลที่ ${bi + 1}`)} onChange={(v) => setHeader(b, { vendor: v })} testId="xb-vendor" />
+                  : <b className="xb-ro">{h.vendor || '–'}</b>}
+                {live.vendor && <span className="exp-err">{errText('vendor', live.vendor)}</span>}
+              </label>
+              <label className="xb-cell"><span>{T('Tax ID (13 digits)', 'เลขผู้เสียภาษี (13 หลัก)')}</span>
+                {hEdit ? <input className={cx('input mono', live.vendorTaxId && 'bad')} inputMode="numeric" maxLength={13} value={h.vendorTaxId} placeholder={T('Optional', 'ไม่บังคับ')} aria-label={T(`Tax ID, bill ${bi + 1}`, `เลขผู้เสียภาษี บิลที่ ${bi + 1}`)} aria-invalid={!!live.vendorTaxId}
+                  onChange={(e) => setHeader(b, { vendorTaxId: e.target.value.replace(/\D/g, '') })} data-testid="xb-taxid" /> : <b className="xb-ro mono">{h.vendorTaxId || '–'}</b>}
+                {live.vendorTaxId && h.vendorTaxId && <span className="exp-err">{errText('vendorTaxId', live.vendorTaxId)}</span>}
+              </label>
+              <label className="xb-cell"><span>{T('Receipt / invoice no.', 'เลขที่ใบเสร็จ / ใบกำกับ')}</span>
+                {hEdit ? <input className={cx('input', live.referenceNo && 'bad')} maxLength={100} value={h.referenceNo} placeholder={T('Optional', 'ไม่บังคับ')} aria-label={T(`Receipt number, bill ${bi + 1}`, `เลขที่ใบเสร็จ บิลที่ ${bi + 1}`)}
+                  onChange={(e) => setHeader(b, { referenceNo: e.target.value })} data-testid="xb-ref" /> : <b className="xb-ro">{h.referenceNo || '–'}</b>}
+                {live.referenceNo && <span className="exp-err">{errText('referenceNo', live.referenceNo)}</span>}
+              </label>
+              <label className="xb-cell"><span>{T('Paid by', 'จ่ายโดย')}</span>
+                {hEdit ? <select className="select" value={h.method} aria-label={T(`Paid by, bill ${bi + 1}`, `จ่ายโดย บิลที่ ${bi + 1}`)} onChange={(e) => setHeader(b, { method: e.target.value as PayMethod })} data-testid="xb-method">
+                  {(Object.keys(METHOD_META) as PayMethod[]).map((m) => <option key={m} value={m}>{methodLabel(m)}</option>)}
+                </select> : <b className="xb-ro">{methodLabel(h.method)}</b>}
+              </label>
+              <label className="xb-cell"><span>{needsBank(h.method) ? T('From bank account', 'จากบัญชีธนาคาร') : h.method === 'cash' ? T('From cash wallet', 'จากกระเป๋าเงินสด') : T('From', 'จ่ายจาก')}</span>
+                {hEdit && needsBank(h.method) ? (
+                  <select className={cx('select', he.bank && 'bad')} value={h.bankId} data-testid="xs-bank" aria-label={T(`Bank account, bill ${bi + 1}`, `บัญชีธนาคาร บิลที่ ${bi + 1}`)} aria-invalid={!!he.bank} onChange={(e) => setHeader(b, { bankId: e.target.value })}>
+                    <option value="">{T('Bank account…', 'เลือกบัญชีธนาคาร…')}</option>
+                    {banks.map((x) => <option key={x.id} value={x.id}>{bankLabel(lang, x)}</option>)}
+                    {h.bankId && !bankById[h.bankId] && <option value={h.bankId}>{T('(account no longer active)', '(บัญชีปิดใช้แล้ว)')}</option>}
+                  </select>)
+                  : hEdit && h.method === 'cash' && (cashWallets.length > 0 || !!h.walletId) ? (
+                  <select className="select" value={h.walletId} data-testid="xs-cash" aria-label={T(`Cash wallet, bill ${bi + 1}`, `กระเป๋าเงินสด บิลที่ ${bi + 1}`)} onChange={(e) => setHeader(b, { walletId: e.target.value })}>
+                    <option value="">{T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
+                    {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    {h.walletId && !cashById[h.walletId] && <option value={h.walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
+                  </select>)
+                  : <b className="xb-ro">{paidFrom(h) || '–'}</b>}
+                {he.bank && <span className="exp-err">{errText('bank', he.bank)}</span>}
+              </label>
+            </div>
+
+            <div className="xs-grid" role="table" aria-label={T(`Lines of bill ${bi + 1}`, `รายการของบิลที่ ${bi + 1}`)}>
+              <div className="xs-row xs-hrow" role="row">
+                <span role="columnheader" className="xs-n">#</span>
+                <span role="columnheader">{T('Item (name or SKU)', 'รายการ (ชื่อหรือรหัสสินค้า)')}</span>
+                <span role="columnheader">{T('Category', 'หมวดหมู่')}</span>
+                <span role="columnheader" className="num">{T('Amount (฿)', 'จำนวนเงิน (บาท)')}</span>
+                <span role="columnheader">{T('Notes', 'หมายเหตุ')}</span>
+                <span role="columnheader" className="sr-only">{T('Actions', 'จัดการ')}</span>
+              </div>
+              {b.rows.map((r) => {
+                const i = lineNo++;
+                const e = errs[r.key] ?? {};
+                const edit = isEditable(r) && busy === '';
+                const dirty = isDirty(r);
+                const n = parseAmount(r.amount);
+                const pic = r.sku ? thumbs[r.sku] : undefined;
+                if (!isEditable(r)) return (
+                  <div key={r.key} className="xs-row xs-locked" role="row" data-testid="xs-row">
+                    <span className="xs-n" role="cell">{i + 1}</span>
+                    <span role="cell" className="xs-item"><b className="xs-lt">{pic ? <span className="xs-ico pic" aria-hidden><img src={pic} alt="" width={24} height={24} /></span> : <span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>}{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
+                    <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
+                    <span role="cell" className="xs-amt num"><b>{n !== null ? formatAmount(n) : r.amount}</b></span>
+                    <span role="cell" className="xs-notes muted">{r.notes}</span>
+                    <span role="cell" className="xs-act"><Button size="sm" variant="ghost" icon aria-label={T('Open details', 'ดูรายละเอียด')} title={T('Open details', 'ดูรายละเอียด')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button></span>
+                  </div>);
+                return (
+                  <Fragment key={r.key}>
+                    <div className={cx('xs-row', dirty && 'dirty', rowErr[r.key] && 'failed')} role="row" data-testid="xs-row">
+                      <span className="xs-n" role="cell" title={dirty ? T('Not saved yet', 'ยังไม่บันทึก') : undefined}>{dirty ? <i className="xs-dot" aria-label={T('Not saved yet', 'ยังไม่บันทึก')} /> : i + 1}</span>
+                      <span role="cell" className="xs-item">
+                        <ItemBox inputRef={(el) => { itemRefs.current[r.key] = el; }} value={r.description} options={options} icon={catById[r.categoryId]?.icon} img={pic} invalid={!!e.description} readOnly={!edit}
+                          placeholder={T('Type a name or SKU, e.g. Coffee, FG-000001…', 'พิมพ์ชื่อหรือรหัส เช่น กาแฟ, FG-000001…')} label={T(`Expense item, row ${i + 1}`, `รายการ แถว ${i + 1}`)} listLabel={T(`Suggestions for the item, row ${i + 1}`, `รายการแนะนำ แถว ${i + 1}`)} onChange={(text) => typeItem(r, text)} />
+                        {e.description && <span className="exp-err">{errText('description', e.description)}</span>}
+                        {(r.status === 'rejected' || r.id || r.sku) && <span className="xs-meta">{r.status && <StatusBadge status={r.status} />}{r.status === 'rejected' && r.base?.reject_reason && <span className="muted">{r.base.reject_reason}</span>}{productTag(r.sku)}</span>}
+                      </span>
+                      <span role="cell" className="xs-cat">
+                        <select className={cx('select', e.category && 'bad')} value={r.categoryId} disabled={!edit} aria-label={T(`Category, row ${i + 1}`, `หมวดหมู่ แถว ${i + 1}`)} aria-invalid={!!e.category}
+                          onChange={(ev) => { patch(r.key, { categoryId: ev.target.value, auto: false }); clearErr(r.key, 'category'); }}>
+                          <option value="">{T('Category…', 'เลือกหมวด…')}</option>
+                          {active.map((c) => <option key={c.id} value={c.id}>{catName(lang, c)}</option>)}
+                          {r.categoryId && !catById[r.categoryId]?.active && <option value={r.categoryId}>{catName(lang, catById[r.categoryId] ?? r.base?.category)} ({T('closed', 'ปิดใช้')})</option>}
+                        </select>
+                        {e.category && <span className="exp-err">{errText('category', e.category)}</span>}
+                      </span>
+                      <span role="cell" className="xs-amt">
+                        <span className={cx('xs-money', e.amount && 'bad')}>
+                          <i aria-hidden>฿</i>
+                          <input className="input num" inputMode="decimal" autoComplete="off" placeholder="0.00" readOnly={!edit} aria-label={T(`Amount, row ${i + 1}`, `จำนวนเงิน แถว ${i + 1}`)} aria-invalid={!!e.amount}
+                            value={r.amount} onBlur={() => { if (n !== null && r.amount !== formatAmount(n)) patch(r.key, { amount: formatAmount(n) }); }}
+                            onChange={(ev) => { patch(r.key, { amount: ev.target.value.replace(/[^0-9.,]/g, '') }); clearErr(r.key, 'amount'); }} onKeyDown={onEnter(r.key)} />
+                        </span>
+                        {e.amount && <span className="exp-err">{errText('amount', e.amount)}</span>}
+                      </span>
+                      <span role="cell" className="xs-notes">
+                        <input className={cx('input', e.notes && 'bad')} value={r.notes} maxLength={1000} readOnly={!edit} placeholder={T('Optional', 'ไม่บังคับ')} aria-label={T(`Notes, row ${i + 1}`, `หมายเหตุ แถว ${i + 1}`)}
+                          onChange={(ev) => { patch(r.key, { notes: ev.target.value }); clearErr(r.key, 'notes'); }} onKeyDown={onEnter(r.key)} />
+                      </span>
+                      <span role="cell" className="xs-act">
+                        {r.id && <Button size="sm" variant="ghost" icon aria-label={T('Open details (receipts, VAT)', 'ดูรายละเอียด (ใบเสร็จ, VAT)')} title={T('Open details (receipts, VAT)', 'ดูรายละเอียด (ใบเสร็จ, VAT)')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button>}
+                        {!(r.id === null && isBlank(r) && rows.length === 1) && <Button size="sm" variant="ghost" icon aria-label={T(`Delete row ${i + 1}`, `ลบแถว ${i + 1}`)} title={T('Delete row', 'ลบแถว')} onClick={() => void removeRow(r)}><Trash2 size={15} /></Button>}
+                      </span>
+                    </div>
+                    {rowErr[r.key] && <div className="xs-rowerr exp-err" role="alert">{T('Not saved', 'ยังไม่ได้บันทึก')}: {rowErr[r.key]}</div>}
+                  </Fragment>);
+              })}
+            </div>
+            {!b.locked && <div className="xb-foot"><Button size="sm" onClick={() => addLine(b)} data-testid="xb-add-line"><Plus size={14} />{' '}{T('Add a line to this bill', 'เพิ่มรายการในบิลนี้')}</Button></div>}
+          </section>);
+      })}
 
       {rows && (
         <div className="xs-bar">
-          <Button onClick={addRow}><Plus size={16} />{' '}{T('Add expense', 'เพิ่มรายการ')}</Button>
+          <Button onClick={addBill} data-testid="xb-add-bill"><FilePlus2 size={16} />{' '}{T('New bill', 'บิลใหม่')}</Button>
+          <Button onClick={() => setCopying(true)} data-testid="xb-copy"><Copy size={16} />{' '}{T('Get lines from an earlier bill', 'ดึงรายการจากบิลเก่า')}</Button>
           <span className="xs-bar-sum">
             <span>{T(`${totals.count} item(s)`, `${totals.count} รายการ`)}</span><b>฿{formatAmount(totals.total)}</b>
             {totals.unsaved > 0 && <Badge tone="warn" dot>{T(`${totals.unsaved} not saved`, `ยังไม่บันทึก ${totals.unsaved}`)}</Badge>}
@@ -376,13 +463,42 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
         </div>)}
 
       <div className="xs-foot muted">
-        <span className="xs-keys">{T('Enter in Amount or Notes goes to the next row · Ctrl+S saves · Saved rows are drafts: they stay editable until they are approved & posted to accounting.', 'กด Enter ที่ช่องจำนวนเงินหรือหมายเหตุเพื่อไปแถวถัดไป · Ctrl+S บันทึก · รายการที่บันทึกเป็นแบบร่าง แก้ไขได้จนกว่าจะอนุมัติและลงบัญชี')}</span>
+        <span className="xs-keys">{T('One bill per receipt: the header (shop, receipt no., how it was paid) is shared by its lines · Enter in Amount or Notes goes to the next line · Ctrl+S saves · Saved lines are drafts until they are posted.', 'หนึ่งบิลต่อหนึ่งใบเสร็จ: หัวบิล (ร้าน เลขที่ใบเสร็จ วิธีจ่าย) ใช้ร่วมกันทุกรายการในบิล · กด Enter ที่ช่องจำนวนเงินหรือหมายเหตุเพื่อไปรายการถัดไป · Ctrl+S บันทึก · รายการที่บันทึกเป็นแบบร่างจนกว่าจะลงบัญชี')}</span>
         <button type="button" className="exp-more" onClick={() => setFull(true)}><FileText size={15} />{' '}{T('Detailed entry (receipt photo, VAT, vendor)', 'บันทึกแบบละเอียด (ถ่ายใบเสร็จ, VAT, ร้านค้า)')}</button>
       </div>
       {full && <Modal title={T('New expense (detailed)', 'บันทึกรายจ่ายแบบละเอียด')} size="lg" onClose={() => setFull(false)}>
         <ExpenseForm defaultDate={day} onDone={() => { setFull(false); onChanged(); loadHistory(); }} />
       </Modal>}
+      {copying && <CopyBill bills={past} onPick={takeCopy} onClose={() => setCopying(false)} lang={lang} methodLabel={methodLabel} catLabel={(id) => catName(lang, catById[id])} thumbs={thumbs} />}
     </div>
+  );
+}
+
+/** "Get lines from an earlier bill": the person's earlier bills, searchable by shop, receipt number or item; choosing one copies its lines. */
+function CopyBill({ bills, onPick, onClose, lang, methodLabel, catLabel, thumbs }: {
+  bills: PastBill[]; onPick: (b: PastBill) => void; onClose: () => void; lang: string; methodLabel: (m: PayMethod) => string; catLabel: (id: string) => string; thumbs: Record<string, string>;
+}) {
+  const T = useT();
+  const [q, setQ] = useState('');
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = bills.filter((b) => { const hay = `${b.header.vendor} ${b.header.referenceNo} ${b.header.vendorTaxId} ${b.lines.map((l) => `${l.description} ${l.sku ?? ''}`).join(' ')}`.toLowerCase(); return words.every((w) => hay.includes(w)); }).slice(0, 40);
+  return (
+    <Modal title={T('Get lines from an earlier bill', 'ดึงรายการจากบิลเก่า')} desc={T('The lines are copied into a new bill for this day. Check the amounts before saving.', 'รายการจะถูกคัดลอกมาเป็นบิลใหม่ของวันนี้ ตรวจจำนวนเงินก่อนบันทึก')} size="lg" onClose={onClose}>
+      <div className="col" data-testid="xb-copy-list">
+        <div className="input-icon"><Search aria-hidden /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T('Search a shop, receipt no., item or SKU', 'ค้นหาร้าน เลขที่ใบเสร็จ รายการ หรือรหัสสินค้า')} aria-label={T('Search earlier bills', 'ค้นหาบิลเก่า')} autoFocus /></div>
+        {!bills.length ? <div className="muted">{T('No earlier bill yet: saved expenses of other days show here.', 'ยังไม่มีบิลเก่า รายจ่ายที่บันทึกในวันอื่นจะแสดงที่นี่')}</div>
+          : !shown.length ? <div className="muted">{T('No bill matches the search', 'ไม่พบบิลที่ตรงกับคำค้น')}</div> : (
+          <ul className="xb-past">{shown.map((b) => (
+            <li key={b.key}>
+              <div className="grow">
+                <div className="xb-past-h"><b>{b.header.vendor || T('No shop name', 'ไม่ระบุร้าน')}</b><span className="muted">{dateLabel(b.day, lang, true)}{b.header.referenceNo ? ` · ${b.header.referenceNo}` : ''} · {methodLabel(b.header.method)}</span></div>
+                <div className="xb-past-l">{b.lines.slice(0, 4).map((l, i) => <span key={i} className="xb-chipline">{l.sku && thumbs[l.sku] ? <img src={thumbs[l.sku]} alt="" width={18} height={18} /> : null}{l.description} <span className="muted">฿{formatAmount(l.amount)}{l.categoryId ? ` · ${catLabel(l.categoryId)}` : ''}</span></span>)}{b.lines.length > 4 && <span className="muted">+{b.lines.length - 4}</span>}</div>
+              </div>
+              <div className="xb-past-r"><b>฿{formatAmount(b.total)}</b><Button size="sm" variant="primary" onClick={() => onPick(b)}>{T(`Use these ${b.lines.length} line(s)`, `ใช้ ${b.lines.length} รายการนี้`)}</Button></div>
+            </li>))}
+          </ul>)}
+      </div>
+    </Modal>
   );
 }
 

@@ -568,6 +568,41 @@ details.acc > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
   .xs-bar { gap: 8px; padding: 10px; } .xs-bar-sum { margin-left: 0; flex: 1; justify-content: flex-end; }
   .xs-bar-act { width: 100%; } .xs-bar-act .btn { flex: 1; }
 }
+/* daily expenses as bills (src/expenses/DailySheet.tsx): a header like a document, the lines below like a spreadsheet */
+.xb-bill { display: flex; flex-direction: column; gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: visible; }
+.xb-bill.dirty { border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); }
+.xb-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.xb-sum { margin-left: auto; color: var(--text-2); font-variant-numeric: tabular-nums; } .xb-sum b { color: var(--text); font-size: 15px; }
+.xb-head { display: grid; grid-template-columns: minmax(200px, 1.6fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(150px, 1fr) minmax(190px, 1.3fr); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.xb-cell { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-right: 1px solid var(--hairline); min-width: 0; }
+.xb-cell:last-child { border-right: 0; }
+.xb-cell > span:first-child { font-size: 11.5px; font-weight: 650; color: var(--text-2); text-transform: none; letter-spacing: .01em; }
+.xb-ro { font-weight: 600; padding: 9px 0; overflow-wrap: anywhere; }
+.xb .xs-grid { border: 0; border-radius: 0; background: transparent; }
+.xb .xs-row { grid-template-columns: 30px minmax(220px, 2.4fr) minmax(150px, 1.3fr) minmax(130px, 1fr) minmax(140px, 1.4fr) 72px; }
+.xb .xs-hrow { border-radius: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.xb-foot { display: flex; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--hairline); }
+.xb .xs-stats { flex-wrap: wrap; } .xb .xs-stat { min-width: 84px; }
+.xs-ib.has-pic .input { padding-left: 44px; }
+.xs-lead.pic, .xs-ico.pic { padding: 0; overflow: hidden; background: var(--surface-3); }
+.xs-lead.pic { left: 6px; width: 30px; height: 30px; border-radius: 7px; }
+.xs-lead.pic img, .xs-ico.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.xs-opt .xs-ico.pic { width: 40px; height: 40px; border-radius: 9px; }
+.xb-past { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.xb-past li { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.xb-past-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.xb-past-l { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; font-size: 12.5px; }
+.xb-chipline { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); }
+.xb-chipline img { border-radius: 4px; object-fit: cover; }
+.xb-past-r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .xb-head { grid-template-columns: repeat(3, minmax(0, 1fr)); } .xb-cell { border-bottom: 1px solid var(--hairline); } .xb-vendor { grid-column: span 3; } }
+@media (max-width: 860px) {
+  .xb .xs-row { grid-template-columns: 1.5fr 1fr auto; grid-template-areas: "item item act" "cat amt amt" "notes notes notes"; }
+  .xb .xs-locked { grid-template-areas: "item item act" "cat amt amt" "notes notes notes"; }
+  .xb-head { grid-template-columns: 1fr 1fr; } .xb-vendor { grid-column: span 2; }
+  .xb-cell .input, .xb-cell .select { font-size: 16px; }
+  .xb-past li { flex-direction: column; align-items: stretch; } .xb-past-r { flex-direction: row; justify-content: space-between; align-items: center; }
+}
 @media (max-width: 560px) { .exp-cats { grid-template-columns: repeat(2, 1fr); } .exp-big { font-size: 24px; } .exp-form .exp-actions .btn { flex: 1 1 100%; } }
 
 /* slip review dashboard (finance/SlipReview.tsx) */

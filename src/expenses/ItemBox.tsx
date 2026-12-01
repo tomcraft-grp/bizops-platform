@@ -17,14 +17,25 @@ export interface ItemOption {
   icon?: string;
   /** the category name, shown small at the end when it is not the same as the text */
   sub?: string;
+  /** a picture (the online-shop picture of a product): shown instead of the icon */
+  img?: string;
+  /** other words that find the entry, e.g. the SKU code */
+  keys?: string;
+}
+
+/** The picture of an entry, or its category icon when there is none or it does not load. */
+function Lead({ img, icon, size, cls }: { img?: string; icon?: string; size: number; cls: string }) {
+  const [bad, setBad] = useState<string | null>(null);
+  if (img && bad !== img) return <span className={cx(cls, 'pic')} aria-hidden><img src={img} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setBad(img)} /></span>;
+  return <span className={cx(cls, !icon && 'off')} aria-hidden><CatIcon name={icon} size={16} /></span>;
 }
 
 interface Pos { left: number; width: number; top: number; bottom: number; up: boolean; max: number }
 
-export function ItemBox({ value, onChange, options, label, listLabel, placeholder, invalid, readOnly, maxLength = 300, icon, inputRef }: {
+export function ItemBox({ value, onChange, options, label, listLabel, placeholder, invalid, readOnly, maxLength = 300, icon, img, inputRef, testId }: {
   value: string; onChange: (text: string) => void; options: ItemOption[]; label: string; /** the name of the list itself: it must differ from the name of the box */ listLabel: string; placeholder?: string; invalid?: boolean; readOnly?: boolean; maxLength?: number;
   /** icon name of the row's category, shown in front of the text */
-  icon?: string; inputRef?: (el: HTMLInputElement | null) => void;
+  icon?: string; /** the row's product picture, shown in front of the text instead of the icon */ img?: string; inputRef?: (el: HTMLInputElement | null) => void; testId?: string;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement | null>(null);
@@ -75,8 +86,8 @@ export function ItemBox({ value, onChange, options, label, listLabel, placeholde
   };
 
   return (
-    <div className="xs-ib">
-      <span className={cx('xs-lead', !icon && 'off')} aria-hidden><CatIcon name={icon} size={16} /></span>
+    <div className={cx('xs-ib', img && 'has-pic')} data-testid={testId}>
+      <Lead img={img} icon={icon} size={26} cls="xs-lead" />
       <input ref={(el) => { input.current = el; inputRef?.(el); }} className={cx('input', invalid && 'bad')} role="combobox" aria-expanded={shown} aria-controls={`${id}-l`} aria-autocomplete="list"
         aria-activedescendant={shown && cur >= 0 ? `${id}-o${cur}` : undefined} aria-label={label} aria-invalid={invalid || undefined} autoComplete="off" value={value} maxLength={maxLength}
         readOnly={readOnly} placeholder={placeholder} onChange={(e) => { onChange(e.target.value); setOpen(true); setAt(-1); }} onClick={() => { if (!readOnly) setOpen(true); }} onKeyDown={onKey} />
@@ -87,7 +98,7 @@ export function ItemBox({ value, onChange, options, label, listLabel, placeholde
           {rows.map((o, i) => (
             <div key={o.text} id={`${id}-o${i}`} role="option" aria-selected={i === cur} className={cx('xs-opt', i === cur && 'on')} data-testid="xs-opt"
               onMouseDown={(e) => e.preventDefault()} onMouseMove={() => { if (i !== cur) setAt(i); }} onClick={() => pick(o)}>
-              <span className={cx('xs-ico', !o.icon && 'off')} aria-hidden><CatIcon name={o.icon} size={16} /></span>
+              <Lead img={o.img} icon={o.icon} size={36} cls="xs-ico" />
               <span className="xs-opt-t">{o.text}</span>
               {o.sub && <small className="xs-opt-s">{o.sub}</small>}
             </div>))}

@@ -125,7 +125,7 @@ class FakeExpenses {
         const bankWay = ['bank_transfer', 'qr'].includes(String(a.p_payment_method));
         if ('p_bank_account' in a && bankWay && !a.p_bank_account) fail('Choose the bank account the money was paid from');
         const fields = { expense_date: String(a.p_expense_date), payment_date: String(a.p_expense_date), category_id: String(catId), description: desc, amount_paid: Math.round(Number(a.p_amount) * 100) / 100,
-          payment_method: String(a.p_payment_method), paid_from: a.p_payment_method === 'cash' ? 'cash' : 'bank', notes: (a.p_notes as string | null)?.trim() || null, vendor: (a.p_vendor as string | null) || null, tax_type: String(a.p_tax_type),
+          payment_method: String(a.p_payment_method), paid_from: a.p_payment_method === 'cash' ? 'cash' : 'bank', notes: (a.p_notes as string | null)?.trim() || null, vendor: (a.p_vendor as string | null)?.trim() || null, vendor_tax_id: (a.p_vendor_tax_id as string | null)?.trim() || null, reference_no: (a.p_reference_no as string | null)?.trim() || null, tax_type: String(a.p_tax_type),
           sku_code: (a.p_sku as string | null) ?? null, bank_account_id: bankWay ? (a.p_bank_account as string | null) ?? null : null,
           cash_wallet_id: a.p_payment_method === 'cash' ? (a.p_cash_wallet as string | null) ?? null : null,
           treatment: STOCK_CATS.some((c) => c.id === catId) ? 'inventory' : 'expense', reviewed_at: null };
@@ -185,8 +185,9 @@ class FakeExpenses {
 }
 
 const L = (en: string, th: string) => new RegExp(`^(${en}|${th})$`);
-async function boot(page: Page, fx = new FakeExpenses()) {
+async function boot(page: Page, fx = new FakeExpenses(), o: { staff?: boolean } = {}) {
   const shop = new FakeShop();
+  if (o.staff) { shop.profile.role = 'ADMIN'; shop.decorate(); }               // back-office staff may read the online-shop pictures
   await shop.install(page); await fx.install(page);
   await page.addInitScript(() => { try { localStorage.setItem('bizops.expenses.guide', '1'); localStorage.setItem('bizops.expenses.guide.v2', '1'); } catch { /* ignore */ } });
   await page.goto('/#/my-expenses');
@@ -194,10 +195,12 @@ async function boot(page: Page, fx = new FakeExpenses()) {
   await expect(page.getByTestId('xs-total')).toBeVisible();
   return fx;
 }
-const bankSel = (page: Page, n: number) => page.getByLabel(L(`Bank account, row ${n}`, `บัญชีธนาคาร แถว ${n}`));
+/** the bill that holds row n: how it was paid (and from which bank account / cash wallet) is chosen once, in its header */
+const billOfRow = (page: Page, n: number) => page.getByTestId('xb-bill').filter({ has: page.getByLabel(L(`Amount, row ${n}`, `จำนวนเงิน แถว ${n}`)) });
+const bankSel = (page: Page, n: number) => billOfRow(page, n).getByTestId('xs-bank');
 const item = (page: Page, n: number) => page.getByLabel(L(`Expense item, row ${n}`, `รายการ แถว ${n}`));
 const cat = (page: Page, n: number) => page.getByLabel(L(`Category, row ${n}`, `หมวดหมู่ แถว ${n}`));
-const method = (page: Page, n: number) => page.getByLabel(L(`Paid by, row ${n}`, `จ่ายโดย แถว ${n}`));
+const method = (page: Page, n: number) => billOfRow(page, n).getByTestId('xb-method');
 const amount = (page: Page, n: number) => page.getByLabel(L(`Amount, row ${n}`, `จำนวนเงิน แถว ${n}`));
 const notes = (page: Page, n: number) => page.getByLabel(L(`Notes, row ${n}`, `หมายเหตุ แถว ${n}`));
 const saveBtn = (page: Page) => page.getByTestId('xs-save');
@@ -219,8 +222,12 @@ test.describe('desktop', () => {
     await amount(page, 1).press('Enter');                                         // Enter in Amount opens the next row with the cursor in it
     await expect(item(page, 2)).toBeFocused();
     await page.keyboard.type('Lunch');
-    await cat(page, 2).selectOption('cat-food'); await amount(page, 2).fill('120'); await amount(page, 2).press('Enter');
+    await cat(page, 2).selectOption('cat-food'); await amount(page, 2).fill('120');
+    await page.getByTestId('xb-add-bill').click();                                // a receipt paid another way is a new bill
+    await expect(item(page, 3)).toBeFocused();
     await fillRow(page, 3, { item: 'Gasoline', cat: 'cat-fuel', amount: '1,500.50', method: 'card', notes: 'Trip to supplier' });
+    await expect(method(page, 1)).toHaveValue('cash');                            // the first bill is still cash
+    await expect(page.getByTestId('xb-count')).toHaveText('2');
     await expect(page.getByTestId('xs-count')).toHaveText('3');
     await expect(page.getByTestId('xs-total')).toHaveText('฿1,700.50');
     // delete Lunch, change Coffee: the total follows at once
@@ -292,9 +299,9 @@ test.describe('desktop', () => {
     await expect(page.getByRole('row').filter({ hasText: 'EXP-2026-000001' }).getByRole('textbox')).toHaveCount(0);   // sent for approval: read-only
     // a historical draft can be edited, and a new row added to that day
     await amount(page, 2).fill('65');
-    await fillRow(page, 3, { item: 'Gasoline', amount: '300' });                    // a known item fills its category and how it was paid
+    await fillRow(page, 3, { item: 'Gasoline', amount: '300' });                    // a known item fills its category; how it was paid stays the bill's
     await expect(cat(page, 3)).toHaveValue('cat-fuel');
-    await expect(method(page, 3)).toHaveValue('card');
+    await expect(method(page, 3)).toHaveValue('cash');
     await expect(page.getByTestId('xs-total')).toHaveText('฿865.00');
     await page.reload();                                                           // a reload opens today: its unsaved row is back
     await expect(item(page, 1)).toHaveValue('Water');
@@ -454,7 +461,7 @@ function earlier(fx: FakeExpenses) {
 test.describe('item list with category icons (desktop)', () => {
   test.use({ viewport: { width: 1366, height: 900 } });
 
-  test('every entry has the icon of its category; choosing one fills the item, the category and how it was paid', async ({ page }) => {
+  test('every entry has the icon of its category; choosing one fills the item and the category (how it was paid stays with the bill)', async ({ page }) => {
     await boot(page, earlier(new FakeExpenses()));
     await expect(pop(page)).toHaveCount(0);
     await item(page, 1).click();
@@ -469,10 +476,10 @@ test.describe('item list with category icons (desktop)', () => {
     await optOf(page, 'Gasoline').click();
     await expect(item(page, 1)).toHaveValue('Gasoline');
     await expect(cat(page, 1)).toHaveValue('cat-fuel');
-    await expect(method(page, 1)).toHaveValue('card');
+    await expect(method(page, 1)).toHaveValue('cash');
     await expect(pop(page)).toHaveCount(0);
     await expect(item(page, 1)).toBeFocused();
-    await expect(page.locator('.xs-lead svg').first()).toHaveClass(/lucide-fuel/);                  // the icon in front of the text follows the category
+    await expect(page.getByTestId('xs-row').locator('.xs-lead svg').first()).toHaveClass(/lucide-fuel/);                  // the icon in front of the text follows the category
   });
 
   test('typing narrows the list; arrow keys and Enter choose; Enter with nothing highlighted changes nothing; Escape and Tab close', async ({ page }) => {
@@ -539,11 +546,12 @@ test.describe('item list with category icons (desktop)', () => {
     const fx = new FakeExpenses(); fx.seed({ expense_date: TODAY, description: 'Taxi', category_id: 'cat-travel', status: 'submitted' });
     await boot(page, fx);
     await expect(page.locator('.xs-lt .xs-ico svg')).toHaveClass(/lucide-bus/);
-    await expect(page.locator('.xs-lead svg')).toHaveClass(/lucide-receipt/);       // nothing chosen yet: a neutral icon
-    await expect(page.locator('.xs-lead.off')).toHaveCount(1);
+    const lead = page.getByTestId('xs-row').locator('.xs-lead');
+    await expect(lead.locator('svg')).toHaveClass(/lucide-receipt/);       // nothing chosen yet: a neutral icon
+    await expect(page.getByTestId('xs-row').locator('.xs-lead.off')).toHaveCount(1);
     await cat(page, 2).selectOption('cat-office');
-    await expect(page.locator('.xs-lead svg')).toHaveClass(/lucide-paperclip/);
-    await expect(page.locator('.xs-lead.off')).toHaveCount(0);
+    await expect(lead.locator('svg')).toHaveClass(/lucide-paperclip/);
+    await expect(page.getByTestId('xs-row').locator('.xs-lead.off')).toHaveCount(0);
   });
 
   test('in the dark theme the list is dark with light text', async ({ page }) => {
@@ -610,12 +618,12 @@ test.describe('cash wallets', () => {
   test('a cash row names its wallet (the first one by default), a transfer row never does; Save sends it', async ({ page }) => {
     const fx = new FakeExpenses(); fx.wallets = WALLETS;
     await boot(page, fx);
-    const wallet = (n: number) => page.getByLabel(L(`Cash wallet, row ${n}`, `กระเป๋าเงินสด แถว ${n}`));
+    const wallet = (n: number) => billOfRow(page, n).getByTestId('xs-cash');
     await fillRow(page, 1, { item: 'Ice', cat: 'cat-food', amount: '60' });
     await expect(wallet(1)).toHaveValue('cash-shop');
     await wallet(1).selectOption('cash-del');
-    await amount(page, 1).press('Enter');
-    await expect(wallet(2)).toHaveValue('cash-del');                                   // a new row keeps the wallet of the row above
+    await page.getByTestId('xb-add-bill').click();
+    await expect(wallet(2)).toHaveValue('cash-del');                                   // a new bill starts paid the way the last one was
     await fillRow(page, 2, { item: 'Tape', cat: 'cat-food', amount: '40', method: 'bank_transfer' });
     await expect(wallet(2)).toHaveCount(0);
     await bankSel(page, 2).selectOption('bank-scb');
@@ -652,5 +660,134 @@ test.describe('cash wallets', () => {
     await expect(page.getByTestId('pq-result').getByTestId('pq-res-posted')).toHaveText('2');
     expect(fx.cashBalance['cash-shop']).toBe(1700);
     expect(fx.calls.filter((c) => c.fn === 'expense_post_bulk')).toHaveLength(1);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ bills: a header like a document, lines like a spreadsheet
+const vendorBox = (page: Page, bill = 0) => page.getByTestId('xb-bill').nth(bill).getByRole('combobox', { name: /Shop or payee|ร้านค้าหรือผู้รับเงิน/ });
+const head = (page: Page, bill: number, id: string) => page.getByTestId('xb-bill').nth(bill).getByTestId(id);
+
+test.describe('bills (header + lines)', () => {
+  test.use({ viewport: { width: 1366, height: 900 } });
+
+  test('the header is typed once for all lines of a bill; a shop paid before brings its tax ID; a wrong tax ID is refused; every line is saved with the header and comes back as one bill', async ({ page }) => {
+    const fx = new FakeExpenses();
+    fx.seed({ expense_date: YESTERDAY, vendor: 'Makro', vendor_tax_id: '0105536092641', reference_no: 'M-1', description: 'Cups' });
+    await boot(page, fx);
+    await vendorBox(page).fill('Makro');
+    await expect(head(page, 0, 'xb-taxid')).toHaveValue('0105536092641');            // known shop: its tax ID fills itself in
+    await head(page, 0, 'xb-ref').fill('INV-77');
+    await fillRow(page, 1, { item: 'Coffee', cat: 'cat-food', amount: '80' }); await amount(page, 1).press('Enter');
+    await expect(item(page, 2)).toBeFocused();                                      // Enter: the next line of the same bill
+    await fillRow(page, 2, { item: 'Tea', cat: 'cat-food', amount: '40' });
+    await expect(page.getByTestId('xb-bill')).toHaveCount(1);
+    await expect(page.getByTestId('xb-total')).toHaveText('฿120.00');
+    await head(page, 0, 'xb-taxid').fill('12345');
+    await expect(page.getByText(/A tax ID is 13 digits|เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก/)).toBeVisible();
+    await saveBtn(page).click();
+    expect(fx.calls.filter((c) => c.fn === 'expense_save')).toHaveLength(0);
+    await head(page, 0, 'xb-taxid').fill('0105536092641');
+    await method(page, 1).selectOption('bank_transfer');                             // once, for the whole bill
+    await bankSel(page, 2).selectOption('bank-scb');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
+    const saves = fx.calls.filter((c) => c.fn === 'expense_save').map((c) => c.args);
+    expect(saves.map((s) => [s.p_description, s.p_vendor, s.p_vendor_tax_id, s.p_reference_no, s.p_payment_method, s.p_bank_account])).toEqual([
+      ['Coffee', 'Makro', '0105536092641', 'INV-77', 'bank_transfer', 'bank-scb'], ['Tea', 'Makro', '0105536092641', 'INV-77', 'bank_transfer', 'bank-scb']]);
+    await page.reload();
+    await expect(page.getByTestId('xb-bill')).toHaveCount(1);
+    await expect(vendorBox(page)).toHaveValue('Makro');
+    await expect(head(page, 0, 'xb-ref')).toHaveValue('INV-77');
+    await expect(page.getByTestId('xb-count')).toHaveText('1');
+    // changing the header of a saved bill changes every line of it
+    await head(page, 0, 'xb-ref').fill('INV-78');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
+    expect(fx.live().filter((c) => c.expense_date === TODAY).map((c) => c.reference_no)).toEqual(['INV-78', 'INV-78']);
+  });
+
+  test('a second receipt is a second bill; a bill with a line already sent has a locked header, and new lines go to a new bill', async ({ page }) => {
+    const fx = new FakeExpenses();
+    fx.seed({ description: 'Taxi', category_id: 'cat-travel', status: 'submitted', vendor: 'Grab', expense_no: 'EXP-2026-000009' });
+    await boot(page, fx);
+    await expect(page.getByTestId('xb-bill')).toHaveCount(2);
+    await expect(page.getByTestId('xb-bill').first()).toContainText(/Sent or posted: the header is locked|ส่งหรือลงบัญชีแล้ว: หัวบิลแก้ไม่ได้/);
+    await expect(vendorBox(page, 0)).toHaveCount(0);
+    await expect(page.getByTestId('xb-bill').first().getByTestId('xb-add-line')).toHaveCount(0);
+    await expect(vendorBox(page, 1)).toHaveValue('');                                  // the new bill starts empty
+    await vendorBox(page, 1).fill('7-Eleven');
+    await fillRow(page, 2, { item: 'Ice', cat: 'cat-food', amount: '20' });
+    await page.getByTestId('xb-add-bill').click();
+    await expect(page.getByTestId('xb-bill')).toHaveCount(3);
+    await expect(item(page, 3)).toBeFocused();
+    await fillRow(page, 3, { item: 'Pen', cat: 'cat-office', amount: '15' });
+    await vendorBox(page, 2).fill('Office Mate');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
+    expect(fx.live().filter((c) => c.status === 'draft').map((c) => [c.description, c.vendor])).toEqual([['Ice', '7-Eleven'], ['Pen', 'Office Mate']]);
+    await expect(page.getByTestId('xs-total')).toHaveText('฿135.00');
+  });
+
+  test('get lines from an earlier bill: the lines come into a new bill with the same shop, the amounts can be changed, and they are saved as new expenses', async ({ page }) => {
+    const fx = new FakeExpenses();
+    fx.seed({ expense_date: YESTERDAY, vendor: 'Makro', vendor_tax_id: '0105536092641', reference_no: 'M-1', description: 'Cups', category_id: 'cat-office', amount_paid: 300 });
+    fx.seed({ expense_date: YESTERDAY, vendor: 'Makro', vendor_tax_id: '0105536092641', reference_no: 'M-1', description: 'Milk', category_id: 'cat-food', amount_paid: 120 });
+    await boot(page, fx);
+    await page.getByTestId('xb-copy').click();
+    const list = page.getByTestId('xb-copy-list');
+    await expect(list.locator('li')).toHaveCount(1);
+    await expect(list.locator('li')).toContainText('Makro'); await expect(list.locator('li')).toContainText('฿420.00');
+    await list.getByRole('textbox').fill('nothing like this');
+    await expect(list.locator('li')).toHaveCount(0);
+    await list.getByRole('textbox').fill('milk');
+    await list.getByRole('button', { name: /Use these 2 line|ใช้ 2 รายการนี้/ }).click();
+    await expect(page.getByTestId('xb-bill')).toHaveCount(1);                          // the untouched empty bill was replaced
+    await expect(item(page, 1)).toHaveValue('Cups'); await expect(item(page, 2)).toHaveValue('Milk');
+    await expect(vendorBox(page)).toHaveValue('Makro'); await expect(head(page, 0, 'xb-ref')).toHaveValue('');
+    await expect(page.getByTestId('xs-total')).toHaveText('฿420.00');
+    await amount(page, 2).fill('130');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
+    expect(fx.live().filter((c) => c.expense_date === TODAY).map((c) => [c.description, c.amount_paid, c.vendor, c.category_id])).toEqual([['Cups', 300, 'Makro', 'cat-office'], ['Milk', 130, 'Makro', 'cat-food']]);
+  });
+
+  test('a product is found by its SKU code and shows its online-shop picture in the list and on the line', async ({ page }) => {
+    const fx = new FakeExpenses();
+    fx.products = [...PRODUCTS, { sku_code: 'FG-000001', name_th: 'พอด องุ่น', name_en: 'Pod grape', brand: null, unit_th: 'ชิ้น', unit_en: 'pcs', sku_category: 'FG', product_type: null, category_id: 'cat-fg' }];
+    await boot(page, fx, { staff: true });
+    await item(page, 1).click(); await item(page, 1).fill('FG-000001');
+    const opt = page.getByTestId('xs-opt').filter({ hasText: 'FG-000001' });
+    await expect(opt).toHaveCount(1);
+    await expect(opt.locator('img')).toHaveAttribute('src', /FG-000001-a\.svg$/);
+    await opt.click();
+    await expect(item(page, 1)).toHaveValue(/Pod grape|พอด องุ่น/);
+    await expect(cat(page, 1)).toHaveValue('cat-fg');
+    await expect(page.getByTestId('xs-row').first().locator('.xs-lead img')).toHaveAttribute('src', /FG-000001-a\.svg$/);
+    await expect(page.getByTestId('xs-row').first().locator('.xs-prod')).toContainText('FG-000001');
+    // a product without a picture keeps its category icon
+    await amount(page, 1).fill('10'); await amount(page, 1).press('Enter');
+    await item(page, 2).fill('RM-000001');
+    await page.getByTestId('xs-opt').filter({ hasText: 'RM-000001' }).click();
+    await expect(page.getByTestId('xs-row').nth(1).locator('.xs-lead img')).toHaveCount(0);
+    await expect(page.getByTestId('xs-row').nth(1).locator('.xs-lead svg')).toHaveCount(1);
+  });
+});
+
+test.describe('bills: Thai, accessibility, phone', () => {
+  test('Thai labels, no serious accessibility problems, and nothing scrolls sideways on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.addInitScript(() => { try { localStorage.setItem('bizops.lang', 'th'); } catch { /* ignore */ } });
+    const fx = new FakeExpenses(); fx.seed({ description: 'Taxi', category_id: 'cat-travel', status: 'submitted', vendor: 'Grab' });
+    await boot(page, fx);
+    await expect(page.getByTestId('xb-bill').first()).toContainText('บิลที่ 1');
+    await expect(page.getByTestId('xb-bill').nth(1)).toContainText('ร้านค้า / ผู้รับเงิน');
+    await expect(page.getByTestId('xb-copy')).toHaveText(/ดึงรายการจากบิลเก่า/);
+    const r = await new AxeBuilder({ page }).include('.xb').withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(r.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}: ${v.nodes.map((x) => x.target).join(' ')}`)).toEqual([]);
+    for (const [w, h] of [[390, 844], [320, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${w}`).toBeLessThanOrEqual(0);
+    }
+    await page.screenshot({ path: 'test-results/xb-phone-th.png', fullPage: true });
   });
 });
