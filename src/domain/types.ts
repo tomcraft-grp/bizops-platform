@@ -112,6 +112,8 @@ export interface SupplierPayment {
   reversal?: { ts: string; by: ID; reason: string; journalId?: ID };
   /** paid from a bank account: its movement in the central bank book (sent by this device, see src/finance/bankSync.ts) */
   bank?: BankSync;
+  /** paid from a cash wallet: its movement in the central cash book (`bankId` holds the wallet) */
+  cash?: BankSync;
 }
 /** A movement of money made on this device that the central bank book must also hold. `key` is made once, so sending it again never moves the money twice. */
 export interface BankSync {

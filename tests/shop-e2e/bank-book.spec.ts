@@ -49,13 +49,13 @@ interface Call { fn: string; args: Record<string, unknown> }
 async function bankBook(page: Page) {
   const calls: Call[] = []; const st = { fail: false, n: 0, byKey: new Map<string, string>() };
   const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
-  await page.route('**/rest/v1/rpc/finance_bank_device_*', async (r: Route) => {
+  await page.route(/\/rest\/v1\/rpc\/finance_(bank|cash)_device_/, async (r: Route) => {
     if (r.request().method() === 'OPTIONS') return r.fallback();
     const fn = new URL(r.request().url()).pathname.split('/').pop()!; const args = r.request().postDataJSON() as Record<string, unknown>;
     calls.push({ fn, args });
     if (st.fail) return json(r, { code: 'PGRST000', message: 'Failed to fetch' }, 503);
     const k = String(args.p_key);
-    if (fn === 'finance_bank_device_move') { if (!st.byKey.has(k)) st.byKey.set(k, `BTX-2026-0001${String(++st.n).padStart(2, '0')}`); return json(r, { txn_no: st.byKey.get(k), id: k, balance_after: 0 }); }
+    if (fn.endsWith('_device_move')) { if (!st.byKey.has(k)) st.byKey.set(k, `BTX-2026-0001${String(++st.n).padStart(2, '0')}`); return json(r, { txn_no: st.byKey.get(k), id: k, balance_after: 0 }); }
     if (!st.byKey.has(k)) return json(r, { result: 'not_found' });
     return json(r, { result: 'reversed', txn_no: 'BTX-2026-000199', balance_after: 0 });
   });
@@ -129,5 +129,33 @@ test('a supplier paid from BBL is written to the bank book once (a lost connecti
   await expect.poll(async () => ((await read(page)) as unknown as { receipts: { bank?: { state: string } }[] }).receipts.at(-1)!.bank?.state).toBe('done');
   const j = (db.journals as unknown as { id: string; lines: { account: string; debit: number }[] }[]).find((x) => x.id === rc.journalId)!;
   expect(j.lines.find((l) => l.debit > 0)!.account).toBe('1111');                                     // SCB's own ledger account
+  expect(errors).toEqual([]);
+});
+
+test('a supplier paid from a cash wallet is written to the cash book, and cancelling it takes it back there', async ({ page }) => {
+  const fake = owner();
+  fake.w.cashWallets.push({ id: 'cash-shop', code: 'SHOP', name: 'Shop cash', description: null, gl_account_code: '1100', sort_order: 10, active: true, created_at: '', updated_at: '' });
+  const { errors } = await open(page, fake, '/purchasing?tab=suppliers');
+  const book = await bankBook(page);
+  await page.getByRole('button', { name: 'New supplier' }).click();
+  await modal(page).getByRole('textbox', { name: 'Name' }).fill('Beta');
+  await modal(page).getByRole('button', { name: 'Save' }).click(); await expect(page.locator('.modal')).toHaveCount(0);
+  await page.getByRole('tab', { name: /Payables/ }).click();
+  await page.getByRole('button', { name: /Pay supplier/ }).first().click();
+  await modal(page).getByTestId('pay-from-account').selectOption('cash:cash-shop');
+  await modal(page).getByLabel('Amount').fill('50');
+  await modal(page).getByRole('button', { name: /^Pay ฿/ }).click(); await expect(page.locator('.modal')).toHaveCount(0);
+  const payRow = page.locator('table.t tbody tr').filter({ hasText: 'SPY-' });
+  await expect(payRow.getByText('BTX-2026-000101')).toBeVisible();
+  const move = book.calls.find((c) => c.fn === 'finance_cash_device_move')!;
+  expect(move.args).toMatchObject({ p_wallet: 'cash-shop', p_kind: 'SUPPLIER_PAYMENT', p_amount: 50, p_note: 'Beta' });
+  expect(book.calls.some((c) => c.fn === 'finance_bank_device_move')).toBe(false);
+  await payRow.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog').last().getByRole('textbox').fill('Paid from the wrong wallet');
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel the payment' }).click();
+  await expect(payRow.getByText('taken back')).toBeVisible();
+  expect(book.calls.filter((c) => c.fn === 'finance_cash_device_reverse').map((c) => c.args.p_key)).toEqual([move.args.p_key]);
+  const db = await read(page);
+  expect(db.supplierPayments[0]).toMatchObject({ cash: { bankId: 'cash-shop', state: 'done', undo: 'done' } });
   expect(errors).toEqual([]);
 });

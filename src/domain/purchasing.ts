@@ -305,7 +305,9 @@ export function paySupplier(
   });
   d.supplierPayments.push({ id, no: docNo(d, 'SPY'), supplierId: p.supplierId, ts: ctx.now, amount: p.amount, method: p.method, allocations: allocs, deposit, note: p.note, journalId: jid, ...(from ? { payFrom: { ...from } } : {}),
     // money out of a bank account is also a movement of the central bank book: this device sends it (src/finance/bankSync.ts), once
-    ...(from?.kind === 'bank' ? { bank: { key: syncKey('sp'), bankId: from.id, state: 'pending' as const } } : {}) });
+    ...(from?.kind === 'bank' ? { bank: { key: syncKey('sp'), bankId: from.id, state: 'pending' as const } } : {}),
+    // ... and money out of a cash wallet a movement of the central cash book
+    ...(from?.kind === 'cash' ? { cash: { key: syncKey('spc'), bankId: from.id, state: 'pending' as const } } : {}) });
   if (from) audit(d, ctx, 'purchase.pay', 'supplier_payment', id, `${d.supplierPayments[d.supplierPayments.length - 1].no}: ${p.amount} to ${sup!.name} from ${from.label} (${from.code})`);
   return id;
 }
@@ -350,6 +352,7 @@ export function voidSupplierPayment(d: DB, ctx: Ctx, paymentId: ID, reason: stri
   pay.reversal = { ts: ctx.now, by: ctx.userId, reason: why, journalId: mirrorId };
   // its bank book movement is taken back too (or never sent, when it had not reached the book yet)
   if (pay.bank) pay.bank.undo = 'pending';
+  if (pay.cash) pay.cash.undo = 'pending';
   audit(d, ctx, 'purchase.void_payment', 'supplier_payment', pay.id, `${pay.no} cancelled: ${why}`, 'warn');
   if (idemKey) d.meta.idem[idemKey] = paymentId;
   return paymentId;

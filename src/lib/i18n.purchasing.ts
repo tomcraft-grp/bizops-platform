@@ -39,6 +39,7 @@ export const TH_PURCHASING: Record<string, string> = {
   'not taken back yet': 'ยังไม่ได้ตีกลับในสมุด', 'taking back…': 'กำลังตีกลับ…', 'in the bank book': 'เข้าสมุดธนาคารแล้ว', 'not in the bank book yet': 'ยังไม่เข้าสมุดธนาคาร',
   'sending…': 'กำลังส่ง…', 'Written to the bank book': 'บันทึกเข้าสมุดธนาคารแล้ว',
   '{n} payment(s) could not be written to the bank book yet. They are sent again when Payables opens, or press Send again.': 'มี {n} รายการที่ยังบันทึกเข้าสมุดธนาคารไม่ได้ ระบบจะส่งใหม่เมื่อเปิดหน้าเจ้าหนี้ หรือกด “ส่งอีกครั้ง”',
+  'Bank / cash book': 'สมุดธนาคาร / เงินสด', 'never in the cash book': 'ไม่เคยเข้าสมุดเงินสด', 'in the cash book': 'เข้าสมุดเงินสดแล้ว', 'not in the cash book yet': 'ยังไม่เข้าสมุดเงินสด',
   'Into bank account': 'เข้าบัญชีธนาคาร', 'Not stated': 'ไม่ระบุ',
   'The transfer is recorded here but not in the bank book yet: it is sent again automatically.': 'บันทึกการรับโอนในเครื่องแล้ว แต่ยังไม่เข้าสมุดธนาคาร ระบบจะส่งใหม่ให้อัตโนมัติ',
 };

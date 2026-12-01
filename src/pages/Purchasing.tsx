@@ -373,7 +373,7 @@ function Payables() {
               { key: 'no', header: 'Payment', render: (p) => <><b>{p.no}</b><div className="sub">{dateTimeFmt(p.ts)}</div></> }, { key: 's', header: 'Supplier', render: (p) => db.suppliers.find((s) => s.id === p.supplierId)?.name },
               { key: 'm', header: 'Method', render: (p) => <Tx>{p.method}</Tx> }, { key: 'a', header: 'Amount', num: true, render: (p) => money(p.amount) },
               { key: 'st', header: 'Status', render: (p) => (p.reversal ? <Badge tone="bad" dot><Tx>cancelled</Tx></Badge> : <Badge tone="good" dot><Tx>posted</Tx></Badge>) },
-              { key: 'bk', header: 'Bank book', render: (p) => <BankState s={p.bank} cancelled={!!p.reversal} /> },
+              { key: 'bk', header: 'Bank / cash book', render: (p) => <BankState s={p.bank ?? p.cash} cash={!p.bank && !!p.cash} cancelled={!!p.reversal} /> },
               { key: 'x', header: '', render: (p) => !p.reversal && canPay ? <Button size="sm" variant="ghost" onClick={async () => { const x = await confirm({ title: `Cancel ${p.no}?`, body: 'The money is put back on the invoices it paid and the entry is reversed. The payment stays on record.', reason: 'Why is this payment wrong?', danger: true, confirmLabel: 'Cancel the payment' }); if (x.ok) run((d, c) => voidSupplierPayment(d, c, p.id, x.reason, newKey()), { ok: 'Supplier payment cancelled', perm: 'purchasing:approve', onOk: () => sendBank() }); }}><Tx>Cancel</Tx></Button> : p.reversal ? <span className="muted">{p.reversal.reason}</span> : null },
             ]} />
         </Card>
@@ -390,15 +390,15 @@ function sendBank(quiet = false) {
   });
 }
 /** Where a payment from a bank account stands in the central bank book. */
-function BankState({ s, cancelled }: { s?: import('../domain/types').BankSync; cancelled: boolean }) {
+function BankState({ s, cancelled, cash }: { s?: import('../domain/types').BankSync; cancelled: boolean; cash?: boolean }) {
   if (!s) return <span className="muted">–</span>;
   const again = <Button size="sm" variant="ghost" onClick={() => sendBank()} data-testid="bank-send-again"><Tx>Send again</Tx></Button>;
   if (cancelled) {
-    if (s.undo === 'done') return <Badge tone="info">{s.state === 'skipped' ? <Tx>never in the bank book</Tx> : <Tx>taken back</Tx>}</Badge>;
+    if (s.undo === 'done') return <Badge tone="info">{s.state === 'skipped' ? (cash ? <Tx>never in the cash book</Tx> : <Tx>never in the bank book</Tx>) : <Tx>taken back</Tx>}</Badge>;
     return <span className="row gap-4"><Badge tone={s.undo === 'failed' ? 'bad' : 'warn'} dot>{s.undo === 'failed' ? <Tx>not taken back yet</Tx> : <Tx>taking back…</Tx>}</Badge>{s.undo === 'failed' && again}</span>;
   }
-  if (s.state === 'done') return <Badge tone="good" dot>{s.txnNo || <Tx>in the bank book</Tx>}</Badge>;
-  return <span className="row gap-4" title={s.error}><Badge tone={s.state === 'failed' ? 'bad' : 'warn'} dot>{s.state === 'failed' ? <Tx>not in the bank book yet</Tx> : <Tx>sending…</Tx>}</Badge>{s.state === 'failed' && again}</span>;
+  if (s.state === 'done') return <Badge tone="good" dot>{s.txnNo || (cash ? <Tx>in the cash book</Tx> : <Tx>in the bank book</Tx>)}</Badge>;
+  return <span className="row gap-4" title={s.error}><Badge tone={s.state === 'failed' ? 'bad' : 'warn'} dot>{s.state === 'failed' ? (cash ? <Tx>not in the cash book yet</Tx> : <Tx>not in the bank book yet</Tx>) : <Tx>sending…</Tx>}</Badge>{s.state === 'failed' && again}</span>;
 }
 function PayModal({ supplierId, onClose }: { supplierId: ID; onClose: () => void }) {
   const db = useDB();

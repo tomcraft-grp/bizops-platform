@@ -69,3 +69,13 @@ describe('a transfer taken at the POS into a chosen bank account', () => {
     });
   });
 });
+
+describe('a supplier paid from a cash wallet goes to the cash book', () => {
+  it('the work list names the cash book, sends it and takes it back like the bank book', () => {
+    const cashPay = (id: string, cash: BankSync, reversal?: string) => ({ ...sp(id, undefined, reversal), cash });
+    const t = bankTasks(db([cashPay('1', B({ key: 'spc-key-0001', bankId: 'wallet-shop' })), cashPay('2', B({ key: 'spc-key-0002', state: 'done' }), 'wrong wallet'), cashPay('3', B({ state: 'done' }))]));
+    expect(t.map((x) => [x.id, x.book, x.action, x.kind])).toEqual([['1', 'cash', 'send', 'SUPPLIER_PAYMENT'], ['2', 'cash', 'undo', 'SUPPLIER_PAYMENT']]);
+    expect(t[0].sync.bankId).toBe('wallet-shop');
+    expect(bankTasks(db([sp('9', B())])).map((x) => x.book)).toEqual(['bank']);
+  });
+});
