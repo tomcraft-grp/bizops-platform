@@ -3,7 +3,7 @@
 Staff create rewards (any reward: a product, merchandise, a coupon, a gift; no SKU needed). Customers spend the loyalty points they already have on them from the customer app, without staff help. Staff follow each redemption to the hand-over.
 Design: [superpowers/specs/2026-12-03-get-reward-design.md](superpowers/specs/2026-12-03-get-reward-design.md). Migration: `supabase/migrations/20261203120000_get_reward.sql` (rollback `supabase/rollbacks/20261203120000_get_reward_down.sql`).
 
-**Status: built and tested, NOT applied, NOT published.** It ships dark: after the migration nothing changes for customers until a Super Admin switches it on.
+**Status: LIVE but OFF (2026-12-03, owner: "อนุญาต").** Migration `20261203120000` applied (dry run first, one transaction); read-only after-check: ledger 8 rows / 6 points, orders 27, invoices 27, receipts 10, allocations 9, transfers 2 all unchanged; `rw_redeem_settings.enabled = false`, 7 categories, 0 rewards, 7 tables with RLS and no client grants. App published: merge `95e7259`, dist `4eeb56b` (main), `gh-pages` `be0ded4` (rollback target `3f18b63`, keep `ocr/`); the live page is byte-identical to the build. Customers see nothing until a Super Admin switches it on (Get Reward page).
 
 ## How it works
 
