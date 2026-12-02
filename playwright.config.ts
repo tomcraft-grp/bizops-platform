@@ -20,11 +20,11 @@ export default defineConfig({
     acceptDownloads: true,
   },
   webServer: {
-    command: 'npm run build && npx vite preview --port 4173 --strictPort',
+    command: 'npx tsc --noEmit && npx vite build --outDir .e2e-dist --emptyOutDir && npx vite preview --outDir .e2e-dist --port 4173 --strictPort',
     url: 'http://localhost:4173',
     env: { VITE_DEMO_SEED: '1' }, // e2e fixtures need the deterministic demo business; the real build never has it
     reuseExistingServer: false,
-    timeout: 180_000,
+    timeout: 300_000,   // tsc + a full production build (about 2 minutes on the development machine, more when it is busy)
   },
   projects: [{ name: 'chrome-desktop' }],
 });

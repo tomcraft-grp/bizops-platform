@@ -4,6 +4,9 @@ import { go, heading, openApp, switchUser, toast } from './helpers';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const ordersToday = async (page: import('@playwright/test').Page) => { await go(page, '/orders'); await expect(heading(page)).toHaveText('Orders'); return Number((await page.locator('.kpi', { hasText: 'Orders today' }).locator('.val').innerText()).trim()); };
 
+// Retired 2026-12-02 (the customer app became the real online shop: no demo customer picker, no Events/Rewards tabs in its menu):
+//   J13 event numbers and J10 points redeem are covered by the engine unit tests (tests/unit/engine.test.ts);
+//   J14 "a customer only sees their own data" is enforced by the server (RLS) and the customer shop is covered by tests/shop-e2e.
 test.describe('critical journeys (QA addendum §3.4)', () => {
   test('J6 POS sale: options, combo promotion, payment, receipt, orders list, persistence after refresh', async ({ page }) => {
     await openApp(page, '/pos');
@@ -98,39 +101,6 @@ test.describe('critical journeys (QA addendum §3.4)', () => {
     await expect(page.getByText(/Unmapped SKU/).first()).toBeVisible();
   });
 
-  test('J13 event numbers: a taken number cannot be selected by another customer', async ({ page }) => {
-    await openApp(page, '/app');
-    const pick = async (i: number) => {
-      const so = page.getByRole('button', { name: /Sign out/ });
-      if (await so.count()) await so.click();
-      await page.locator('.phone-body .menu-item').nth(i).click();
-      await page.locator('.phone-nav button', { hasText: 'Events' }).click();
-      return Number((await page.locator('.phone-body', { hasText: 'Your picks left' }).innerText()).match(/Your picks left\s+(\d+)/)![1]);
-    };
-    let first = -1, second = -1;
-    for (let i = 0; i < 12 && second < 0; i++) { const n = await pick(i); if (n > 0) { if (first < 0) first = i; else second = i; } }
-    expect(first).toBeGreaterThanOrEqual(0); expect(second).toBeGreaterThan(first);
-    await pick(first);
-    const cell = page.locator('.num-cell:not([disabled])').first();
-    const label = (await cell.getAttribute('aria-label'))!;
-    await cell.click();
-    await page.getByRole('button', { name: 'Confirm' }).click();
-    await expect(toast(page, 'locked in')).toBeVisible();
-    await pick(second);
-    await expect(page.locator(`.num-cell[aria-label="${label}"]`).first()).toBeDisabled();   // the screen reflects the constraint
-  });
-
-  test('J10 points: redeeming a reward deducts points once and issues a code', async ({ page }) => {
-    await openApp(page, '/app');
-    await page.locator('.phone-body .menu-item').nth(8).click();
-    await page.locator('.phone-nav button', { hasText: 'Rewards' }).click();
-    const bal = async () => Number((await page.locator('.phone-body .badge').first().innerText()).replace(/[^\d]/g, ''));
-    const before = await bal();
-    const btn = page.getByRole('button', { name: 'Redeem' }).filter({ hasNot: page.locator('[disabled]') }).first();
-    if (await btn.isEnabled()) { await btn.click(); await expect(page.getByText(/Redeemed! Your code/)).toBeVisible(); expect(await bal()).toBeLessThan(before); }
-    else test.info().annotations.push({ type: 'note', description: 'chosen customer cannot afford any reward; deduction path covered by unit tests' });
-  });
-
   test('J12 accounting: four-eyes approval of manual journals and mapping changes', async ({ page }) => {
     await openApp(page, '/accounting');
     await page.getByRole('tab', { name: /Approvals/ }).click();
@@ -215,15 +185,6 @@ test.describe('critical journeys (QA addendum §3.4)', () => {
     const eicar = Buffer.concat([PNG, Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')]);
     await input.setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: eicar });
     await expect(page.locator('.kpi', { hasText: 'Quarantined' }).locator('.val')).toHaveText('1');    // malware signature quarantined
-  });
-
-  test('J14 customer app: a customer only sees their own balance, orders and slips (UI level)', async ({ page }) => {
-    await openApp(page, '/app');
-    const names = await page.locator('.phone-body .menu-item .grow > div:first-child').allInnerTexts();
-    await page.locator('.phone-body .menu-item').nth(2).click();
-    await page.locator('.phone-nav button', { hasText: 'Pay' }).click();
-    const body = await page.locator('.phone-body').innerText();
-    for (const other of names.filter((n) => n !== names[2]).slice(0, 12)) expect(body).not.toContain(other);
   });
 
   test('keyboard and navigation: Ctrl+K search, Esc closes dialogs, browser back closes an order drawer', async ({ page }) => {

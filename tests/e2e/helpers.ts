@@ -1,10 +1,15 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { FakeShop } from '../shop-e2e/fakeBackend';
 
 export const NOW = new Date('2026-11-13T10:30:00+07:00');
 
-/** Open the app with a pinned clock (deterministic seed) and wait until the demo data is ready */
+/** Open the app with a pinned clock (deterministic seed) and wait until the demo data is ready.
+ *  The app needs a signed-in account since login arrived (2026-11-14): the shop suite's fake Supabase signs in an owner (SUPER_ADMIN) and
+ *  answers the server calls; the business itself is still the deterministic demo seed (VITE_DEMO_SEED=1) in this browser. */
 export async function openApp(page: Page, hash = '/') {
+  const fake = new FakeShop(); fake.profile.role = 'SUPER_ADMIN'; fake.profile.display_name = 'Owner';
+  await fake.install(page);
   await page.clock.setFixedTime(NOW);
   await page.goto('/#' + hash);
   await page.waitForSelector('.app .content, .standalone', { timeout: 40_000 });

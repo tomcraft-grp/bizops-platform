@@ -719,6 +719,7 @@ export const TH_BACKOFFICE: Record<string, string> = {
   '7 days': '7 วัน', '30 days': '30 วัน', 'Month to date': 'เดือนนี้ถึงปัจจุบัน', 'Main navigation': 'เมนูหลัก', 'Prototype': 'ต้นแบบ',
   'Open menu': 'เปิดเมนู', 'Theme: {theme}': 'ธีม: {theme}', 'light': 'สว่าง', 'dark': 'มืด', 'Account menu — signed in as {email}': 'เมนูบัญชี — เข้าสู่ระบบในชื่อ {email}',
   'Sign out': 'ออกจากระบบ',
+  'Act as (demo)': 'สลับเป็นผู้ใช้ตัวอย่าง (เดโม)',
   // Composed captions ({name} filled at runtime)
   'Needs action ({n})': 'ต้องดำเนินการ ({n})', 'Unpaid ({n})': 'ยังไม่ชำระ ({n})', 'Good morning, {name}': 'สวัสดีตอนเช้า คุณ{name}',
   'Good afternoon, {name}': 'สวัสดีตอนบ่าย คุณ{name}', 'Good evening, {name}': 'สวัสดีตอนเย็น คุณ{name}',

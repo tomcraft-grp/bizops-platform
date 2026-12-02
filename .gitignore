@@ -4,3 +4,4 @@ test-results
 playwright-report
 *.log
 dist/ocr
+.e2e-dist

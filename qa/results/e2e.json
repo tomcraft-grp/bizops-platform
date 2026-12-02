@@ -1,7 +1,7 @@
 {
   "config": {
-    "configFile": "C:\\Users\\ASUS\\bizops-platform\\playwright.config.ts",
-    "rootDir": "C:/Users/ASUS/bizops-platform/tests/e2e",
+    "configFile": "C:\\Users\\NB-184\\Desktop\\Natthaporn_BA\\Natthaporn_BA\\02 Business\\20 Project App\\bizops-platform\\.claude\\worktrees\\coa-guide\\playwright.config.ts",
+    "rootDir": "C:/Users/NB-184/Desktop/Natthaporn_BA/Natthaporn_BA/02 Business/20 Project App/bizops-platform/.claude/worktrees/coa-guide/tests/e2e",
     "forbidOnly": false,
     "fullyParallel": true,
     "globalSetup": null,
@@ -33,13 +33,13 @@
     "quiet": false,
     "projects": [
       {
-        "outputDir": "C:/Users/ASUS/bizops-platform/test-results",
+        "outputDir": "C:/Users/NB-184/Desktop/Natthaporn_BA/Natthaporn_BA/02 Business/20 Project App/bizops-platform/.claude/worktrees/coa-guide/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {},
         "id": "chrome-desktop",
         "name": "chrome-desktop",
-        "testDir": "C:/Users/ASUS/bizops-platform/tests/e2e",
+        "testDir": "C:/Users/NB-184/Desktop/Natthaporn_BA/Natthaporn_BA/02 Business/20 Project App/bizops-platform/.claude/worktrees/coa-guide/tests/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -52,10 +52,13 @@
     "version": "1.49.1",
     "workers": 3,
     "webServer": {
-      "command": "npm run build && npx vite preview --port 4173 --strictPort",
+      "command": "npx tsc --noEmit && npx vite build --outDir .e2e-dist --emptyOutDir && npx vite preview --outDir .e2e-dist --port 4173 --strictPort",
       "url": "http://localhost:4173",
-      "reuseExistingServer": true,
-      "timeout": 180000
+      "env": {
+        "VITE_DEMO_SEED": "1"
+      },
+      "reuseExistingServer": false,
+      "timeout": 300000
     }
   },
   "suites": [
@@ -80,12 +83,12 @@
                 {
                   "workerIndex": 0,
                   "status": "passed",
-                  "duration": 28741,
+                  "duration": 55447,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:05.788Z",
+                  "startTime": "2026-12-02T14:25:39.211Z",
                   "attachments": []
                 }
               ],
@@ -112,12 +115,12 @@
                 {
                   "workerIndex": 1,
                   "status": "passed",
-                  "duration": 28145,
+                  "duration": 54522,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:05.795Z",
+                  "startTime": "2026-12-02T14:25:39.189Z",
                   "attachments": []
                 }
               ],
@@ -144,12 +147,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 3074,
+                  "duration": 9663,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:05.815Z",
+                  "startTime": "2026-12-02T14:25:39.201Z",
                   "attachments": []
                 }
               ],
@@ -176,12 +179,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 4757,
+                  "duration": 8083,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:09.445Z",
+                  "startTime": "2026-12-02T14:25:49.648Z",
                   "attachments": []
                 }
               ],
@@ -208,12 +211,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2391,
+                  "duration": 5992,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:14.210Z",
+                  "startTime": "2026-12-02T14:25:57.749Z",
                   "attachments": []
                 }
               ],
@@ -240,12 +243,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2268,
+                  "duration": 4439,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:16.609Z",
+                  "startTime": "2026-12-02T14:26:03.759Z",
                   "attachments": []
                 }
               ],
@@ -272,12 +275,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 3320,
+                  "duration": 5304,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:18.886Z",
+                  "startTime": "2026-12-02T14:26:08.214Z",
                   "attachments": []
                 }
               ],
@@ -304,12 +307,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2617,
+                  "duration": 4799,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:22.218Z",
+                  "startTime": "2026-12-02T14:26:13.534Z",
                   "attachments": []
                 }
               ],
@@ -336,12 +339,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2611,
+                  "duration": 5444,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:24.845Z",
+                  "startTime": "2026-12-02T14:26:18.493Z",
                   "attachments": []
                 }
               ],
@@ -368,12 +371,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2010,
+                  "duration": 4872,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:27.464Z",
+                  "startTime": "2026-12-02T14:26:23.957Z",
                   "attachments": []
                 }
               ],
@@ -400,12 +403,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2171,
+                  "duration": 5106,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:29.482Z",
+                  "startTime": "2026-12-02T14:26:28.843Z",
                   "attachments": []
                 }
               ],
@@ -432,12 +435,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 1943,
+                  "duration": 5262,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:31.661Z",
+                  "startTime": "2026-12-02T14:26:33.972Z",
                   "attachments": []
                 }
               ],
@@ -462,14 +465,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 2,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 2271,
+                  "duration": 5441,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:33.611Z",
+                  "startTime": "2026-12-02T14:26:34.452Z",
                   "attachments": []
                 }
               ],
@@ -494,14 +497,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 2063,
+                  "duration": 5245,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:34.334Z",
+                  "startTime": "2026-12-02T14:26:35.667Z",
                   "attachments": []
                 }
               ],
@@ -526,14 +529,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 2,
                   "status": "passed",
-                  "duration": 2172,
+                  "duration": 5231,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:34.946Z",
+                  "startTime": "2026-12-02T14:26:39.259Z",
                   "attachments": []
                 }
               ],
@@ -558,14 +561,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 2,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 2026,
+                  "duration": 5114,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:35.889Z",
+                  "startTime": "2026-12-02T14:26:39.912Z",
                   "attachments": []
                 }
               ],
@@ -590,14 +593,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 2113,
+                  "duration": 5448,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:36.406Z",
+                  "startTime": "2026-12-02T14:26:40.959Z",
                   "attachments": []
                 }
               ],
@@ -622,14 +625,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 2,
                   "status": "passed",
-                  "duration": 1974,
+                  "duration": 4819,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:37.128Z",
+                  "startTime": "2026-12-02T14:26:44.512Z",
                   "attachments": []
                 }
               ],
@@ -654,14 +657,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 2,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 2953,
+                  "duration": 7533,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:37.922Z",
+                  "startTime": "2026-12-02T14:26:45.043Z",
                   "attachments": []
                 }
               ],
@@ -686,14 +689,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 23941,
+                  "duration": 47384,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:38.529Z",
+                  "startTime": "2026-12-02T14:26:46.428Z",
                   "attachments": []
                 }
               ],
@@ -717,7 +720,7 @@
         {
           "title": "critical journeys (QA addendum §3.4)",
           "file": "journeys.spec.ts",
-          "line": 7,
+          "line": 10,
           "column": 6,
           "specs": [
             {
@@ -733,14 +736,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "status": "passed",
-                      "duration": 3253,
+                      "duration": 8473,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:39.133Z",
+                      "startTime": "2026-12-02T14:26:49.369Z",
                       "attachments": []
                     }
                   ],
@@ -749,7 +752,7 @@
               ],
               "id": "aa09586c1d16412a1f00-a85a95acbbd7040d543d",
               "file": "journeys.spec.ts",
-              "line": 8,
+              "line": 11,
               "column": 3
             },
             {
@@ -765,14 +768,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 1,
                       "status": "passed",
-                      "duration": 2283,
+                      "duration": 5553,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:40.911Z",
+                      "startTime": "2026-12-02T14:26:52.608Z",
                       "attachments": []
                     }
                   ],
@@ -781,7 +784,7 @@
               ],
               "id": "aa09586c1d16412a1f00-93e769087b49e6db04f2",
               "file": "journeys.spec.ts",
-              "line": 31,
+              "line": 34,
               "column": 3
             },
             {
@@ -797,14 +800,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "status": "passed",
-                      "duration": 2625,
+                      "duration": 5999,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:42.395Z",
+                      "startTime": "2026-12-02T14:26:57.855Z",
                       "attachments": []
                     }
                   ],
@@ -813,7 +816,7 @@
               ],
               "id": "aa09586c1d16412a1f00-27b29ccfd54574080c42",
               "file": "journeys.spec.ts",
-              "line": 43,
+              "line": 46,
               "column": 3
             },
             {
@@ -829,14 +832,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 1,
                       "status": "passed",
-                      "duration": 1367,
+                      "duration": 4384,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:43.202Z",
+                      "startTime": "2026-12-02T14:26:58.175Z",
                       "attachments": []
                     }
                   ],
@@ -845,7 +848,7 @@
               ],
               "id": "aa09586c1d16412a1f00-244a5d9f95c3ebdc8add",
               "file": "journeys.spec.ts",
-              "line": 59,
+              "line": 62,
               "column": 3
             },
             {
@@ -861,14 +864,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 1,
                       "status": "passed",
-                      "duration": 1566,
+                      "duration": 4593,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:44.575Z",
+                      "startTime": "2026-12-02T14:27:02.580Z",
                       "attachments": []
                     }
                   ],
@@ -877,7 +880,7 @@
               ],
               "id": "aa09586c1d16412a1f00-8df03dc3becb2a7d3d26",
               "file": "journeys.spec.ts",
-              "line": 75,
+              "line": 78,
               "column": 3
             },
             {
@@ -893,14 +896,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "status": "passed",
-                      "duration": 1348,
+                      "duration": 4233,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:45.028Z",
+                      "startTime": "2026-12-02T14:27:03.874Z",
                       "attachments": []
                     }
                   ],
@@ -909,71 +912,7 @@
               ],
               "id": "aa09586c1d16412a1f00-ff8cc0d1dac02735c6ab",
               "file": "journeys.spec.ts",
-              "line": 92,
-              "column": 3
-            },
-            {
-              "title": "J13 event numbers: a taken number cannot be selected by another customer",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 90000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "chrome-desktop",
-                  "projectName": "chrome-desktop",
-                  "results": [
-                    {
-                      "workerIndex": 2,
-                      "status": "passed",
-                      "duration": 1773,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-12T22:08:46.150Z",
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "aa09586c1d16412a1f00-cb7d4631c34f2785a849",
-              "file": "journeys.spec.ts",
-              "line": 101,
-              "column": 3
-            },
-            {
-              "title": "J10 points: redeeming a reward deducts points once and issues a code",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 90000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "chrome-desktop",
-                  "projectName": "chrome-desktop",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "status": "passed",
-                      "duration": 1343,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-12T22:08:46.384Z",
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "aa09586c1d16412a1f00-913d24df8c736e6ab4a4",
-              "file": "journeys.spec.ts",
-              "line": 123,
+              "line": 95,
               "column": 3
             },
             {
@@ -989,14 +928,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 1,
                       "status": "passed",
-                      "duration": 5247,
+                      "duration": 5980,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:47.736Z",
+                      "startTime": "2026-12-02T14:27:07.189Z",
                       "attachments": []
                     }
                   ],
@@ -1005,7 +944,7 @@
               ],
               "id": "aa09586c1d16412a1f00-ebdcf83ccbb630ed97a4",
               "file": "journeys.spec.ts",
-              "line": 134,
+              "line": 104,
               "column": 3
             },
             {
@@ -1023,12 +962,12 @@
                     {
                       "workerIndex": 2,
                       "status": "passed",
-                      "duration": 1437,
+                      "duration": 4326,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:47.931Z",
+                      "startTime": "2026-12-02T14:27:08.129Z",
                       "attachments": []
                     }
                   ],
@@ -1037,7 +976,7 @@
               ],
               "id": "aa09586c1d16412a1f00-0a27dbad45826c82c00e",
               "file": "journeys.spec.ts",
-              "line": 159,
+              "line": 129,
               "column": 3
             },
             {
@@ -1055,12 +994,12 @@
                     {
                       "workerIndex": 2,
                       "status": "passed",
-                      "duration": 3426,
+                      "duration": 4706,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:49.375Z",
+                      "startTime": "2026-12-02T14:27:12.468Z",
                       "attachments": []
                     }
                   ],
@@ -1069,7 +1008,7 @@
               ],
               "id": "aa09586c1d16412a1f00-08e654334d49e83df140",
               "file": "journeys.spec.ts",
-              "line": 171,
+              "line": 141,
               "column": 3
             },
             {
@@ -1085,14 +1024,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 1,
                       "status": "passed",
-                      "duration": 4172,
+                      "duration": 10111,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:52.809Z",
+                      "startTime": "2026-12-02T14:27:13.182Z",
                       "attachments": []
                     }
                   ],
@@ -1101,7 +1040,7 @@
               ],
               "id": "aa09586c1d16412a1f00-8c5b7947d52bd6290915",
               "file": "journeys.spec.ts",
-              "line": 183,
+              "line": 153,
               "column": 3
             },
             {
@@ -1117,14 +1056,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "status": "passed",
-                      "duration": 1696,
+                      "duration": 4794,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:53.004Z",
+                      "startTime": "2026-12-02T14:27:17.192Z",
                       "attachments": []
                     }
                   ],
@@ -1133,39 +1072,7 @@
               ],
               "id": "aa09586c1d16412a1f00-5d73d95b8f39f3041e9b",
               "file": "journeys.spec.ts",
-              "line": 206,
-              "column": 3
-            },
-            {
-              "title": "J14 customer app: a customer only sees their own balance, orders and slips (UI level)",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 90000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "chrome-desktop",
-                  "projectName": "chrome-desktop",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "status": "passed",
-                      "duration": 1149,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-11-12T22:08:54.709Z",
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "aa09586c1d16412a1f00-c1e1aa665dfad213362e",
-              "file": "journeys.spec.ts",
-              "line": 220,
+              "line": 176,
               "column": 3
             },
             {
@@ -1181,14 +1088,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "status": "passed",
-                      "duration": 1557,
+                      "duration": 4795,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:55.866Z",
+                      "startTime": "2026-12-02T14:27:22.001Z",
                       "attachments": []
                     }
                   ],
@@ -1197,7 +1104,7 @@
               ],
               "id": "aa09586c1d16412a1f00-2aa0f72097ac063db73b",
               "file": "journeys.spec.ts",
-              "line": 229,
+              "line": 190,
               "column": 3
             },
             {
@@ -1213,14 +1120,14 @@
                   "projectName": "chrome-desktop",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 1,
                       "status": "passed",
-                      "duration": 2605,
+                      "duration": 6518,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-11-12T22:08:56.987Z",
+                      "startTime": "2026-12-02T14:27:23.309Z",
                       "attachments": []
                     }
                   ],
@@ -1229,7 +1136,7 @@
               ],
               "id": "aa09586c1d16412a1f00-ca10c8feaa18d304359f",
               "file": "journeys.spec.ts",
-              "line": 245,
+              "line": 206,
               "column": 3
             }
           ]
@@ -1255,18 +1162,18 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 2,
                   "status": "passed",
-                  "duration": 10352,
+                  "duration": 22378,
                   "errors": [],
                   "stdout": [
                     {
-                      "text": "PERF {\"measuredAt\":\"2026-11-12T22:08:57.673Z\",\"browser\":\"Chrome (headless, Playwright)\",\"build\":\"vite preview of the production build\",\"coldStartMs\":901,\"warmReloadMs\":{\"runs\":[243,202,189],\"median\":202},\"lastNavigationTiming\":null,\"routeChangeMedianMs\":{\"/orders\":43,\"/receivables\":23,\"/inventory\":27,\"/accounting\":46,\"/accounting/setup\":36,\"/profit\":31,\"/reports\":34,\"/events\":24},\"completeSaleClickToConfirmationMs\":{\"runs\":[189,93,92],\"median\":93},\"bundle\":{\"file\":\"dist/index.html\",\"rawKB\":856.3,\"gzipKB\":254.5}}\n"
+                      "text": "PERF {\"measuredAt\":\"2026-12-02T14:27:27.132Z\",\"browser\":\"Chrome (headless, Playwright)\",\"build\":\"vite preview of the production build\",\"coldStartMs\":3723,\"warmReloadMs\":{\"runs\":[1213,1439,1346],\"median\":1346},\"lastNavigationTiming\":null,\"routeChangeMedianMs\":{\"/orders\":100,\"/receivables\":133,\"/inventory\":156,\"/accounting\":240,\"/accounting/setup\":239,\"/profit\":117,\"/reports\":146,\"/events\":90},\"completeSaleClickToConfirmationMs\":{\"runs\":[462,173,169],\"median\":173},\"bundle\":{\"file\":\"dist/index.html\",\"rawKB\":3840.7,\"gzipKB\":1064.3}}\n"
                     }
                   ],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:57.444Z",
+                  "startTime": "2026-12-02T14:27:26.824Z",
                   "attachments": []
                 }
               ],
@@ -1299,14 +1206,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 2,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 14525,
+                  "duration": 18202,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:08:59.608Z",
+                  "startTime": "2026-12-02T14:27:29.866Z",
                   "attachments": []
                 }
               ],
@@ -1331,14 +1238,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 14558,
+                  "duration": 18246,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:02.489Z",
+                  "startTime": "2026-12-02T14:27:33.854Z",
                   "attachments": []
                 }
               ],
@@ -1363,14 +1270,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 14359,
+                  "duration": 17865,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:07.808Z",
+                  "startTime": "2026-12-02T14:27:48.093Z",
                   "attachments": []
                 }
               ],
@@ -1397,12 +1304,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 14434,
+                  "duration": 17879,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:14.139Z",
+                  "startTime": "2026-12-02T14:27:49.246Z",
                   "attachments": []
                 }
               ],
@@ -1427,14 +1334,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 14425,
+                  "duration": 18062,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:17.054Z",
+                  "startTime": "2026-12-02T14:27:52.120Z",
                   "attachments": []
                 }
               ],
@@ -1459,14 +1366,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 14290,
+                  "duration": 17898,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:22.174Z",
+                  "startTime": "2026-12-02T14:28:05.984Z",
                   "attachments": []
                 }
               ],
@@ -1493,12 +1400,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 14362,
+                  "duration": 18026,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:28.580Z",
+                  "startTime": "2026-12-02T14:28:07.138Z",
                   "attachments": []
                 }
               ],
@@ -1523,14 +1430,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 14319,
+                  "duration": 19017,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:31.487Z",
+                  "startTime": "2026-12-02T14:28:10.196Z",
                   "attachments": []
                 }
               ],
@@ -1555,14 +1462,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 14388,
+                  "duration": 18379,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:36.470Z",
+                  "startTime": "2026-12-02T14:28:23.899Z",
                   "attachments": []
                 }
               ],
@@ -1589,12 +1496,12 @@
                 {
                   "workerIndex": 2,
                   "status": "passed",
-                  "duration": 14441,
+                  "duration": 18475,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:42.949Z",
+                  "startTime": "2026-12-02T14:28:25.179Z",
                   "attachments": []
                 }
               ],
@@ -1619,14 +1526,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 1774,
+                  "duration": 5428,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:45.813Z",
+                  "startTime": "2026-12-02T14:28:29.230Z",
                   "attachments": []
                 }
               ],
@@ -1651,14 +1558,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 1771,
+                  "duration": 6002,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:47.594Z",
+                  "startTime": "2026-12-02T14:28:34.686Z",
                   "attachments": []
                 }
               ],
@@ -1683,14 +1590,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 0,
                   "status": "passed",
-                  "duration": 1720,
+                  "duration": 5412,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:49.371Z",
+                  "startTime": "2026-12-02T14:28:40.704Z",
                   "attachments": []
                 }
               ],
@@ -1715,14 +1622,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 1,
                   "status": "passed",
-                  "duration": 3770,
+                  "duration": 6971,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:50.865Z",
+                  "startTime": "2026-12-02T14:28:42.299Z",
                   "attachments": []
                 }
               ],
@@ -1747,14 +1654,14 @@
               "projectName": "chrome-desktop",
               "results": [
                 {
-                  "workerIndex": 1,
+                  "workerIndex": 2,
                   "status": "passed",
-                  "duration": 1229,
+                  "duration": 3957,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T22:09:51.100Z",
+                  "startTime": "2026-12-02T14:28:43.675Z",
                   "attachments": []
                 }
               ],
@@ -1771,9 +1678,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-12T22:08:04.016Z",
-    "duration": 113660.31899999999,
-    "expected": 52,
+    "startTime": "2026-12-02T14:23:38.754Z",
+    "duration": 311890.47799999994,
+    "expected": 49,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

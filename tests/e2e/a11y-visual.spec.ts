@@ -20,8 +20,8 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('axe: customer app (LIFF) has no critical or serious violations', async ({ page }) => {
-  await openApp(page, '/app');
-  await page.locator('.phone-body .menu-item').nth(3).click();
+  await openApp(page, '/app');                                           // the customer shop as the signed-in customer sees it
+  await page.locator('.phone-body').getByRole('heading').first().waitFor();
   await page.waitForTimeout(300);
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   const bad = r.violations.filter((x) => x.impact === 'critical' || x.impact === 'serious').map((v) => `${v.id}: ${v.nodes[0].target.join(' ')}`);

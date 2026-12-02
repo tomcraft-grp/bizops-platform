@@ -81,10 +81,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .app.collapsed { grid-template-columns: var(--sidebar-w-c) minmax(0, 1fr); }
 .sidebar { position: sticky; top: 0; height: 100vh; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 40; }
 .brand { height: var(--topbar-h); display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--border); font-weight: 700; flex: none; }
-.brand .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--brand); display: grid; place-items: center; color: #fff; flex: none; }
+.brand .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--brand); display: grid; place-items: center; color: var(--on-brand); flex: none; }
 .brand small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; margin-top: -2px; }
 .brand .logo-tc, .exp-top .logo-tc { font-weight: 800; letter-spacing: -.5px; line-height: 1; }
-.exp-top .logo { background: var(--brand); display: grid; place-items: center; color: #fff; border-radius: 8px; flex: none; }
+.exp-top .logo { background: var(--brand); display: grid; place-items: center; color: var(--on-brand); border-radius: 8px; flex: none; }
 .exp-top-brand { min-width: 0; }
 .exp-top-title { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 .exp-top-title b { white-space: nowrap; }

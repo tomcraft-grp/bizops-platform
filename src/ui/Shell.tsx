@@ -169,7 +169,7 @@ export function Shell() {
           <Popover width={340} trigger={(_o, tg) => <Button variant="ghost" icon onClick={tg} aria-label={t(lang, 'Notifications')} style={{ position: 'relative' }}><Bell size={18} />{alerts.total + feedbackUnread > 0 && <span style={{ position: 'absolute', top: 3, right: 3, width: 8, height: 8, borderRadius: 4, background: 'var(--crit)' }} />}</Button>}>
             {(close) => <Notifications close={close} feedbackUnread={feedbackUnread} />}
           </Popover>
-          <Popover width={300} trigger={(_o, tg) => <button className="user-chip" onClick={tg} aria-label={t(lang, 'Account menu — signed in as {email}', { email: profile?.email ?? '' })}><Avatar name={profile?.display_name || profile?.email || '?'} color={user.color} /><span className="nm" style={{ fontWeight: 600, fontSize: 13 }}>{(profile?.display_name || profile?.email || '').split(' ')[0].split('@')[0]}</span></button>}>
+          <Popover width={300} trigger={(_o, tg) => <button className="user-chip" onClick={tg} aria-label={t(lang, 'Account menu — signed in as {email}', { email: profile?.email ?? '' })}><Avatar name={profile?.display_name || profile?.email || '?'} color={user.color} /><span className="nm" style={{ fontWeight: 600, fontSize: 13 }}>{((DEMO_SEED ? user.name : '') || profile?.display_name || profile?.email || '').split(' ')[0].split('@')[0]}</span></button>}>
             {(close) => <UserMenu close={close} />}
           </Popover>
         </header>
@@ -221,9 +221,27 @@ function UserMenu({ close }: { close: () => void }) {
         <div className="muted" style={{ fontSize: 12 }}>{profile?.email}{profile?.role ? ` · ${profile.role}` : ''}</div>
       </div>
       <div className="divider" style={{ margin: '4px 0' }} />
+      {DEMO_SEED && <DemoPeople close={close} />}
       <button className="menu-item" onClick={async () => { close(); await signOut(); nav('/login', { replace: true }); }}>
         <LogOut size={16} /><span>{t(lang, 'Sign out')}</span>
       </button>
+    </div>
+  );
+}
+
+/** Demo build only (VITE_DEMO_SEED=1: the sales demo and the main e2e suite): act as one of the seeded people, to show what a cashier
+ *  may see or let a second person approve (four eyes). The real build has no simulated people: the acting user is the signed-in profile. */
+function DemoPeople({ close }: { close: () => void }) {
+  const db = useDB();
+  const lang = useLang();
+  return (
+    <div role="group" aria-label={t(lang, 'Act as (demo)')}>
+      <div className="muted" style={{ fontSize: 12, padding: '4px 10px' }}>{t(lang, 'Act as (demo)')}</div>
+      {db.users.filter((u) => u.active).map((u) => (
+        <button key={u.id} className="menu-item" aria-current={u.id === db.meta.currentUserId || undefined} onClick={() => { act((d) => { d.meta.currentUserId = u.id; }); close(); }}>
+          <Avatar name={u.name} color={u.color} size={22} /><span className="grow">{u.name}</span>{u.id === db.meta.currentUserId && <Badge tone="info">{t(lang, 'you')}</Badge>}
+        </button>))}
+      <div className="divider" style={{ margin: '4px 0' }} />
     </div>
   );
 }
