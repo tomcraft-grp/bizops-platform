@@ -9,6 +9,7 @@ import { TH_FEEDBACK } from './i18n.feedback';
 import { TH_SHOP } from './i18n.shop';
 import { TH_REWARDS } from './i18n.rewards';
 import { TH_TRANSFERS } from './i18n.transfers';
+import { TH_GETREWARD } from './i18n.getreward';
 import { TH_SKUSYNC } from './i18n.skusync';
 import { TH_CATEGORIES } from './i18n.categories';
 import { TH_POLICY } from './i18n.policy';
@@ -158,6 +159,7 @@ for (const [k, v] of Object.entries(TH_PREORDERS)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_DELIVERY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_CENTRAL_AR)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_SLIPCHECK)) if (!(k in TH)) TH[k] = v;
+for (const [k, v] of Object.entries(TH_GETREWARD)) if (!(k in TH)) TH[k] = v;   // last: an existing translation of the same English word wins
 
 /** Translate an English source string. `{name}` placeholders are filled from `vars` AFTER lookup, so the
  *  dictionary key is the template (e.g. 'Type {word} to confirm') and dynamic values are never translated. */

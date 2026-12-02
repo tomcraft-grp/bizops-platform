@@ -49,7 +49,7 @@ export interface SimLine { rule_id: string; rule_name: string; kind: RuleKind; e
 export type BillState = 'counted' | 'waiting_payment' | 'taken_back';
 export interface PickBill { order_id: string; order_no: string; created_at: string; eligible_amount: number; rights: number; state: BillState }
 export interface PickSummary { rule_id: string; rule_name: string; event_id: string | null; spend_step: number; reward_amount: number; earned: number; used: number; remaining: number; bills: PickBill[] }
-export interface PointsEntry { at: string; points: number; kind: 'earn' | 'reverse' | 'adjust'; note: string | null; order_no: string | null }
+export interface PointsEntry { at: string; points: number; kind: 'earn' | 'reverse' | 'adjust' | 'redeem' | 'refund'; note: string | null; order_no: string | null }
 export interface MySelection { id: string; event_id: string; board_id: string; board_name: string; number: number; status: 'reserved' | 'confirmed'; expires_at: string | null }
 export interface MyRewards {
   enabled: boolean; boards_enabled: boolean; points: number; points_history: PointsEntry[]; picks: PickSummary[]; selections: MySelection[];

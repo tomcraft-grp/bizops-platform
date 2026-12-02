@@ -20,7 +20,8 @@ interface Msg { tone: 'good' | 'bad' | 'info'; text: string }
 const NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
 const BILL_ICON = { earned: CheckCircle2, none: Minus, waiting: Clock, taken_back: Undo2 } as const;
 
-export function RewardsView({ onBack }: { onBack: () => void }) {
+/** `onGetReward`: opens Get Reward (given only while redemption is switched on). */
+export function RewardsView({ onBack, onGetReward }: { onBack: () => void; onGetReward?: () => void }) {
   const t = useT();
   const lang = useShopLang();
   const host = useShopHost();
@@ -223,6 +224,7 @@ export function RewardsView({ onBack }: { onBack: () => void }) {
     <div className="rw-screen sp-page" data-testid="rewards-screen">
       <button type="button" className="sp-back" onClick={onBack}><ArrowLeft size={18} /> {t('common.back')}</button>
       <h2 className="sp-h2" tabIndex={-1} ref={headRef}>{t('rw.title')}</h2>
+      {onGetReward && <button type="button" className="btn primary pt-btn gr-entry" onClick={onGetReward} data-testid="rw-getreward"><Gift size={16} aria-hidden /> {t('gr.fromRewards')}</button>}
       {body}
     </div>
   );

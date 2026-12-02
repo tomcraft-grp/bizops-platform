@@ -1,0 +1,81 @@
+/* Get Reward (shop/GetReward.tsx). Built on the shop's tokens (--brand, --surface, --text …) like shop.css. */
+.gr-page { display: flex; flex-direction: column; gap: 14px; }
+.gr-hero { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 16px; border-radius: 18px; color: var(--on-brand);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 82%, #fff), var(--brand) 55%, color-mix(in srgb, var(--brand) 70%, #000)); box-shadow: 0 8px 22px color-mix(in srgb, var(--brand) 25%, transparent); }
+.gr-hero-intro { grid-column: 1 / -1; margin: 0; font-size: 13.5px; line-height: 1.45; opacity: .95; }
+.gr-held { grid-column: 1 / -1; justify-self: start; font-size: 12.5px; }
+.gr-tabs button { position: relative; }
+.gr-tabs .sp-count-badge { margin-left: 2px; }
+.gr-msg { margin: 0; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.gr-msg.bad { background: color-mix(in srgb, #d92d20 12%, var(--surface)); color: #b42318; }
+.gr-msg.good { background: color-mix(in srgb, #12b76a 12%, var(--surface)); color: #067647; }
+.gr-msg button { margin-left: auto; border: 0; background: none; color: inherit; cursor: pointer; padding: 2px; }
+.gr-empty { text-align: center; padding: 24px 8px; }
+.gr-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 560px) { .gr-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+.gr-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; min-width: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .05); transition: transform .12s ease, box-shadow .12s ease; }
+.gr-card:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, .08); }
+.gr-card-open { display: flex; flex-direction: column; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; flex: 1; }
+.gr-card-open:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; }
+.gr-card-pic { position: relative; display: block; }
+.gr-pic { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: var(--surface-3); }
+.gr-pic-ph { display: grid; place-items: center; color: var(--brand); background: linear-gradient(135deg, var(--brand-soft, var(--surface-3)), var(--surface-3)); }
+.gr-card.dim .gr-pic { filter: saturate(.55); opacity: .8; }
+.gr-flag { position: absolute; top: 8px; left: 8px; background: rgba(0, 0, 0, .7); color: #fff; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; font-weight: 750; }
+.gr-card-body { display: flex; flex-direction: column; gap: 3px; padding: 10px 11px 6px; min-width: 0; }
+.gr-card-name { font-size: 14.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gr-card-pts { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 16px; color: var(--brand); }
+.gr-left { color: var(--muted); font-size: 12px; }
+.gr-card-btn { margin: 4px 10px 10px; min-height: 42px; justify-content: center; font-weight: 750; border-radius: 12px; }
+.gr-card-btn.soft { background: var(--surface-3); color: var(--text-2); border-color: transparent; }
+.gr-sheet { max-height: 92vh; overflow-y: auto; position: relative; }
+.gr-sheet h3 { margin: 0; font-size: 19px; line-height: 1.3; }
+.gr-sheet-x { position: absolute; top: 10px; right: 10px; z-index: 1; width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; }
+.gr-big { border-radius: 14px; aspect-ratio: 4 / 3; }
+.gr-desc { margin: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.55; white-space: pre-line; }
+.gr-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.gr-facts > div { padding: 9px 11px; border-radius: 12px; background: var(--surface-3); min-width: 0; }
+.gr-facts dt { font-size: 12px; color: var(--muted); }
+.gr-facts dd { margin: 2px 0 0; font-weight: 700; font-size: 14.5px; overflow-wrap: anywhere; }
+.gr-instr { padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border); font-size: 14px; }
+.gr-instr p { margin: 4px 0 0; line-height: 1.5; white-space: pre-line; color: var(--text-2); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.gr-short { margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #f5a524 16%, var(--surface)); font-weight: 650; font-size: 14px; }
+.gr-confirm-top { display: flex; align-items: center; gap: 12px; }
+.gr-confirm-top > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; align-items: flex-start; }
+.gr-confirm-top small { color: var(--muted); }
+.gr-hist-pic { width: 56px; height: 56px; flex: none; border-radius: 12px; aspect-ratio: auto; }
+.gr-sum { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.gr-sum > div { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; font-size: 15px; }
+.gr-sum > div + div { border-top: 1px solid var(--border); }
+.gr-sum dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.gr-sum .total { background: var(--brand-soft, var(--surface-3)); }
+.gr-sum .total dd { color: var(--brand); font-size: 17px; }
+.gr-done { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding-top: 8px; }
+.gr-done .pt-actions, .gr-done .gr-facts, .gr-done .gr-instr { align-self: stretch; text-align: left; }
+.gr-done-ic { color: #12b76a; animation: gr-pop .35s ease-out; }
+@keyframes gr-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gr-done-ic { animation: none; } .gr-card { transition: none; } }
+.gr-done-pic { width: 120px; height: 120px; border-radius: 18px; aspect-ratio: auto; }
+.gr-done-name { font-size: 17px; }
+.gr-done-pts { margin: 0; color: var(--text-2); }
+.gr-code-box { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px; border-radius: 16px; border: 2px dashed var(--brand); background: var(--brand-soft, var(--surface-3)); }
+.gr-code-box small { color: var(--text-2); font-size: 12.5px; text-align: center; }
+.gr-code { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: .14em; font-variant-numeric: tabular-nums; color: var(--brand-text, var(--brand)); }
+.gr-code-box.small .gr-code { font-size: 22px; }
+.gr-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gr-hist-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gr-hist-row:hover { border-color: var(--brand); }
+.gr-hist-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.gr-hist-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-hist-main small { color: var(--muted); font-size: 12.5px; }
+.gr-pill { flex: none; display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 750; white-space: nowrap; }
+.gr-pill.wait { background: color-mix(in srgb, #f5a524 18%, var(--surface)); color: #93370d; }
+.gr-pill.go { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); color: var(--brand-text, var(--brand)); }
+.gr-pill.done { background: color-mix(in srgb, #12b76a 16%, var(--surface)); color: #067647; }
+.gr-pill.stop { background: var(--surface-3); color: var(--text-2); }
+.gr-timeline { list-style: none; margin: 0; padding: 0 0 0 6px; display: flex; flex-direction: column; gap: 8px; border-left: 2px solid var(--border); }
+.gr-timeline li { display: flex; align-items: center; gap: 8px; padding-left: 10px; }
+.gr-timeline small { color: var(--muted); }
+.gr-entry { align-self: flex-start; }

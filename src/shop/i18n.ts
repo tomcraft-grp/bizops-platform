@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { create } from 'zustand';
 import { POINTS_D } from './i18n.points';
+import { GETREWARD_D } from './i18n.getreward';
 import { PREORDER_D } from './i18n.preorder';
 import { DELIVERY_D } from './i18n.delivery';
 import { CHECKOUT_D } from './i18n.checkout';
@@ -18,6 +19,7 @@ export const useShopLang = () => useShopLangStore((s) => s.lang);
 
 const D = {
   ...POINTS_D,
+  ...GETREWARD_D,
   ...PREORDER_D,
   ...DELIVERY_D,
   ...CHECKOUT_D,
@@ -250,6 +252,7 @@ const D = {
   'rw.pointsBalance': ['คะแนนสะสมของคุณ', 'Your points'], 'rw.pointsUnit': ['คะแนน', 'points'],
   'rw.hist.title': ['ประวัติคะแนนล่าสุด', 'Recent points'], 'rw.hist.none': ['ยังไม่มีรายการคะแนน', 'No points yet'],
   'rw.hist.earn': ['ได้รับคะแนน', 'Points earned'], 'rw.hist.reverse': ['เรียกคืนคะแนน', 'Points taken back'], 'rw.hist.adjust': ['ร้านปรับคะแนน', 'Adjusted by the shop'],
+  'rw.hist.redeem': ['แลกรางวัล', 'Reward redeemed'], 'rw.hist.refund': ['คืนแต้มจากการแลกรางวัล', 'Points returned from a reward'],
   'rw.hist.showAll': ['ดูทั้งหมด {n} รายการ', 'Show all {n} entries'],
   'rw.mine.confirmed': ['ยืนยันแล้ว', 'Confirmed'], 'rw.mine.reserved': ['จองไว้ ยังไม่ยืนยัน · ถึง {time}', 'Held, not confirmed · until {time}'], 'rw.mine.reservedNoTime': ['จองไว้ ยังไม่ยืนยัน', 'Held, not confirmed'],
   'rw.held.q': ['เลข {board} #{n} ถูกจองไว้ให้คุณแล้ว ยืนยันเพื่อเก็บไว้?', '{board} #{n} is held for you. Confirm to keep it?'],

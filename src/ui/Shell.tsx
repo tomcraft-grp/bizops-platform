@@ -59,6 +59,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     { to: '/payments', label: 'Payments & wallet', icon: <Landmark />, perm: 'receivables:view' },
     { to: '/loyalty', label: 'Loyalty & rewards', icon: <Heart />, perm: 'loyalty:view' },
     { to: '/promotions', label: 'Promotions', icon: <Percent />, perm: 'promotions:view' },
+    { to: '/get-reward', label: 'Get Reward', icon: <Gift />, perm: 'promotions:view' },
     { to: '/events', label: 'Events', icon: <Hash />, perm: 'events:view' },
   ] },
   { title: 'Supply', items: [
