@@ -41,3 +41,25 @@ describe('book movement type names', () => {
     expect(moveTypeName('SOMETHING_NEW', 'th')).toBe('SOMETHING_NEW');
   });
 });
+
+// Bank book check (src/finance/BookCheck.tsx): what the owner can do with a line, and that its database messages read in Thai.
+import { eventName, lineAction, type BookCheckLine } from '../../src/finance/BookCheck';
+import { thaiForError } from '../../src/lib/errorText';
+
+const line = (p: Partial<BookCheckLine>): BookCheckLine => ({ queue_id: 'q', event_type: 'BANK_RECEIPT', ref_no: 'PAY-000009', line: 1, bank_account_id: null, amount: 430, problem: 'no_bank_account', queue_status: 'pending', ...p });
+describe('bank book check', () => {
+  it('no bank account and not yet in the ledger: the owner picks the account', () => expect(lineAction(line({}))).toBe('pick'));
+  it('already in the ledger: only an adjustment', () => expect(lineAction(line({ queue_status: 'posted' }))).toBe('adjust'));
+  it('skipped (names an account, writing failed): try again, posted or not', () => {
+    expect(lineAction(line({ problem: 'skipped', bank_account_id: 'b' }))).toBe('retry');
+    expect(lineAction(line({ problem: 'skipped', bank_account_id: 'b', queue_status: 'posted' }))).toBe('retry');
+  });
+  it('the document kinds have Thai names; an unknown one shows its code', () => {
+    expect(eventName('BANK_RECEIPT', 'th')).toBe('รับชำระจากลูกค้า');
+    expect(eventName('NEW_KIND', 'th')).toBe('NEW_KIND');
+  });
+  it('the database messages of placing read in Thai', () => {
+    for (const m of ['BANK_PLACE_POSTED: The ledger already took this payment: correct the bank book with an adjustment', 'BANK_PLACE_BANK: Choose the bank account the money went into',
+      'BANK_PLACE_FAILED: The bank book did not take it: Bank account not found', 'You are not allowed to put a payment in the bank book']) expect(thaiForError(m), m).toMatch(/[฀-๿]/);
+  });
+});

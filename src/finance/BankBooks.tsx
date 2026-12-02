@@ -9,6 +9,7 @@ import { toast, useLang } from '../domain/store';
 import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, Select, Textarea } from '../ui/kit';
 import { cx, dateFmt, dateTimeFmt, dayKey, money } from '../lib/util';
 import { moveTypeName, type BookMoveType } from './bookTypes';
+import { BookCheck } from './BookCheck';
 
 export interface BankBalance {
   id: string; code: string; bank_name_th: string; bank_name_en: string; account_name: string; last4: string; active: boolean; balance: number; updated_at: string | null;
@@ -67,6 +68,7 @@ export function BankBooks({ refreshKey = 0, canManage, onOpenExpense }: { refres
             <span className="muted bb-meta">{b.has_opening ? T(`${b.txns} movement(s)`, `${b.txns} รายการเคลื่อนไหว`) : <span className="exp-err">{T('no opening balance yet', 'ยังไม่ได้ใส่ยอดยกมา')}</span>}</span>
           </button>))}
       </div>
+      <BookCheck banks={list} canManage={!!canManage} refreshKey={refreshKey + tick} onPlaced={() => setTick((x) => x + 1)} />
       {rec.length > 0 && (bad.length ? <Banner tone="bad"><Scale size={14} />{' '}{T(`Ledger check: ${bad.map((r) => r.code).join(', ')} does not add up — tell the developer.`, `ตรวจสมุดบัญชี: ${bad.map((r) => r.code).join(', ')} ยอดไม่ตรงกับรายการ แจ้งผู้พัฒนา`)}</Banner>
         : <div><Badge tone="good" dot>{T('Ledger check: every balance equals the sum of its movements', 'ตรวจสมุดบัญชี: ยอดคงเหลือทุกบัญชีตรงกับผลรวมรายการเคลื่อนไหว')}</Badge></div>)}
       {list.length === 0 && <Empty title={T('No bank accounts are set up', 'ยังไม่ได้ตั้งค่าบัญชีธนาคาร')} />}
