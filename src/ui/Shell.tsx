@@ -24,6 +24,7 @@ import { BRAND } from '../brand';
 import { listNotifications } from '../lib/feedbackApi';
 import { useOtherTabs } from './tabGuard';
 import { LocalDbBlocked, LocalDbSaveWarning } from './LocalDbStatus';
+import { ErrorBoundary } from './ErrorBoundary';
 
 /** Unread feedback notifications of the signed-in person (status changes and replies on issues they reported or handle), checked every minute. */
 function useFeedbackUnread(enabled: boolean): number {
@@ -176,7 +177,7 @@ export function Shell() {
         <main className="content">
           {otherTabs > 0 && <div className="banner warn mb16" role="alert" data-testid="other-tab-warning"><div className="grow"><b>{t(lang, 'The back office is open in another tab on this computer.')}</b> {t(lang, 'Work in one tab only: receipts, orders and stock saved in one tab can be overwritten by the other. Close the other tab.')}</div></div>}
           <LocalDbSaveWarning />
-          {dbBlocked ? <LocalDbBlocked /> : <Outlet />}
+          {dbBlocked ? <LocalDbBlocked /> : <ErrorBoundary scope="page" resetKey={loc.pathname + loc.search}><Outlet /></ErrorBoundary>}
         </main>
       </div>
       {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} go={(p) => { setSearchOpen(false); nav(p); }} />}

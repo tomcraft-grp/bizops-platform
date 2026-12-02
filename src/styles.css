@@ -916,3 +916,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
   .xb .xs-rowerr { padding: 6px 12px 6px 46px; border-top: 1px solid var(--border); }
   .xb-foot { border-top: 0; }
 }
+/* screen error (src/ui/ErrorBoundary.tsx) */
+.eb-box { max-width: 560px; margin: 48px auto; padding: 28px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; color: var(--text); }
+.eb-box > svg { color: var(--warn-text, #a15c00); }
+.eb-box h2 { margin: 0; font-size: 20px; }
+.eb-actions { justify-content: center; flex-wrap: wrap; }
+.eb-code { font-size: 13px; }
+.eb-details { width: 100%; text-align: left; font-size: 12px; }
+.eb-details pre { white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
