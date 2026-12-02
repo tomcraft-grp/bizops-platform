@@ -1,13 +1,15 @@
 // The top of the Account tab: who the customer is, how many orders / payments are open, shortcuts and the language choice.
 // (The name / phone / consent form and the feedback centre below it stay in pages/CustomerApp.tsx.)
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, ClipboardList, Coins, Gift, MapPin, ShoppingBag, ShoppingCart, Wallet as WalletIcon } from 'lucide-react';
+import { Award, ChevronRight, ClipboardList, Coins, Gift, MapPin, ShoppingBag, ShoppingCart, Wallet as WalletIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { cx } from '../lib/util';
 import { shop } from './api';
 import { wallet } from '../wallet/api';
 import { rewards } from '../rewards/api';
 import { transfers, type TransferOverview } from '../rewards/transferApi';
+import { getReward, type Catalog } from '../rewards/getRewardApi';
+import { GetRewardView } from './GetReward';
 import { PointTransferView } from './PointTransfer';
 import * as PV from './pointsView';
 import { RewardsView } from './Rewards';
@@ -39,6 +41,10 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
   const pendingTransfer = useShopNav((s) => s.pendingTransfer);   // the Home banner sends the customer straight here
   const transferRow = useRef<HTMLButtonElement>(null);
   const wasInTransfer = useRef(false);
+  const [gr, setGr] = useState<Catalog | null>(null);           // the "Get Reward" row: only when the server says redemption is on (it ships off)
+  const [inGetReward, setInGetReward] = useState(false);
+  const grRow = useRef<HTMLButtonElement>(null);
+  const wasInGetReward = useRef(false);
   const picture = (session?.user.user_metadata as { picture?: string } | undefined)?.picture;
 
   useEffect(() => {
@@ -55,6 +61,13 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
     transfers.overview().then((o) => { if (on) setTov(o); }).catch(() => undefined);   // hidden when transfers are off, the call fails or the database is older
     return () => { on = false; };
   }, [inTransfer]);
+  useEffect(() => {
+    if (inGetReward) return;
+    let on = true;                                       // on the first visit and every time the customer comes back from Get Reward (the badge = unread news)
+    getReward.catalog().then((c) => { if (on) setGr(c); }).catch(() => undefined);   // hidden when it is off, the call fails or the database is older
+    return () => { on = false; };
+  }, [inGetReward]);
+  useEffect(() => { if (wasInGetReward.current && !inGetReward) grRow.current?.focus(); wasInGetReward.current = inGetReward; }, [inGetReward]);
   useEffect(() => { if (pendingTransfer) { setInTransfer(true); useShopNav.setState({ pendingTransfer: false }); } }, [pendingTransfer]);
   useEffect(() => { if (wasInTransfer.current && !inTransfer) transferRow.current?.focus(); wasInTransfer.current = inTransfer; }, [inTransfer]);
 
@@ -69,7 +82,8 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
     </button>
   );
   // The Rewards screen takes the place of this page (shop.css hides what the host renders after it: the member form, the feedback centre).
-  if (inRewards) return <div className="sp-account rw-open"><RewardsView onBack={() => setInRewards(false)} /></div>;
+  if (inGetReward) return <div className="sp-account rw-open"><GetRewardView onBack={() => setInGetReward(false)} /></div>;
+  if (inRewards) return <div className="sp-account rw-open"><RewardsView onBack={() => setInRewards(false)} onGetReward={gr?.enabled ? () => { setInRewards(false); setInGetReward(true); } : undefined} /></div>;
   if (inTransfer) return <div className="sp-account rw-open"><PointTransferView onBack={() => setInTransfer(false)} /></div>;
   if (inAddresses) return <div className="sp-account rw-open"><AddressBook onBack={() => setInAddresses(false)} /></div>;
   return (
@@ -104,6 +118,14 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
           <button type="button" className="sp-linkrow" ref={rewardsRow} onClick={() => setInRewards(true)} data-testid="rewards-row">
             <span className="sp-linkrow-ic"><Gift size={20} /></span>
             <span className="grow"><b>{t('acc.rewards')}</b><small>{t('acc.rewardsHint')}</small></span>
+            <ChevronRight size={18} aria-hidden />
+          </button>
+        )}
+        {gr?.enabled && (
+          <button type="button" className="sp-linkrow" ref={grRow} onClick={() => setInGetReward(true)} data-testid="getreward-row">
+            <span className="sp-linkrow-ic"><Award size={20} /></span>
+            <span className="grow"><b>{t('gr.title')}</b><small>{gr.open > 0 ? t('gr.rowOpen', { n: gr.open }) : t('gr.rowHint')}</small></span>
+            {gr.unread > 0 && <span className="sp-count-badge" data-testid="getreward-badge">{gr.unread}</span>}
             <ChevronRight size={18} aria-hidden />
           </button>
         )}

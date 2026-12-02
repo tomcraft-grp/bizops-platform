@@ -251,4 +251,6 @@ export const shopAdmin = {
     return (data ?? []).filter((x) => x.id && /\.(webp|jpe?g|png)$/i.test(x.name)).map((x) => ({ path: `${sku}/${x.name}`, at: x.created_at ?? '', url: b.getPublicUrl(`${sku}/${x.name}`).data.publicUrl }));
   },
   uploadCategoryImage: (file: File) => uploadPublic('categories', file),
+  /** A Get Reward picture: stored as rewards/<random>.webp in the public bucket (the database accepts only that folder). */
+  uploadRewardImage: (file: File) => uploadPublic('rewards', file),
 };

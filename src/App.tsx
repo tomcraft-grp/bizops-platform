@@ -14,6 +14,7 @@ import Customers from './pages/Customers';
 import Receivables from './pages/Receivables';
 import Loyalty from './pages/Loyalty';
 import Promotions from './pages/Promotions';
+import GetReward from './pages/GetReward';
 import Events from './pages/Events';
 import Products from './pages/Products';
 import Categories from './pages/Categories';
@@ -117,6 +118,7 @@ export default function App() {
             <Route path="payments" element={<G perm="receivables:view"><PaymentsAdmin /></G>} />
             <Route path="loyalty" element={<G perm="loyalty:view"><Loyalty /></G>} />
             <Route path="promotions" element={<G perm="promotions:view"><Promotions /></G>} />
+            <Route path="get-reward" element={<G perm="promotions:view"><GetReward /></G>} />
             <Route path="events" element={<G perm="events:view"><Events /></G>} />
             <Route path="products" element={<G perm="catalog:view"><Products /></G>} />
             <Route path="categories" element={<G perm="catalog:view"><Categories /></G>} />

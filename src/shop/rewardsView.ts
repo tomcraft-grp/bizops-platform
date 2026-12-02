@@ -73,7 +73,7 @@ export function groupBills(picks: PickSummary[]): BillGroup[] {
 export const visibleHistory = <T,>(h: T[], all: boolean): T[] => (all || h.length <= HISTORY_COLLAPSED ? h : h.slice(0, HISTORY_COLLAPSED));
 /** "+8", "−3" (a real minus sign), "0". */
 export const signedPoints = (n: number): string => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(n).toLocaleString('en-US');
-export const historyKey = (k: PointsEntry['kind']): K => (k === 'earn' ? 'rw.hist.earn' : k === 'reverse' ? 'rw.hist.reverse' : 'rw.hist.adjust');
+export const historyKey = (k: PointsEntry['kind']): K => (k === 'earn' ? 'rw.hist.earn' : k === 'reverse' ? 'rw.hist.reverse' : k === 'redeem' ? 'rw.hist.redeem' : k === 'refund' ? 'rw.hist.refund' : 'rw.hist.adjust');
 
 // ------------------------------------------------------------------------------------------------ my numbers
 export interface MyNumber { id: string; board: string; n: number; reserved: boolean; expires_at: string | null }
