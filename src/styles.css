@@ -924,3 +924,21 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .eb-code { font-size: 13px; }
 .eb-details { width: 100%; text-align: left; font-size: 12px; }
 .eb-details pre { white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
+
+/* line grid (purchase order lines, src/pages/Purchasing.tsx): Excel / Business Central style, see the expense bill lines above */
+.lgrid-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+.lgrid { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 13.5px; }
+.lgrid th { background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--text-2); text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); white-space: nowrap; }
+.lgrid td { border-top: 1px solid var(--border); border-right: 1px solid var(--border); padding: 0; height: 34px; vertical-align: middle; }
+.lgrid th:last-child, .lgrid td:last-child { border-right: 0; }
+.lgrid .num, .lgrid th.num { text-align: right; }
+.lgrid .n { width: 34px; text-align: center; background: var(--surface-2); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lgrid td.ro { padding: 0 8px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lgrid td.ro.num { color: var(--text); font-weight: 600; }
+.lgrid .act { width: 40px; text-align: center; }
+.lgrid .input, .lgrid .select { height: 34px; width: 100%; min-width: 70px; border: 0; border-radius: 0; background: transparent; padding: 0 8px; box-shadow: none; }
+.lgrid .select { min-width: 200px; padding-right: 24px; }
+.lgrid .input:focus, .lgrid .select:focus { outline: 2px solid var(--brand); outline-offset: -2px; border: 0; background: var(--surface); }
+.lgrid tbody tr:hover td:not(.n) { background: color-mix(in srgb, var(--brand-soft) 35%, transparent); }
+.lgrid tbody tr:focus-within td:not(.n) { background: color-mix(in srgb, var(--brand-soft) 55%, transparent); }
+.lgrid .act .btn { height: 30px; width: 30px; }

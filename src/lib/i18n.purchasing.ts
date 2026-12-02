@@ -19,7 +19,7 @@ export const TH_PURCHASING: Record<string, string> = {
   'The goods go back out of stock, the supplier invoice is voided and the entries are reversed. It is refused if the goods were used or sold, or if the invoice has a payment.': 'สินค้าจะถูกตัดออกจากสต็อก ใบแจ้งหนี้ผู้ขายถูกยกเลิก และรายการบัญชีถูกกลับรายการ จะทำไม่ได้ถ้าสินค้าถูกใช้หรือขายไปแล้ว หรือใบแจ้งหนี้มีการจ่ายเงินแล้ว',
   'Why is this receipt wrong?': 'ใบรับของนี้ผิดเพราะอะไร', 'Reverse the receipt': 'กลับรายการใบรับของ', 'Goods receipt reversed': 'กลับรายการใบรับของแล้ว',
   'Goods received and paid — stock, payable and cost updated': 'รับของและจ่ายเงินแล้ว — สต็อก เจ้าหนี้ และต้นทุนอัปเดตแล้ว',
-  'Usual items of this supplier': 'สินค้าประจำของผู้ขายรายนี้', 'All other items': 'สินค้าอื่นทั้งหมด', 'All items': 'สินค้าทั้งหมด', 'Discount %': 'ส่วนลด %', 'Remove line': 'ลบบรรทัด',
+  'Usual items of this supplier': 'สินค้าประจำของผู้ขายรายนี้', 'All other items': 'สินค้าอื่นทั้งหมด', 'All items': 'สินค้าทั้งหมด', 'Discount %': 'ส่วนลด %', 'Remove line': 'ลบบรรทัด', 'Line total': 'รวมเงิน', 'Order lines': 'รายการในใบสั่งซื้อ', 'Actions': 'จัดการ',
   'Columns: item, quantity, unit cost, discount %, line total.': 'คอลัมน์: สินค้า จำนวน ราคาต่อหน่วย ส่วนลด % ยอดรวมบรรทัด', 'No warehouse': 'ไม่มีคลัง',
   'The same number cannot be recorded twice for one supplier. Left empty, one is made up.': 'เลขเดียวกันบันทึกซ้ำกับผู้ขายรายเดียวกันไม่ได้ ถ้าไม่กรอก ระบบจะสร้างเลขให้',
   'Paid now (the invoice of this receipt is paid at once)': 'จ่ายเงินทันที (ใบแจ้งหนี้ของใบรับของนี้ถูกจ่ายพร้อมกัน)',

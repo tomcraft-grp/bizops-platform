@@ -162,7 +162,8 @@ function POModal({ po, onClose, onGoSuppliers }: { po?: PurchaseOrder; onClose: 
     if (po) { updatePO(d, c, po.id, { supplierId, warehouseId, lines: input(), note }); if (send) approvePO(d, c, po.id); return po.id; }
     return createPO(d, c, { supplierId, warehouseId, lines: input(), note, send, expectedAt: send ? addDays(new Date(), 3).toISOString() : undefined });
   }, { ok: send ? 'PO approved and sent to the supplier' : po ? 'Draft saved' : 'Saved as draft', perm: 'purchasing:create', onOk: onClose });
-  const set = (i: number, patch: Partial<Line>) => setLines(lines.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const shown = lines.length && lines[lines.length - 1].productId ? [...lines, blank()] : lines;
+  const set = (i: number, patch: Partial<Line>) => setLines((i >= lines.length ? [...lines, blank()] : lines).map((x, k) => (k === i ? { ...x, ...patch } : x)));
   return (
     <Modal title={po ? `Edit ${po.no}` : 'New purchase order'} size="lg" onClose={onClose}
       footer={<><div className="grow muted"><Tx>Total ex VAT:</Tx>{' '}<b data-testid="po-total">{money(total)}</b></div><Button onClick={onClose}><Tx>Cancel</Tx></Button>
@@ -173,19 +174,32 @@ function POModal({ po, onClose, onGoSuppliers }: { po?: PurchaseOrder; onClose: 
       </div>
       <div className="col mt16">
         <div className="lbl-s"><Tx>Lines — terms:</Tx>{' '}{sup.termsDays}{' '}<Tx>days ·</Tx>{' '}{sup.vatable ? <Tx>{'VAT 7% added at receipt'}</Tx> : <Tx>{'no VAT'}</Tx>}</div>
-        {lines.map((l, i) => { const p = db.products.find((x) => x.id === l.productId); const used = taken(i); return (
-          <div key={i} className="row" data-testid="po-line">
-            <Select value={l.productId} aria-label={tl(lang, 'Item')} onChange={(e) => set(i, { productId: e.target.value, unitCost: e.target.value ? lastCost(e.target.value) : 0, discountPct: 0 })}>
-              <option value="">{tl(lang, 'Select item…')}</option>
-              {usual.length > 0 && <optgroup label={tl(lang, 'Usual items of this supplier')}>{usual.filter((x) => !used.has(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>}
-              <optgroup label={tl(lang, usual.length ? 'All other items' : 'All items')}>{others.filter((x) => !used.has(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>
-            </Select>
-            <NumInput style={{ width: 90 }} placeholder={tl(lang, 'Qty')} aria-label={tl(lang, 'Qty')} value={l.qty || ''} onChange={(n) => set(i, { qty: n || 0 })} /><span className="muted" style={{ width: 44 }}>{p?.unit}</span>
-            <NumInput style={{ width: 100 }} placeholder={tl(lang, 'Unit cost')} aria-label={tl(lang, 'Unit cost')} value={l.unitCost || ''} onChange={(n) => set(i, { unitCost: n || 0 })} />
-            <NumInput style={{ width: 78 }} placeholder="%" aria-label={tl(lang, 'Discount %')} value={l.discountPct || ''} onChange={(n) => set(i, { discountPct: Math.min(100, Math.max(0, n || 0)) })} />
-            <span style={{ width: 90, textAlign: 'right' }} className="num">{money(lineNet(l))}</span><Button icon variant="ghost" aria-label={tl(lang, 'Remove line')} onClick={() => setLines(lines.length > 1 ? lines.filter((_, k) => k !== i) : [blank()])}>×</Button></div>); })}
-        <div className="muted" style={{ fontSize: 12 }}><Tx>Columns: item, quantity, unit cost, discount %, line total.</Tx></div>
-        <div><Button size="sm" onClick={() => setLines([...lines, blank()])}><Plus size={14} />{' '}<Tx>Add line</Tx></Button></div>
+        {/* order lines as a grid, like the lines of a Business Central document: an empty line always waits at the end (it is never saved) */}
+        <div className="lgrid-wrap">
+          <table className="lgrid" aria-label={tl(lang, 'Order lines')}>
+            <thead><tr><th className="n">#</th><th><Tx>Code</Tx></th><th><Tx>Item</Tx></th><th className="num"><Tx>Qty</Tx></th><th><Tx>Unit</Tx></th><th className="num"><Tx>Unit cost</Tx></th><th className="num"><Tx>Discount %</Tx></th><th className="num"><Tx>Line total</Tx></th><th className="act"><span className="sr-only"><Tx>Actions</Tx></span></th></tr></thead>
+            <tbody>
+        {shown.map((l, i) => { const p = db.products.find((x) => x.id === l.productId); const used = taken(i); const waiting = i >= lines.length; return (
+          <tr key={i} data-testid="po-line" className={waiting ? 'waiting' : undefined}>
+            <td className="n">{i + 1}</td>
+            <td className="ro mono">{p?.sku ?? ''}</td>
+            <td>
+              <Select value={l.productId} aria-label={tl(lang, 'Item')} onChange={(e) => set(i, { productId: e.target.value, unitCost: e.target.value ? lastCost(e.target.value) : 0, discountPct: 0 })}>
+                <option value="">{tl(lang, 'Select item…')}</option>
+                {usual.length > 0 && <optgroup label={tl(lang, 'Usual items of this supplier')}>{usual.filter((x) => !used.has(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>}
+                <optgroup label={tl(lang, usual.length ? 'All other items' : 'All items')}>{others.filter((x) => !used.has(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>
+              </Select>
+            </td>
+            <td><NumInput className="num" placeholder={tl(lang, 'Qty')} aria-label={tl(lang, 'Qty')} value={l.qty || ''} onChange={(n) => set(i, { qty: n || 0 })} /></td><td className="ro">{p?.unit}</td>
+            <td><NumInput className="num" placeholder={tl(lang, 'Unit cost')} aria-label={tl(lang, 'Unit cost')} value={l.unitCost || ''} onChange={(n) => set(i, { unitCost: n || 0 })} /></td>
+            <td><NumInput className="num" placeholder="%" aria-label={tl(lang, 'Discount %')} value={l.discountPct || ''} onChange={(n) => set(i, { discountPct: Math.min(100, Math.max(0, n || 0)) })} /></td>
+            <td className="ro num">{l.productId ? money(lineNet(l)) : ''}</td>
+            <td className="act">{!waiting && <Button icon variant="ghost" aria-label={tl(lang, 'Remove line')} onClick={() => setLines(lines.length > 1 ? lines.filter((_, k) => k !== i) : [blank()])}>×</Button>}</td>
+          </tr>); })}
+            </tbody>
+          </table>
+        </div>
+        <div><Button size="sm" onClick={() => setLines(lines.length && !lines[lines.length - 1].productId ? lines : [...lines, blank()])}><Plus size={14} />{' '}<Tx>Add line</Tx></Button></div>
         <Field label="Note"><Textarea style={{ minHeight: 50 }} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
     </Modal>
