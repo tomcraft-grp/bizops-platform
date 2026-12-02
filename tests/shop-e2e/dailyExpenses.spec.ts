@@ -233,8 +233,9 @@ test.describe('desktop', () => {
     await page.keyboard.type('Lunch');
     await cat(page, 2).selectOption('cat-food'); await amount(page, 2).fill('120');
     await page.getByTestId('xb-add-bill').click();                                // a receipt paid another way is a new bill
-    await expect(item(page, 3)).toBeFocused();
-    await fillRow(page, 3, { item: 'Gasoline', cat: 'cat-fuel', amount: '1,500.50', method: 'card', notes: 'Trip to supplier' });
+    await expect(item(page, 4)).toBeFocused();                                    // row 3 is the empty line waiting at the end of the first bill
+    await expect(item(page, 3)).toHaveValue('');
+    await fillRow(page, 4, { item: 'Gasoline', cat: 'cat-fuel', amount: '1,500.50', method: 'card', notes: 'Trip to supplier' });
     await expect(method(page, 1)).toHaveValue('cash');                            // the first bill is still cash
     await expect(page.getByTestId('xb-count')).toHaveText('2');
     await expect(page.getByTestId('xs-count')).toHaveText('3');
@@ -259,7 +260,7 @@ test.describe('desktop', () => {
     await page.reload();
     await expect(page.getByTestId('xs-total')).toHaveText('฿1,595.50');
     await expect(item(page, 1)).toHaveValue('Coffee');
-    await expect(amount(page, 2)).toHaveValue('1,500.50');
+    await expect(amount(page, 3)).toHaveValue('1,500.50');                        // row 2: the empty line of the first bill
   });
 
   test('a double click on Save while the first save is running does not create duplicates', async ({ page }) => {
@@ -495,10 +496,11 @@ test.describe('item list with category icons (desktop)', () => {
     await boot(page, earlier(new FakeExpenses()));
     await item(page, 1).click(); await page.keyboard.type('gas');
     await expect(opts(page)).toHaveCount(1);
+    await expect(page.getByTestId('xs-row')).toHaveCount(2);                      // typing in the line brings the empty line after it
     await page.keyboard.press('Enter');                                            // nothing highlighted: the typed text stays, no other row appears
     await expect(item(page, 1)).toHaveValue('gas');
     await expect(opts(page)).toHaveCount(1);
-    await expect(item(page, 2)).toHaveCount(0);
+    await expect(page.getByTestId('xs-row')).toHaveCount(2);
     await page.keyboard.press('ArrowDown');
     await expect(opts(page).first()).toHaveAttribute('aria-selected', 'true');
     await expect(item(page, 1)).toHaveAttribute('aria-activedescendant', /.+/);
@@ -555,12 +557,13 @@ test.describe('item list with category icons (desktop)', () => {
     const fx = new FakeExpenses(); fx.seed({ expense_date: TODAY, description: 'Taxi', category_id: 'cat-travel', status: 'submitted' });
     await boot(page, fx);
     await expect(page.locator('.xs-lt .xs-ico svg')).toHaveClass(/lucide-bus/);
-    const lead = page.getByTestId('xs-row').locator('.xs-lead');
+    const lead = page.getByTestId('xs-row').nth(1).locator('.xs-lead');              // row 2: the new line (row 1 is the sent Taxi)
     await expect(lead.locator('svg')).toHaveClass(/lucide-receipt/);       // nothing chosen yet: a neutral icon
     await expect(page.getByTestId('xs-row').locator('.xs-lead.off')).toHaveCount(1);
     await cat(page, 2).selectOption('cat-office');
     await expect(lead.locator('svg')).toHaveClass(/lucide-paperclip/);
-    await expect(page.getByTestId('xs-row').locator('.xs-lead.off')).toHaveCount(0);
+    await expect(page.getByTestId('xs-row').nth(1).locator('.xs-lead.off')).toHaveCount(0);
+    await expect(page.getByTestId('xs-row').nth(2).locator('.xs-lead.off')).toHaveCount(1);   // the empty line that now waits after it
   });
 
   test('in the dark theme the list is dark with light text', async ({ page }) => {
@@ -632,10 +635,10 @@ test.describe('cash wallets', () => {
     await expect(wallet(1)).toHaveValue('cash-shop');
     await wallet(1).selectOption('cash-del');
     await page.getByTestId('xb-add-bill').click();
-    await expect(wallet(2)).toHaveValue('cash-del');                                   // a new bill starts paid the way the last one was
-    await fillRow(page, 2, { item: 'Tape', cat: 'cat-food', amount: '40', method: 'bank_transfer' });
-    await expect(wallet(2)).toHaveCount(0);
-    await bankSel(page, 2).selectOption('bank-scb');
+    await expect(wallet(3)).toHaveValue('cash-del');                                   // a new bill starts paid the way the last one was (row 2: the empty line of bill 1)
+    await fillRow(page, 3, { item: 'Tape', cat: 'cat-food', amount: '40', method: 'bank_transfer' });
+    await expect(wallet(3)).toHaveCount(0);
+    await bankSel(page, 3).selectOption('bank-scb');
     await saveBtn(page).click();
     await expect.poll(() => fx.calls.filter((c) => c.fn === 'expense_save').length).toBe(2);
     const saves = fx.calls.filter((c) => c.fn === 'expense_save').map((c) => c.args);
@@ -728,8 +731,8 @@ test.describe('bills (header + lines)', () => {
     await fillRow(page, 2, { item: 'Ice', cat: 'cat-food', amount: '20' });
     await page.getByTestId('xb-add-bill').click();
     await expect(page.getByTestId('xb-bill')).toHaveCount(3);
-    await expect(item(page, 3)).toBeFocused();
-    await fillRow(page, 3, { item: 'Pen', cat: 'cat-office', amount: '15' });
+    await expect(item(page, 4)).toBeFocused();                                    // row 3: the empty line of the 7-Eleven bill
+    await fillRow(page, 4, { item: 'Pen', cat: 'cat-office', amount: '15' });
     await vendorBox(page, 2).fill('Office Mate');
     await saveBtn(page).click();
     await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
@@ -773,6 +776,8 @@ test.describe('bills (header + lines)', () => {
     await expect(cat(page, 1)).toHaveValue('cat-fg');
     await expect(page.getByTestId('xs-row').first().locator('.xs-lead img')).toHaveAttribute('src', /FG-000001-a\.svg$/);
     await expect(page.getByTestId('xs-row').first().locator('.xs-prod')).toContainText('FG-000001');
+    await expect(page.getByTestId('xs-row').first().locator('.xs-code')).toHaveText('FG-000001');          // its own Code column, like "No." in Business Central
+    await expect(page.getByTestId('xs-row').first().locator('.xs-code')).toBeVisible();
     // a product without a picture keeps its category icon
     await amount(page, 1).fill('10'); await amount(page, 1).press('Enter');
     await item(page, 2).fill('RM-000001');
@@ -855,7 +860,7 @@ test.describe('quantity × unit price', () => {
 
   test('after the migration, on a phone: the quantity, price and amount fit on one line and nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const fx = new FakeExpenses(); fx.qty = true;
+    const fx = new FakeExpenses(); fx.qty = true; fx.products = PRODUCTS;
     await boot(page, fx);
     await fillRow(page, 1, { item: 'Cups', cat: 'cat-office', amount: '1' });
     await qtyBox(page, 1).fill('4'); await priceBox(page, 1).fill('25');

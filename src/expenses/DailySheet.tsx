@@ -155,6 +155,22 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     focusNext.current = r.key;
     setRows((rs) => [...rs, r]);
   };
+  // like a spreadsheet: every bill that can still take lines ends with one empty line to type into (an empty line is never saved or counted)
+  useEffect(() => {
+    if (!rows) return;
+    const need = bills.filter((b) => !b.locked && b.rows.length > 0 && !isBlank(b.rows[b.rows.length - 1]));
+    if (!need.length) return;
+    // decided again on the rows as they are when the update runs (fast typing can queue this twice): never two empty lines
+    setRows((rs) => {
+      const out = [...rs];
+      for (const b of groupBills(rs)) {
+        const last = b.rows[b.rows.length - 1];
+        if (b.locked || !last || isBlank(last)) continue;
+        const at = out.map(billOf).lastIndexOf(b.key); out.splice(at < 0 ? out.length : at + 1, 0, lineFor(b));
+      }
+      return out.length === rs.length ? rs : out;
+    });
+  }, [bills]); // eslint-disable-line react-hooks/exhaustive-deps
   const addRow = () => { const b = bills[bills.length - 1]; if (b && !b.locked) addLine(b); else addBill(); };
   const nextRow = (key: string) => {
     if (!rows) return;
@@ -389,6 +405,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
             <div className="xs-grid" role="table" aria-label={T(`Lines of bill ${bi + 1}`, `รายการของบิลที่ ${bi + 1}`)}>
               <div className="xs-row xs-hrow" role="row">
                 <span role="columnheader" className="xs-n">#</span>
+                <span role="columnheader" className="xs-code">{T('Code', 'รหัส')}</span>
                 <span role="columnheader">{T('Item (name or SKU)', 'รายการ (ชื่อหรือรหัสสินค้า)')}</span>
                 <span role="columnheader">{T('Category', 'หมวดหมู่')}</span>
                 {qtyOn && <span role="columnheader" className="num">{T('Qty', 'จำนวน')}</span>}
@@ -407,6 +424,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                 if (!isEditable(r)) return (
                   <div key={r.key} className="xs-row xs-locked" role="row" data-testid="xs-row">
                     <span className="xs-n" role="cell">{i + 1}</span>
+                    <span role="cell" className="xs-code mono" title={r.sku ? T('Product from the catalogue', 'สินค้าจากรายการสินค้า') : undefined}>{r.sku ?? ''}</span>
                     <span role="cell" className="xs-item"><b className="xs-lt">{pic ? <span className="xs-ico pic" aria-hidden><img src={pic} alt="" width={24} height={24} /></span> : <span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>}{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
                     <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
                     {qtyOn && <span role="cell" className="xs-qty num">{r.qty ? `${r.qty} ${unitOf(r.sku)}`.trim() : ''}</span>}
@@ -419,6 +437,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                   <Fragment key={r.key}>
                     <div className={cx('xs-row', dirty && 'dirty', rowErr[r.key] && 'failed')} role="row" data-testid="xs-row">
                       <span className="xs-n" role="cell" title={dirty ? T('Not saved yet', 'ยังไม่บันทึก') : undefined}>{dirty ? <i className="xs-dot" aria-label={T('Not saved yet', 'ยังไม่บันทึก')} /> : i + 1}</span>
+                      <span role="cell" className="xs-code mono" title={r.sku ? T('Product from the catalogue', 'สินค้าจากรายการสินค้า') : undefined}>{r.sku ?? ''}</span>
                       <span role="cell" className="xs-item">
                         <ItemBox inputRef={(el) => { itemRefs.current[r.key] = el; }} value={r.description} options={options} icon={catById[r.categoryId]?.icon} img={pic} invalid={!!e.description} readOnly={!edit}
                           placeholder={T('Type a name or SKU, e.g. Coffee, FG-000001…', 'พิมพ์ชื่อหรือรหัส เช่น กาแฟ, FG-000001…')} label={T(`Expense item, row ${i + 1}`, `รายการ แถว ${i + 1}`)} listLabel={T(`Suggestions for the item, row ${i + 1}`, `รายการแนะนำ แถว ${i + 1}`)} onChange={(text) => typeItem(r, text)} />
@@ -464,7 +483,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                       </span>
                       <span role="cell" className="xs-act">
                         {r.id && <Button size="sm" variant="ghost" icon aria-label={T('Open details (receipts, VAT)', 'ดูรายละเอียด (ใบเสร็จ, VAT)')} title={T('Open details (receipts, VAT)', 'ดูรายละเอียด (ใบเสร็จ, VAT)')} onClick={() => onOpen(r.id!)}><ExternalLink size={15} /></Button>}
-                        {!(r.id === null && isBlank(r) && rows.length === 1) && <Button size="sm" variant="ghost" icon aria-label={T(`Delete row ${i + 1}`, `ลบแถว ${i + 1}`)} title={T('Delete row', 'ลบแถว')} onClick={() => void removeRow(r)}><Trash2 size={15} /></Button>}
+                        {!(r.id === null && isBlank(r) && (rows.length === 1 || (b.count > 0 && b.rows[b.rows.length - 1].key === r.key))) && <Button size="sm" variant="ghost" icon aria-label={T(`Delete row ${i + 1}`, `ลบแถว ${i + 1}`)} title={T('Delete row', 'ลบแถว')} onClick={() => void removeRow(r)}><Trash2 size={15} /></Button>}
                       </span>
                     </div>
                     {rowErr[r.key] && <div className="xs-rowerr exp-err" role="alert">{T('Not saved', 'ยังไม่ได้บันทึก')}: {rowErr[r.key]}</div>}

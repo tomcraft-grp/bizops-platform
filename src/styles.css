@@ -879,3 +879,40 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .inv-count tr.done td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 .inv-add .pp { max-width: 520px; }
 @media (max-width: 640px) { .inv-item { min-width: 150px; } .inv-sm-only { display: block; margin-top: 3px; } .inv-act-txt { display: none; } .inv-row-acts { flex-direction: column; } .inv-route { grid-template-columns: 1fr; } .inv-route > button { justify-self: center; transform: rotate(90deg); } .inv-row-acts { flex-wrap: wrap; } }
+
+/* expense bill lines as a spreadsheet, like Excel or the lines of a Business Central document (owner's request 2026-12-03): thin grid lines,
+   flat cells without their own boxes, the cell being typed in outlined, a Code column, an empty line waiting at the end. Phones keep the cards. */
+.xs-code { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 860px) { .xb .xs-code { display: none !important; } }
+@media (min-width: 861px) {
+  .xb .xs-meta .xs-prod { display: none; }
+  .xb .xs-meta:not(:has(> :not(.xs-prod))) { display: none !important; }   /* only the product code, which has its own column now */
+  .xb .xs-grid { border-bottom: 1px solid var(--border); }
+  .xb .xs-row { grid-template-columns: 34px 112px minmax(220px, 2.2fr) minmax(170px, 1.4fr) minmax(130px, 1fr) minmax(140px, 1.3fr) 64px; gap: 0; padding: 0; align-items: stretch; border-top: 1px solid var(--border); }
+  .xb-q .xs-row { grid-template-columns: 34px 112px minmax(190px, 1.9fr) minmax(170px, 1.4fr) minmax(84px, .7fr) minmax(104px, .85fr) minmax(116px, .95fr) minmax(110px, 1fr) 64px; }
+  .xb .xs-row > span { border-right: 1px solid var(--border); justify-content: center; gap: 0; min-height: 34px; }
+  .xb .xs-row > span:last-child { border-right: 0; }
+  .xb .xs-hrow { padding: 0; background: var(--surface-2); border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .xb .xs-hrow > span { padding: 7px 8px; justify-content: flex-end; min-height: 32px; }
+  .xb .xs-hrow > span.num { align-items: flex-end; }
+  .xb .xs-n { padding: 0 !important; align-items: center; justify-content: center; background: var(--surface-2); }
+  .xb .xs-code { padding: 0 8px; justify-content: center; }
+  .xb .xs-row .input, .xb .xs-row .select { height: 34px; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding-left: 8px; padding-right: 8px; }
+  .xb .xs-row .select { padding-right: 24px; }
+  .xb .xs-row .input[readonly] { background: transparent; }
+  .xb .xs-row .input:focus, .xb .xs-row .select:focus { outline: 2px solid var(--brand); outline-offset: -2px; border: 0; background: var(--surface); }
+  .xb .xs-row:not(.xs-hrow):hover { background: color-mix(in srgb, var(--brand-soft) 35%, transparent); }
+  .xb .xs-row:not(.xs-hrow):focus-within { background: color-mix(in srgb, var(--brand-soft) 55%, transparent); }
+  .xb .xs-money i { left: 8px; }
+  .xb .xs-money .input { padding-left: 22px; }
+  .xb .xs-money.calc .input { background: var(--surface-2); }
+  .xb .xs-ib .input { padding-left: 34px; padding-right: 26px; }
+  .xb .xs-row .input.bad, .xb .xs-row .select.bad, .xb .xs-money.bad .input { box-shadow: inset 0 0 0 2px var(--crit); background: var(--crit-soft); }
+  .xb .xs-row .exp-err { margin: 0; padding: 0 8px 4px; font-size: 11.5px; }
+  .xb .xs-meta { padding: 0 8px 4px; }
+  .xb .xs-locked > span { padding: 7px 8px; }
+  .xb .xs-act { padding: 0 2px; align-items: center; }
+  .xb .xs-row.dirty { box-shadow: inset 3px 0 var(--warn); }
+  .xb .xs-rowerr { padding: 6px 12px 6px 46px; border-top: 1px solid var(--border); }
+  .xb-foot { border-top: 0; }
+}
