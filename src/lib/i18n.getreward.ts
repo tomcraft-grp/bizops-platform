@@ -27,7 +27,7 @@ export const TH_GETREWARD: Record<string, string> = {
 
   // the form
   'Any reward: a product, merchandise, a coupon, a gift. It does not need to be a SKU.': 'รางวัลอะไรก็ได้ เช่น สินค้า ของที่ระลึก คูปอง ของขวัญ ไม่จำเป็นต้องเป็นสินค้าในระบบ (SKU)',
-  'Reward name (customers see this)': 'ชื่อรางวัล (ลูกค้าเห็น)', 'e.g. Free Tom-Craft Drink': 'เช่น เครื่องดื่ม Tom-Craft ฟรี 1 แก้ว',
+  'Reward name (customers see this)': 'ชื่อรางวัล (ลูกค้าเห็น)', 'e.g. Free drink': 'เช่น เครื่องดื่มฟรี 1 แก้ว',
   'Points required': 'แต้มที่ใช้แลก', 'Reward type': 'ประเภทรางวัล',
   'Description (what the customer receives)': 'รายละเอียด (ลูกค้าจะได้รับอะไร)',
   'Redemption instructions (shown after redeeming)': 'วิธีรับรางวัล (แสดงหลังลูกค้าแลก)', 'e.g. Show the claim code at the counter within 30 days.': 'เช่น แสดงรหัสรับรางวัลที่เคาน์เตอร์ภายใน 30 วัน',

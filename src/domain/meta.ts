@@ -47,6 +47,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/receivables': { page: 'Receivables', module: 'receivables' },
   '/loyalty': { page: 'Loyalty & rewards', module: 'loyalty' },
   '/promotions': { page: 'Promotions', module: 'promotions' },
+  '/get-reward': { page: 'Get Reward', module: 'promotions' },
   '/events': { page: 'Events', module: 'events' },
   '/products': { page: 'Products', module: 'catalog' },
   '/categories': { page: 'Product categories', module: 'catalog' },

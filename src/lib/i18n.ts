@@ -149,7 +149,6 @@ for (const [k, v] of Object.entries(TH_SHOP)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_REWARDS)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_SKUSYNC)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_TRANSFERS)) if (!(k in TH)) TH[k] = v;
-for (const [k, v] of Object.entries(TH_GETREWARD)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_CATEGORIES)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_POLICY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_PURCHASING)) if (!(k in TH)) TH[k] = v;
@@ -160,6 +159,7 @@ for (const [k, v] of Object.entries(TH_PREORDERS)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_DELIVERY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_CENTRAL_AR)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_SLIPCHECK)) if (!(k in TH)) TH[k] = v;
+for (const [k, v] of Object.entries(TH_GETREWARD)) if (!(k in TH)) TH[k] = v;   // last: an existing translation of the same English word wins
 
 /** Translate an English source string. `{name}` placeholders are filled from `vars` AFTER lookup, so the
  *  dictionary key is the template (e.g. 'Type {word} to confirm') and dynamic values are never translated. */

@@ -207,7 +207,7 @@ function RewardEditor({ reward, categories, canEdit, onClose, onSaved }: { rewar
             <small className="muted" style={{ textAlign: 'center' }}><Tx>JPG, PNG or WebP. Shrunk automatically.</Tx></small>
           </div>
           <div className="col gap-8 grow" style={{ minWidth: 260 }}>
-            <Field label={T('Reward name (customers see this)')}><Input value={d.name} maxLength={120} disabled={ro} onChange={(e) => set('name', e.target.value)} data-testid="gr-f-name" placeholder={T('e.g. Free Tom-Craft Drink')} /></Field>
+            <Field label={T('Reward name (customers see this)')}><Input value={d.name} maxLength={120} disabled={ro} onChange={(e) => set('name', e.target.value)} data-testid="gr-f-name" placeholder={T('e.g. Free drink')} /></Field>
             <div className="row wrap" style={{ gap: 10 }}>
               <Field label={T('Points required')}><Input inputMode="numeric" value={d.points} disabled={ro} onChange={(e) => set('points', e.target.value.replace(/[^0-9]/g, ''))} data-testid="gr-f-points" placeholder="100" /></Field>
               <Field label={T('Category')}>
