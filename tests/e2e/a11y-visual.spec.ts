@@ -8,6 +8,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`axe: no critical or serious WCAG violations on key screens (${theme})`, async ({ page }) => {
     await openApp(page, '/');
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    // colours change with a short transition: on a busy machine axe could read a tab half-way between the light and dark colours
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
     const report: string[] = [];
     for (const p of PAGES) {
       await go(page, p);
