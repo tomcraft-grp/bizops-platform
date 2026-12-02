@@ -8,13 +8,14 @@ import { supabase } from '../lib/supabase';
 import { toast, useLang } from '../domain/store';
 import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, Select, Textarea } from '../ui/kit';
 import { cx, dateFmt, dateTimeFmt, dayKey, money } from '../lib/util';
+import { moveTypeName, type BookMoveType } from './bookTypes';
 
 export interface CashBalance {
   id: string; code: string; name: string; gl_account_code: string; active: boolean; balance: number; updated_at: string | null;
   has_opening: boolean; txns: number; expense_out: number; ledger: number;
 }
 export interface CashMove {
-  id: string; txn_no: string; txn_type: 'OPENING' | 'EXPENSE' | 'EXPENSE_REVERSAL' | 'ADJUSTMENT'; direction: 'in' | 'out'; amount: number; balance_before: number; balance_after: number;
+  id: string; txn_no: string; txn_type: BookMoveType; direction: 'in' | 'out'; amount: number; balance_before: number; balance_after: number;
   value_date: string; created_at: string; created_by_name: string | null; note: string | null; ref_no: string | null; reversal_of_no: string | null; reversed_by_no: string | null;
   expense: { id: string; expense_no: string | null; description: string; status: string; expense_date: string } | null;
 }
@@ -35,9 +36,6 @@ export const cashBooks = {
   adjust: (wallet: string, direction: 'in' | 'out', amount: number, reason: string, key: string) => rpc<CashMove>('finance_cash_adjust', { p_wallet: wallet, p_direction: direction, p_amount: amount, p_reason: reason, p_key: key }),
 };
 
-const TYPE: Record<CashMove['txn_type'], [string, string]> = {
-  OPENING: ['Opening balance', 'ยอดยกมา'], EXPENSE: ['Expense paid', 'จ่ายค่าใช้จ่าย'], EXPENSE_REVERSAL: ['Expense reversed', 'กลับรายการค่าใช้จ่าย'], ADJUSTMENT: ['Cash count adjustment', 'ปรับยอดตามเงินที่นับได้'],
-};
 const newKey = () => { try { return crypto.randomUUID(); } catch { return `cadj-${Date.now()}-${Math.random().toString(36).slice(2)}`; } };
 
 /** `canManage`: may enter the opening balance and cash-count adjustments (finance manager / owner). The database checks it again. */
@@ -77,7 +75,7 @@ export function CashBooks({ refreshKey = 0, canManage, onOpenExpense }: { refres
           : <Banner tone="good">{T('Cash book check: every balance equals the sum of its movements', 'ตรวจสมุดเงินสด: ยอดคงเหลือทุกกระเป๋าตรงกับผลรวมรายการเคลื่อนไหว')}</Banner>}
         {cur && <Ledger wallet={cur} canManage={!!canManage} refreshKey={refreshKey + tick} onChanged={() => setTick((x) => x + 1)} onOpenExpense={onOpenExpense} />}
       </>}
-      <div className="muted">{T('Only posted cash expenses that name the wallet move its balance (drafts never do). Cash sales are not recorded here yet: count the cash and use "Cash count adjustment".', 'ยอดจะเปลี่ยนเฉพาะรายจ่ายเงินสดที่ลงบัญชีแล้วและระบุกระเป๋านี้ (แบบร่างไม่ตัดยอด) เงินสดจากการขายยังไม่ถูกบันทึกในสมุดนี้ ให้นับเงินแล้วใช้ “ปรับยอดตามเงินที่นับได้”')}</div>
+      <div className="muted">{T('The book counts posted cash expenses that name the wallet (drafts never do) and suppliers paid from it. Cash sales are not recorded here yet: count the cash and use "Cash count adjustment".', 'สมุดนี้นับรายจ่ายเงินสดที่ลงบัญชีแล้วและระบุกระเป๋านี้ (แบบร่างไม่ตัดยอด) และการจ่ายซัพพลายเออร์จากกระเป๋านี้ เงินสดจากการขายยังไม่ถูกบันทึกในสมุดนี้ ให้นับเงินแล้วใช้ “ปรับยอดตามเงินที่นับได้”')}</div>
     </div>
   );
 }
@@ -106,8 +104,8 @@ function Ledger({ wallet, canManage, refreshKey, onChanged, onOpenExpense }: { w
           <tbody>{data.items.map((m) => (
             <tr key={m.id} className={cx(m.expense && onOpenExpense && 'clickable')} onClick={() => m.expense && onOpenExpense?.(m.expense.id)}>
               <td>{dateFmt(m.value_date)}<div className="sub">{dateTimeFmt(m.created_at)}</div></td>
-              <td><span className="row gap-6">{m.direction === 'in' ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}<b>{lang === 'th' ? TYPE[m.txn_type][1] : TYPE[m.txn_type][0]}</b><span className="muted">{m.txn_no}</span></span>
-                <div className="sub">{m.expense ? `${m.expense.expense_no ?? ''} ${m.expense.description}` : m.note}{m.reversal_of_no ? ` · ${T('reverses', 'กลับรายการ')} ${m.reversal_of_no}` : ''}{m.reversed_by_no ? ` · ${T('reversed by', 'ถูกกลับโดย')} ${m.reversed_by_no}` : ''}{m.created_by_name ? ` · ${m.created_by_name}` : ''}</div></td>
+              <td><span className="row gap-6">{m.direction === 'in' ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}<b>{moveTypeName(m.txn_type, lang, { cash: true })}</b><span className="muted">{m.txn_no}</span></span>
+                <div className="sub">{m.expense ? `${m.expense.expense_no ?? ''} ${m.expense.description}` : [m.ref_no, m.note].filter(Boolean).join(" · ")}{m.reversal_of_no ? ` · ${T('reverses', 'กลับรายการ')} ${m.reversal_of_no}` : ''}{m.reversed_by_no ? ` · ${T('reversed by', 'ถูกกลับโดย')} ${m.reversed_by_no}` : ''}{m.created_by_name ? ` · ${m.created_by_name}` : ''}</div></td>
               <td className="num">{m.direction === 'in' ? money(Number(m.amount)) : ''}</td>
               <td className="num">{m.direction === 'out' ? money(Number(m.amount)) : ''}</td>
               <td className={cx('num', Number(m.balance_after) < 0 && 'exp-err')}><b>{money(Number(m.balance_after))}</b></td>
