@@ -15,14 +15,14 @@ export const TH_GETREWARD: Record<string, string> = {
     'ลูกค้าที่เข้าสู่ระบบทุกคนจะเห็นเมนู "แลกรางวัล" และใช้แต้มแลกรางวัลที่เปิดอยู่ได้ แต้มจะถูกหักเมื่อลูกค้ากดยืนยันเท่านั้น',
   'Switch on': 'เปิด',
   'Get Reward is on for customers': 'เปิดให้ลูกค้าแลกรางวัลแล้ว', 'Get Reward is off': 'ปิดการแลกรางวัลแล้ว',
-  'New reward': 'สร้างรางวัล', 'Refresh': 'รีเฟรช',
+  'New reward': 'รางวัลใหม่', 'Refresh': 'รีเฟรช',
   'Total rewards': 'รางวัลทั้งหมด', 'Active rewards': 'รางวัลที่เปิดอยู่', 'Inactive rewards': 'รางวัลที่ปิดอยู่', '{n} drafts': 'ฉบับร่าง {n} รายการ',
   'Redemptions': 'รายการแลก', '{n} points used': 'ใช้ไป {n} แต้ม', 'Pending requests': 'รอดำเนินการ', 'Completed': 'สำเร็จแล้ว',
   'Rewards': 'รางวัล', 'Categories': 'หมวดหมู่',
 
   // rewards list
   'Show': 'แสดง', 'All': 'ทั้งหมด', 'Active': 'เปิดอยู่', 'Inactive': 'ปิดอยู่', 'Drafts': 'ฉบับร่าง', 'Draft': 'ฉบับร่าง', 'Out of stock': 'หมดสต็อก', 'Expired': 'หมดเวลา', 'Starts later': 'ยังไม่เริ่ม',
-  'Search name or reward code': 'ค้นหาชื่อหรือรหัสรางวัล', 'No rewards yet': 'ยังไม่มีรางวัล', 'Nothing matches': 'ไม่พบรายการที่ตรงกัน', 'Create the first one with "New reward".': 'สร้างรางวัลแรกด้วยปุ่ม "สร้างรางวัล"',
+  'Search name or reward code': 'ค้นหาชื่อหรือรหัสรางวัล', 'No rewards yet': 'ยังไม่มีรางวัล', 'Nothing matches': 'ไม่พบรายการที่ตรงกัน', 'Create the first one with "New reward".': 'สร้างรางวัลแรกด้วยปุ่ม "รางวัลใหม่"',
   'Reward': 'รางวัล', 'Category': 'หมวดหมู่', 'Points': 'แต้ม', 'Stock left': 'คงเหลือ', 'Unlimited': 'ไม่จำกัด', 'Redeemed': 'แลกแล้ว', '{n} open': 'ค้าง {n}', 'Status': 'สถานะ', 'Ends': 'สิ้นสุด',
 
   // the form

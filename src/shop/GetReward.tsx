@@ -195,7 +195,7 @@ export function GetRewardView({ onBack }: { onBack: () => void }) {
             </button>
           </div>
 
-          {msg && <p className={cx('gr-msg', msg.tone)} role="alert" data-testid="gr-msg">{msg.text}<button type="button" aria-label={t('gr.close')} onClick={() => setMsg(null)}><X size={14} /></button></p>}
+          {msg && !confirm && <p className={cx('gr-msg', msg.tone)} role="alert" data-testid="gr-msg">{msg.text}<button type="button" aria-label={t('gr.close')} onClick={() => setMsg(null)}><X size={14} /></button></p>}
 
           {tab === 'rewards' && (
             <>
@@ -225,7 +225,7 @@ export function GetRewardView({ onBack }: { onBack: () => void }) {
                             {!r.unlimited && r.stock_left != null && s !== 'sold_out' && <small className="gr-left">{t('gr.left', { n: r.stock_left })}</small>}
                           </span>
                         </button>
-                        <button type="button" className={cx('btn gr-card-btn', s === 'ok' ? 'primary' : 'soft')} onClick={() => (s === 'ok' ? setConfirm(r) : setDetail(r))} data-testid="gr-card-btn">
+                        <button type="button" className={cx('btn gr-card-btn', s === 'ok' ? 'primary' : 'soft')} onClick={() => { setMsg(null); if (s === 'ok') setConfirm(r); else setDetail(r); }} data-testid="gr-card-btn">
                           {s === 'ok' ? t('gr.redeem') : s === 'short' ? t('gr.need', { n: V.shortfall(r.points, on.available) }) : s === 'sold_out' ? t('gr.soldOut') : t('gr.limitReached')}
                         </button>
                       </li>
@@ -290,7 +290,7 @@ export function GetRewardView({ onBack }: { onBack: () => void }) {
             {s === 'sold_out' && <p className="gr-short">{t('gr.err.OUT_OF_STOCK')}</p>}
             {s === 'limit' && <p className="gr-short">{t('gr.err.LIMIT_REACHED')}</p>}
             {s === 'ok'
-              ? <button type="button" className="btn lg primary pt-btn" onClick={() => setConfirm(detail)} data-testid="gr-redeem-this"><Gift size={17} aria-hidden /> {t('gr.redeemThis')}</button>
+              ? <button type="button" className="btn lg primary pt-btn" onClick={() => { setMsg(null); setConfirm(detail); }} data-testid="gr-redeem-this"><Gift size={17} aria-hidden /> {t('gr.redeemThis')}</button>
               : <button type="button" className="btn lg pt-btn" onClick={() => setDetail(null)}>{t('gr.close')}</button>}
           </Sheet>
         );
@@ -310,6 +310,7 @@ export function GetRewardView({ onBack }: { onBack: () => void }) {
             <div className="total"><dt>{t('gr.after')}</dt><dd data-testid="gr-sum-after">{V.afterRedeem(on.available, confirm.points).toLocaleString('en-US')} {t('gr.unit')}</dd></div>
           </dl>
           <p className="pt-note">{t('gr.notYet')}</p>
+          {msg && <p className={cx('gr-msg', msg.tone)} role="alert" data-testid="gr-msg">{msg.text}</p>}
           <div className="sp-sheet-btns">
             <button type="button" className="btn lg pt-btn" aria-disabled={busy} onClick={() => { if (!busy) setConfirm(null); }} data-testid="gr-confirm-cancel">{t('gr.cancel')}</button>
             <button type="button" className="btn lg primary pt-btn" aria-busy={busy} onClick={() => void redeem()} data-testid="gr-confirm-ok">

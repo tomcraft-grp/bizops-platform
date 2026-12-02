@@ -46,7 +46,7 @@ export class FakeRewards {
   sendStep = true;
   points = 0;
   /** the last points movements as rw_my_rewards sends them (newest first) */
-  history: { at: string; points: number; kind: 'earn' | 'reverse' | 'adjust'; note: string | null; order_no: string | null }[] = [];
+  history: { at: string; points: number; kind: 'earn' | 'reverse' | 'adjust' | 'redeem' | 'refund'; note: string | null; order_no: string | null }[] = [];
   /** orders whose payment was reversed (their picks are taken back) */
   private reversed = new Set<string>();
 
