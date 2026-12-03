@@ -39,11 +39,9 @@ export default function FeedbackIssues() {
     listFeedback().then((r) => { if (id === seq.current) { setRows(r); setErr(null); } }).catch((e) => { if (id === seq.current) setErr((e as Error).message); }).finally(() => setLoading(false));
     listNotifications(40).then(setNotes).catch(() => undefined);
   }, []);
-  useEffect(() => {
+  useEffect(() => {                                    // read when the page opens, after every action and on Refresh; no timer (owner's choice 2026-12-04, log volume)
     refresh();
     listStaff().then(setStaff).catch(() => undefined);
-    const i = setInterval(refresh, 30_000);
-    return () => clearInterval(i);
   }, [refresh]);
 
   const staffName = useCallback((id: string | null) => (id ? staff.find((s) => s.id === id)?.display_name || staff.find((s) => s.id === id)?.email || '' : ''), [staff]);   // '' when unknown: the callers fall back to the name stored with the issue

@@ -28,7 +28,7 @@ const TOASTS = collect(SRC, new RegExp("toast\\('error',\\s*tl?\\((?:lang,\\s*)"
 const NOT_SHOWN = [
   /changed: anchor not found/, /changed since this migration was written/, /^numbering swap/, /^customer_app_validate has an unexpected shape/, /^Backfill incomplete/, /^Unmapped SKU domain/, /refusing to renumber/,
   /^Cannot add the event link/, /^an old numbering sequence/, /^Only LINE secrets$/, /must be used within/, /^ExpenseCtx missing$/, /^amount changed$/, /^TOO_MANY$/, /^FAILED$/,
-  /^1: 1$/,
+  /^1: 1$/, /^the (line|tg)-dispatch job is missing$/,
 ];
 const missing = (list: string[]) => list.filter((m) => !THAI.test(m) && !NOT_SHOWN.some((r) => r.test(m)) && !thaiForError(m));
 

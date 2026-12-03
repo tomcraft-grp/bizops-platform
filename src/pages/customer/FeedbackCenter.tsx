@@ -12,11 +12,14 @@ import { Banner, Button, Empty, Field, Input, Select, Textarea } from '../../ui/
 import { AttachmentList, AttachmentPicker, CategoryBadge, StatusBadge } from '../../ui/feedbackParts';
 import { dateFmt, dateTimeFmt } from '../../lib/util';
 
-/** Unread feedback notifications for the signed-in member, refreshed every 30 s (used for the tab badge). */
+/**
+ * Unread feedback notifications for the signed-in member (the tab badge): read only when the member uses feedback, i.e. when the Feedback page opens,
+ * after sending and after marking as read. Nothing when the app opens, no timer (was every 30 s): feedback is for reporting problems, so it asks
+ * Supabase only when somebody uses it (owner's choice 2026-12-04, log volume).
+ */
 export function useFeedbackNotifications(enabled: boolean) {
   const [items, setItems] = useState<FeedbackNotification[]>([]);
   const refresh = useCallback(() => { if (enabled) listNotifications(30).then(setItems).catch(() => undefined); }, [enabled]);
-  useEffect(() => { refresh(); if (!enabled) return; const i = setInterval(refresh, 30_000); return () => clearInterval(i); }, [refresh, enabled]);
   return { items, unread: items.filter((n) => !n.read_at).length, refresh };
 }
 
@@ -34,7 +37,7 @@ export default function FeedbackCenter({ fromArea, notes }: { fromArea: string; 
   const [rows, setRows] = useState<FeedbackIssue[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => { listFeedback().then((r) => { setRows(r); setErr(null); }).catch((e) => setErr((e as Error).message)); }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); notes.refresh(); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening of the page
 
   const openThread = (id: string) => {
     setView({ k: 'thread', id });
