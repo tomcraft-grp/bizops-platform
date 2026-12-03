@@ -9,7 +9,7 @@ import { MAX_QTY, useCart } from './cart';
 import { baht, packLabel } from './format';
 import { useShopLang, useT } from './i18n';
 import { useShopHost } from './nav';
-import { useSettings } from './hooks';
+import { useFreshOnReturn, useSettings } from './hooks';
 import { ErrorBox, errText, itemDescription, ProductCard, ProductImage, Stepper, useAddToCart, useCategoryLabel, useFacets } from './ui';
 
 export function ProductDetail({ sku, onBack, onOpen }: { sku: string; onBack: () => void; onOpen: (sku: string) => void }) {
@@ -33,6 +33,9 @@ export function ProductDetail({ sku, onBack, onOpen }: { sku: string; onBack: ()
     shop.product(sku).then((r) => { if (on) setP(r); }).catch((e) => { if (on) setError(e); });
     return () => { on = false; };
   }, [sku, n]);
+
+  // an open product page is checked again when the customer comes back: switched off meanwhile -> "no longer available" (the order would be refused anyway)
+  useFreshOnReturn(() => { shop.product(sku).then((r) => setP((cur) => (cur === undefined ? cur : r))).catch(() => undefined); });
 
   const back = <button type="button" className="sp-back" onClick={onBack}><ArrowLeft size={18} /> {t('common.back')}</button>;
   if (error) return <div className="sp-page">{back}<ErrorBox message={`${t('common.loadError')} · ${errText(t, error)}`} onRetry={() => setN((x) => x + 1)} /></div>;

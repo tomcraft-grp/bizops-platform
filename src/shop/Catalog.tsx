@@ -6,7 +6,7 @@ import { Banner, Empty } from '../ui/kit';
 import { cx } from '../lib/util';
 import { CatalogPage, NO_BRAND, ShopItem, SortKey, shop } from './api';
 import { EMPTY_FILTER, useShopNav } from './nav';
-import { useDebounced, useSettings } from './hooks';
+import { useDebounced, useFreshOnReturn, useSettings } from './hooks';
 import { useShopLang, useT } from './i18n';
 import { categoryName, ErrorBox, errText, GridSkeleton, ProductCard, useCategoryLabel, useFacets } from './ui';
 import { ProductDetail } from './ProductDetail';
@@ -35,6 +35,16 @@ function useCatalog(f: { q: string; category: string; brand: string; sort: SortK
       .catch((error) => { if (id === req.current) setSt((s) => ({ ...s, loading: false, error })); });
   }, [q, f.category, f.brand, f.sort]);
   useEffect(() => { load(0); }, [load]);
+  // read the list again (as many items as are on screen) without a loading state: a product switched off in the meantime simply disappears
+  const shown = useRef(0);
+  shown.current = st.items.length;
+  const refresh = useCallback(() => {
+    const id = ++req.current;
+    shop.catalog({ search: q, category: f.category, brand: f.brand, sort: f.sort, limit: Math.min(Math.max(PAGE, shown.current), 200), offset: 0 })
+      .then((r: CatalogPage) => { if (id === req.current) setSt({ items: r.items, total: r.total, loading: false, error: null }); })
+      .catch(() => undefined);                                                       // a failed background read keeps what is on screen
+  }, [q, f.category, f.brand, f.sort]);
+  useFreshOnReturn(refresh);
   return { ...st, loadMore: () => load(st.items.length), reload: () => load(0) };
 }
 
