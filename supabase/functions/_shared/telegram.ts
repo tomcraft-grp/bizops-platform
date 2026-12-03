@@ -121,26 +121,37 @@ export function preorderText(p: Record<string, unknown>, card: CardData | null):
 
 // ------------------------------------------------------------------------------------------------ the HTTP client
 export type TgResult = { ok: boolean; status: number; error: string | null; result?: Record<string, unknown> | boolean | null };
-/** Telegram's answer -> what the outbox does with the row. 429 / 5xx / no connection: try again later; anything else is final. */
-export function classify(status: number): 'sent' | 'retry' | 'dead' {
+/** Telegram's answer -> what the outbox does with the row.
+ *  retry     = certainly NOT delivered (no connection was made: status 0; Telegram said "too many requests": 429): send again as usual.
+ *  uncertain = MAYBE delivered (the answer was lost: status -1 = timeout / connection cut after the request went out; 5xx): send again, marked as a repeat.
+ *  dead      = Telegram refused it for good (wrong token, the bot was removed, a bad message): never sent again by itself.
+ *  Telegram has no idempotency key (LINE has X-Line-Retry-Key), so a repeat cannot be prevented, only announced; a repeated card is harmless (first tap wins). */
+export function classify(status: number): 'sent' | 'retry' | 'uncertain' | 'dead' {
   if (status >= 200 && status < 300) return 'sent';
-  if (status === 0 || status === 429 || status >= 500) return 'retry';
+  if (status === 0 || status === 429) return 'retry';
+  if (status === -1 || status >= 500) return 'uncertain';
   return 'dead';
 }
+/** Errors thrown by fetch BEFORE the request reached Telegram (nothing can have been delivered). */
+export const beforeSending = (message: string) => /dns|resolve|lookup|refused|unreachable|connect(?:ion)? (?:error|failed)|tcp connect|certificate|tls handshake|network is unreachable/i.test(message);
+/** The note on a message sent again after an uncertain attempt. */
+export const REPEAT_NOTE = '🔁 ส่งอีกครั้ง: ถ้าเห็นข้อความนี้แล้วข้ามได้';
+export const UNCERTAIN = 'UNCERTAIN';
 export function redact(text: string, secrets: (string | undefined | null)[]): string {
   let out = text;
   for (const s of secrets) if (s && s.length >= 4) out = out.split(s).join('***');
   return out;
 }
-export function telegramClient(token: string, fetchFn: typeof fetch) {
+export function telegramClient(token: string, fetchFn: typeof fetch, timeoutMs = 15_000) {
   async function call(method: string, body: Record<string, unknown>): Promise<TgResult> {
     try {
-      const res = await fetchFn(`${API}/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetchFn(`${API}/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; result?: Record<string, unknown> | boolean; description?: string } | null;
       if (res.ok && json?.ok) return { ok: true, status: res.status, error: null, result: json.result ?? null };
       return { ok: false, status: res.status, error: redact(`HTTP ${res.status}: ${json?.description ?? 'error'}`, [token]) };
     } catch (e) {
-      return { ok: false, status: 0, error: redact(e instanceof Error ? e.message : String(e), [token]) };
+      const m = redact(e instanceof Error ? `${e.name}: ${e.message}` : String(e), [token]);
+      return { ok: false, status: beforeSending(m) ? 0 : -1, error: m };              // -1: the request may have reached Telegram (timeout, cut connection)
     }
   }
   return {

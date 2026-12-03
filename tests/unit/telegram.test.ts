@@ -75,7 +75,7 @@ function dfakes(rows: OutboxRow[], status = 200, over: Partial<DispatchDeps> = {
     secrets: async () => ({ token: TOKEN, dispatch: DSECRET, webhook: WSECRET }),
     claim: async () => { if (claimed) return []; claimed = true; return rows; },
     complete: async (...a) => { done.push(a); },
-    send: async (chat, m) => { sent.push({ chat, text: m.text }); return status === 200 ? { ok: true, status, error: null, result: { message_id: 500 + sent.length } } : { ok: false, status, error: `HTTP ${status}: bot${TOKEN} failed` }; },
+    send: async (chat, m) => { sent.push({ chat, text: m.text }); return status === 200 ? { ok: true, status, error: null, result: { message_id: 500 + sent.length } } : { ok: false, status, error: status <= 0 ? `TimeoutError: bot${TOKEN} timed out` : `HTTP ${status}: bot${TOKEN} failed` }; },
     clearButtons: async (chat, id) => { cleared.push([chat, id]); return { ok: true, status: 200, error: null }; },
     getMe: async () => ({ ok: true, status: 200, error: null, result: { first_name: 'Tom Orders', username: 'tom_orders_bot' } }),
     setWebhook: async () => ({ ok: true, status: 200, error: null, result: true }),
@@ -102,11 +102,33 @@ describe('tg-dispatch', () => {
     expect(f.sent[0].chat).toBe(GROUP); expect(f.done[0]).toEqual([CARD_ID, true, false, null, 501]);
   });
   it('429 / 5xx retry, 400 is final; the token never reaches the log', async () => {
-    for (const [st, retry] of [[429, true], [502, true], [400, false]] as const) {
+    for (const [st, retry] of [[429, true], [502, true], [-1, true], [400, false]] as const) {
       const f = dfakes([row(CARD_ID)], st);
       await handleDispatch(drainReq(), f.deps);
       expect(f.done[0][1]).toBe(false); expect(f.done[0][2]).toBe(retry); expect(String(f.done[0][3])).not.toContain(TOKEN);
     }
+  });
+  it('a lost answer (timeout / cut connection / 5xx) is UNCERTAIN: retried, and the next attempt is marked as a repeat; 429 and "no connection" are retried unmarked', async () => {
+    const f = dfakes([row(CARD_ID)], -1);
+    await handleDispatch(drainReq(), f.deps);
+    expect(f.done[0][1]).toBe(false); expect(f.done[0][2]).toBe(true); expect(String(f.done[0][3])).toMatch(/^UNCERTAIN: /);
+    const g = dfakes([row(CARD_ID, { attempts: 1, last_error: String(f.done[0][3]) })]);
+    await handleDispatch(drainReq(), g.deps);
+    expect(g.sent[0].text).toContain('🔁 ส่งอีกครั้ง');
+    const h = dfakes([row(CARD_ID, { attempts: 1, last_error: 'HTTP 429: Too Many Requests' })]);
+    await handleDispatch(drainReq(), h.deps);
+    expect(h.sent[0].text).not.toContain('🔁');
+    for (const st of [429, 0]) { const k = dfakes([row(CARD_ID)], st); await handleDispatch(drainReq(), k.deps); expect(String(k.done[0][3])).not.toMatch(/^UNCERTAIN/); }
+    const x = dfakes([row(CARD_ID)], 503); await handleDispatch(drainReq(), x.deps); expect(String(x.done[0][3])).toMatch(/^UNCERTAIN/);
+  });
+  it('the client: an error before the request left = 0 (safe), a timeout = -1 (maybe delivered), with a time limit', async () => {
+    const { telegramClient } = await import('../../supabase/functions/_shared/telegram');
+    let signal: AbortSignal | undefined;
+    const refused = telegramClient(TOKEN, (async () => { throw new TypeError('error sending request: tcp connect error: Connection refused'); }) as unknown as typeof fetch);
+    const timeout = telegramClient(TOKEN, (async (_u: string, init: RequestInit) => { signal = init.signal ?? undefined; throw new DOMException('Signal timed out.', 'TimeoutError'); }) as unknown as typeof fetch);
+    expect((await refused.getMe()).status).toBe(0);
+    const t = await timeout.getMe();
+    expect(t.status).toBe(-1); expect(signal).toBeDefined(); expect(String(t.error)).not.toContain(TOKEN);
   });
   it('a card whose order is gone is not sent (dead, NOTHING_TO_SEND)', async () => {
     const f = dfakes([row(CARD_ID, { card: null })]);

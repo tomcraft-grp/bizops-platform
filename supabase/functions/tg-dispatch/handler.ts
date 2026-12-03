@@ -6,12 +6,14 @@
 //   POST {"op":"test"}  with a SUPER_ADMIN's JWT (Settings page) -> {ok, name, username, webhook_ok, pending, error}
 //   POST {"op":"setup"} with a SUPER_ADMIN's JWT -> getMe + setWebhook(tg-webhook, the secret from Vault) -> {ok, name, username, error}
 // The token never appears in a stored error or an answer (redacted).
-import { classify, followUp, orderCard, paymentIssue, preorderText, redact, type TgMessage, type TgResult } from '../_shared/telegram.ts';
+import { classify, followUp, orderCard, paymentIssue, preorderText, redact, REPEAT_NOTE, UNCERTAIN, type TgMessage, type TgResult } from '../_shared/telegram.ts';
 import type { CardData } from '../_shared/lineCards.ts';
 
 export type OutboxRow = {
   id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'preorder'; target_type: 'group' | 'user'; target_id: string; attempts: number;
   card: CardData | null; payload: Record<string, unknown>; cards?: { chat: string; message_id: number }[] | null;
+  /** the error of the previous attempt: one starting with UNCERTAIN means it may have been delivered, so this one is marked as a repeat */
+  last_error?: string | null;
 };
 export interface DispatchDeps {
   secrets(): Promise<{ token: string | null; dispatch: string | null; webhook: string | null }>;
@@ -86,16 +88,19 @@ export async function handleDispatch(req: Request, deps: DispatchDeps): Promise<
     if (rows.length === 0) break;
     for (const row of rows) {
       if (!sec.token) { await deps.complete(row.id, false, true, 'TELEGRAM_NOT_CONFIGURED', null); tally.retried++; continue; }
-      const m = render(row);
+      const first = render(row);
+      const repeat = (row.last_error ?? '').startsWith(UNCERTAIN);
+      const m = first && repeat ? { ...first, text: `${first.text}\n\n<i>${REPEAT_NOTE}</i>` } : first;   // the previous attempt may have arrived: say so
       if (!m) { await deps.complete(row.id, false, false, 'NOTHING_TO_SEND', null); tally.dead++; continue; }
       const r = await deps.send(row.target_id, m);
       const c = r.ok ? 'sent' : classify(r.status);
       const id = r.ok && r.result && typeof r.result === 'object' && typeof (r.result as { message_id?: unknown }).message_id === 'number' ? (r.result as { message_id: number }).message_id : null;
-      await deps.complete(row.id, c === 'sent', c === 'retry', c === 'sent' ? null : hide(r.error ?? `HTTP ${r.status}`), id);
+      const err = c === 'sent' ? null : `${c === 'uncertain' ? UNCERTAIN + ': ' : ''}${hide(r.error ?? `HTTP ${r.status}`)}`;
+      await deps.complete(row.id, c === 'sent', c === 'retry' || c === 'uncertain', err, id);
       if (c === 'sent') {
         tally.sent++;
         for (const card of row.cards ?? []) await deps.clearButtons(card.chat, card.message_id).catch(() => undefined);   // best effort: a card that is too old or gone stays as it is
-      } else if (c === 'retry') tally.retried++; else tally.dead++;
+      } else if (c === 'retry' || c === 'uncertain') tally.retried++; else tally.dead++;
     }
     if (rows.length < BATCH) break;
   }

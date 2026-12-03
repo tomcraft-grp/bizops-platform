@@ -134,7 +134,7 @@ begin
   ), u as (
     update public.tg_outbox o set status = 'sending', updated_at = now() from c where o.id = c.id returning o.*
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'event', u.event, 'target_type', u.target_type, 'target_id', u.target_id, 'attempts', u.attempts,
+  select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'event', u.event, 'target_type', u.target_type, 'target_id', u.target_id, 'attempts', u.attempts, 'last_error', u.last_error,
            'card', case when u.order_id is not null then public.line_card_data(u.order_id) end, 'payload', u.payload,
            'cards', case when u.event = 'order_status' then coalesce((select jsonb_agg(jsonb_build_object('chat', x.target_id, 'message_id', x.message_id))
                      from public.tg_outbox x where x.order_id = u.order_id and x.event in ('order_new', 'slip_new') and x.status = 'sent' and x.message_id is not null), '[]'::jsonb) end)
