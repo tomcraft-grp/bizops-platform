@@ -15,6 +15,8 @@
 --   * Ships DARK: tg_settings.enabled = false, no token, no group. Nothing is queued until a SUPER_ADMIN saves the token, binds a group and switches it on.
 --   * The bot token, the webhook secret and the dispatcher secret are in Vault (names tg_*); no client can read them.
 
+set local lock_timeout = '3s';                                                     -- triggers go on shop_orders and the payment tables: never wait long for them
+
 create extension if not exists pg_net;
 create extension if not exists pg_cron;
 
