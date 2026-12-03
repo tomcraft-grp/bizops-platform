@@ -1,0 +1,38 @@
+// Thai for the Telegram notifications Settings card (src/pages/TelegramSettings.tsx) and its helpers (src/lib/telegramApi.ts). Keys are the English source text.
+// Merged into the dictionary by lib/i18n.ts after the others; an existing key elsewhere wins (the LINE card already translates the shared words).
+export const TH_TELEGRAM: Record<string, string> = {
+  'Telegram notifications': 'แจ้งเตือนผ่าน Telegram',
+  'The same cards as the LINE admin group, in a Telegram group: staff accept, approve or reject orders from either chat. The first tap wins.':
+    'การ์ดเดียวกับกลุ่ม LINE ของแอดมิน แต่ในกลุ่ม Telegram กดรับ อนุมัติ หรือปฏิเสธออเดอร์ได้จากแชทใดก็ได้ ใครกดก่อนคนนั้นได้',
+  'The Telegram part of the database is not installed yet.': 'ฐานข้อมูลส่วน Telegram ยังไม่ได้ติดตั้ง',
+  'Telegram notifications on': 'เปิดแจ้งเตือนผ่าน Telegram',
+  'Telegram is on': 'เปิด Telegram แล้ว', 'Telegram is off': 'ปิด Telegram แล้ว',
+  'Bot token from @BotFather': 'Bot token จาก @BotFather',
+  'Never shown again after saving': 'บันทึกแล้วจะไม่แสดงอีก',
+  'Save token and connect': 'บันทึก token และเชื่อมต่อ',
+  'Connect again': 'เชื่อมต่ออีกครั้ง',
+  'Token saved and bot connected': 'บันทึก token และเชื่อมต่อบอทแล้ว',
+  'Token saved, but the bot could not be connected': 'บันทึก token แล้ว แต่เชื่อมต่อบอทไม่สำเร็จ',
+  'Save the bot token first.': 'บันทึก bot token ก่อน',
+  'Press Connect again: the bot does not send its updates here yet.': 'กด "เชื่อมต่ออีกครั้ง" บอทยังไม่ได้ส่งข้อมูลมาที่ระบบนี้',
+  'Bot {bot} · connected {date}': 'บอท {bot} · เชื่อมต่อเมื่อ {date}',
+  'This does not look like a bot token from @BotFather.': 'ข้อความนี้ไม่ใช่ bot token จาก @BotFather',
+  'Save the bot token and bind the admin group before switching Telegram on.': 'บันทึก bot token และผูกกลุ่มแอดมินก่อนเปิด Telegram',
+  'The bot was removed from the group on {date}. Bind a group again.': 'บอทถูกนำออกจากกลุ่มเมื่อ {date} ผูกกลุ่มใหม่อีกครั้ง',
+  'Add the bot to your Telegram admin group, then send this message in the group within 10 minutes: {cmd}': 'เชิญบอทเข้ากลุ่มแอดมินใน Telegram แล้วส่งข้อความนี้ในกลุ่มภายใน 10 นาที: {cmd}',
+  'My Telegram': 'Telegram ของฉัน',
+  'Signed in as {name}. Every Telegram account linked here can accept orders as this staff account.': 'เข้าสู่ระบบในชื่อ {name} บัญชี Telegram ที่เชื่อมไว้ที่นี่กดรับออเดอร์ในนามบัญชีพนักงานนี้ได้',
+  'Your Telegram is not linked: you cannot act on cards in Telegram yet.': 'ยังไม่ได้เชื่อม Telegram จึงยังกดปุ่มบนการ์ดใน Telegram ไม่ได้',
+  'Add another Telegram account': 'เพิ่มบัญชี Telegram อีกบัญชี',
+  'Link my Telegram': 'เชื่อม Telegram ของฉัน',
+  'Open a private chat with the bot and send it this code within 10 minutes: {code}': 'เปิดแชทส่วนตัวกับบอทแล้วส่งรหัสนี้ภายใน 10 นาที: {code}',
+  'Open the bot in Telegram (sends the code for you)': 'เปิดบอทใน Telegram (ส่งรหัสให้อัตโนมัติ)',
+  'Nobody has linked a Telegram account yet.': 'ยังไม่มีใครเชื่อมบัญชี Telegram',
+  'New order (card with Accept / Accept + approve / Reject)': 'ออเดอร์ใหม่ (การ์ดพร้อมปุ่มรับออเดอร์ / รับ + อนุมัติเงิน / ปฏิเสธ)',
+  'Order accepted or cancelled in LINE or on the web': 'ออเดอร์ถูกรับหรือยกเลิกใน LINE หรือบนเว็บ',
+  'Preorder alerts for the group': 'แจ้งเตือนพรีออเดอร์ในกลุ่ม',
+  'Tell the assigned employee on Telegram about their preorders': 'แจ้งพนักงานที่ได้รับมอบหมายพรีออเดอร์ทาง Telegram',
+  'Quick approve and the reject reasons are the LINE settings above: one rule for both chats. Customers keep getting their messages on LINE.':
+    'อนุมัติเงินด่วนและเหตุผลการปฏิเสธใช้ค่าจากการตั้งค่า LINE ด้านบน (กติกาเดียวกันทั้งสองแชท) ลูกค้ายังได้รับข้อความทาง LINE เหมือนเดิม',
+  'private': 'แชทส่วนตัว',
+};
