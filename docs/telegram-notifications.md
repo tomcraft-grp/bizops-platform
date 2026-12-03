@@ -4,7 +4,7 @@ Every message the LINE admin group gets also goes to a Telegram admin group, wit
 Owner's request: 2026-12-03 ("ทุกอย่างที่ยิงเข้า Line Group ไปที่ Telegram ด้วย", option 1 = the same buttons as LINE).
 Migration `supabase/migrations/20261204100000_telegram_notifications.sql`, rollback `supabase/rollbacks/20261204100000_telegram_notifications_down.sql`, Edge Functions `supabase/functions/tg-webhook/` and `supabase/functions/tg-dispatch/` (shared code `supabase/functions/_shared/telegram.ts`), Settings card `src/pages/TelegramSettings.tsx`.
 
-**Status: built and tested, NOT applied, NOT deployed.** It ships dark: nothing is queued until a SUPER_ADMIN saves the token, binds the group and switches Telegram on.
+**Status: LIVE but OFF (2026-12-04, owner: "อนุญาต").** Migration `20261204100000` applied (dry run first; after-check: every LINE / shop / finance / preorder function md5 unchanged, `line_settings` identical, orders, slips and the LINE queue unchanged, Telegram off). Edge Functions `tg-webhook` and `tg-dispatch` deployed (no JWT check; smoke test: 503 / 401 / 403 without credentials). App: merge `551b902`, dist `e5cd04d` (main), `gh-pages` `73db3b4` (rollback target `be0ded4`, keep `ocr/`), live page byte-identical. Next (owner): Settings → Telegram: token, Connect, group code `/bind`, link staff, switch on.
 
 ## How it works
 
