@@ -34,14 +34,47 @@ describe('callback data', () => {
 });
 
 describe('the order card', () => {
-  it('shows the order like the LINE card, escaped, with the three buttons while new', () => {
+  it('a tidy card: title + number, status + time, customer, how, the items in a quote block with line totals, the money; escaped', () => {
     const m = orderCard(CARD, 'order_new', CARD_ID);
-    expect(m.text).toContain('ออเดอร์ใหม่'); expect(m.text).toContain('ORD-000031'); expect(m.text).toContain('Somchai &lt;script&gt;');
-    expect(m.text).toContain('Mango &amp; Ice × 2'); expect(m.text).toContain('+ อีก 1 รายการ'); expect(m.text).toContain('฿480.00'); expect(m.text).toContain('โอน SCB');
-    const b = buttons(m);
-    expect(b.map((x) => x.text)).toEqual(expect.arrayContaining(['✅ รับออเดอร์', '💸 รับ + อนุมัติเงิน', '❌ ปฏิเสธ', 'ดูรายละเอียด', 'ตรวจสลิป']));
+    expect(m.text.split('\n').slice(0, 2)).toEqual(['<b>🛒 ออเดอร์ใหม่</b>  <code>ORD-000031</code>', '🟡 <b>รอยืนยัน</b>  ·  3 ธ.ค. 14:05']);
+    expect(m.text).toContain('👤 <b>Somchai &lt;script&gt;</b>   📞 0812345678'); expect(m.text).toContain('🏪 รับที่ร้าน');
+    expect(m.text).toContain('<blockquote>2× Mango &amp; Ice  <b>฿320.00</b>\n<i>+ อีก 1 รายการ</i></blockquote>');
+    expect(m.text).toContain('💰 <b>ยอดรวม ฿480.00</b>  ·  3 ชิ้น'); expect(m.text).toContain('🏦 โอน SCB · ✅ แนบสลิปแล้ว · โอน 14:02');
+    expect(m.photo).toBeNull();                                                         // no item picture: a text message
+  });
+  it('the action buttons in pairs, quick approve on its own row, then the links', () => {
+    const rows = orderCard(CARD, 'order_new', CARD_ID).reply_markup!.inline_keyboard.map((r) => r.map((b) => b.text));
+    expect(rows).toEqual([['✅ รับออเดอร์', '❌ ปฏิเสธ'], ['💸 รับ + อนุมัติเงิน'], ['📋 รายละเอียด', '🧾 ตรวจสลิป']]);
+    const b = buttons(orderCard(CARD, 'order_new', CARD_ID));
     expect(b.filter((x) => x.url).every((x) => x.url!.startsWith('https://') && !x.url!.includes('openExternalBrowser'))).toBe(true);
-    expect(b.find((x) => x.text === 'ดูรายละเอียด')!.url).toBe(`https://tomcraft-grp.github.io/bizops-platform/#/shop-admin?order=${ORDER}`);
+    expect(b.find((x) => x.text === '📋 รายละเอียด')!.url).toBe(`https://tomcraft-grp.github.io/bizops-platform/#/shop-admin?order=${ORDER}`);
+  });
+  it('a picture of the first item that has one goes on top (https only); a caption too long for Telegram trims the items', async () => {
+    const pic = 'https://hlvravynjalculvplrxc.supabase.co/storage/v1/object/public/shop-products/FG-000001/a.webp';
+    const withPic = { ...CARD, items: [{ ...CARD.items[0], image: 'http://insecure/x.png' }, { name: 'Lime', qty: 1, price: 160, image: pic }] };
+    expect(orderCard(withPic, 'order_new', CARD_ID).photo).toBe(pic);
+    const { visibleLength, CAPTION_MAX } = await import('../../supabase/functions/_shared/telegram');
+    const many = { ...withPic, items: Array.from({ length: 12 }, (_, i) => ({ name: 'น้ำยา '.repeat(12) + i, qty: 1, price: 100, image: pic })), item_count: 12, more_count: 0 };
+    const m = orderCard(many, 'order_new', CARD_ID);
+    expect(m.photo).toBe(pic); expect(visibleLength(m.text)).toBeLessThanOrEqual(CAPTION_MAX); expect(m.text).toContain('+ อีก 9 รายการ');
+  });
+  it('a photo card: Telegram fetches the link; if it cannot, the picture is uploaded; if that fails too, text. Never a second copy after a lost answer', async () => {
+    const { telegramClient } = await import('../../supabase/functions/_shared/telegram');
+    const calls: string[] = [];
+    // byLink / byUpload: the answer of sendPhoto with a link / with the file
+    const mk = (byLink: number, byUpload = 400, pictureOk = true) => telegramClient(TOKEN, (async (url: string, init?: RequestInit) => {
+      if (url.startsWith('https://a.b/')) { calls.push('download'); return pictureOk ? new Response(new Blob(['RIFF....WEBP'], { type: 'image/webp' }), { status: 200 }) : new Response('no', { status: 404 }); }
+      const method = url.split('/').pop()!; const multipart = init?.body instanceof FormData; calls.push(multipart ? 'sendPhoto(file)' : method);
+      const st = method === 'sendPhoto' ? (multipart ? byUpload : byLink) : 200;
+      return new Response(JSON.stringify(st === 200 ? { ok: true, result: { message_id: method === 'sendMessage' ? 10 : 9 } } : { ok: false, description: 'Bad Request: wrong type of the web page content' }), { status: st });
+    }) as unknown as typeof fetch);
+    const card = { text: 'x', photo: 'https://a.b/p.webp' };
+    expect((await mk(200).send('-1', card)).result).toEqual({ message_id: 9 }); expect(calls).toEqual(['sendPhoto']);
+    calls.length = 0; expect((await mk(400, 200).send('-1', card)).result).toEqual({ message_id: 9 }); expect(calls).toEqual(['sendPhoto', 'download', 'sendPhoto(file)']);
+    calls.length = 0; expect((await mk(400, 400).send('-1', card)).result).toEqual({ message_id: 10 }); expect(calls).toEqual(['sendPhoto', 'download', 'sendPhoto(file)', 'sendMessage']);
+    calls.length = 0; expect((await mk(400, 400, false).send('-1', card)).result).toEqual({ message_id: 10 }); expect(calls).toEqual(['sendPhoto', 'download', 'sendMessage']);
+    calls.length = 0; expect((await mk(502).send('-1', card)).ok).toBe(false); expect(calls).toEqual(['sendPhoto']);
+    calls.length = 0; expect((await mk(400, 502).send('-1', card)).ok).toBe(false); expect(calls).toEqual(['sendPhoto', 'download', 'sendPhoto(file)']);
   });
   it('no quick approve when the database says no; no action buttons once decided; a slip card says so', () => {
     expect(buttons(orderCard({ ...CARD, quick: { ok: false, why: 'OVER_CAP' } }, 'order_new', CARD_ID)).map((x) => x.text)).not.toContain('💸 รับ + อนุมัติเงิน');
@@ -52,12 +85,13 @@ describe('the order card', () => {
   it('a pinned delivery gets the map buttons (Google Maps links only)', () => {
     const d = { ...CARD, fulfilment: 'delivery' as const, delivery: { maps_url: 'https://www.google.com/maps/search/?api=1&query=13,100', directions_url: 'https://evil.example/x', straight_m: 4800, route_m: null, route_s: null, recipient_name: 'Somchai <script>', recipient_phone: '0812345678' } };
     const b = buttons(orderCard(d, 'order_new', CARD_ID));
-    expect(b.find((x) => x.text.includes('ดูแผนที่'))!.url).toBe('https://www.google.com/maps/search/?api=1&query=13,100');
+    expect(b.find((x) => x.text.includes('แผนที่'))!.url).toBe('https://www.google.com/maps/search/?api=1&query=13,100');
     expect(b.some((x) => x.text.includes('เส้นทาง'))).toBe(false);
+    expect(orderCard(d, 'order_new', CARD_ID).text).toContain('🚚 จัดส่ง · เส้นตรง 4.8 กม.');
   });
   it('a follow-up says who and through which chat', () => {
-    expect(followUp({ order_no: 'ORD-1', status: 'confirmed', by: 'Adm', at: '2026-12-03T07:05:00Z', via: 'line' }).text).toBe('<b>✅ ORD-1 รับแล้วโดย Adm · 14:05 (ทาง LINE)</b>');
-    expect(followUp({ order_no: 'ORD-1', status: 'cancelled', by: 'Adm', at: '2026-12-03T07:05:00Z', reason: 'สินค้าหมด', via: 'web' }).text).toContain('เหตุผล: สินค้าหมด');
+    expect(followUp({ order_no: 'ORD-1', status: 'confirmed', by: 'Adm', at: '2026-12-03T07:05:00Z', via: 'line' }).text).toBe('✅ <b>รับออเดอร์แล้ว</b>  <code>ORD-1</code>\n👤 Adm · 14:05 น. · ผ่าน LINE');
+    expect(followUp({ order_no: 'ORD-1', status: 'cancelled', by: 'Adm', at: '2026-12-03T07:05:00Z', reason: 'สินค้าหมด', via: 'web' }).text).toContain('📝 เหตุผล: สินค้าหมด');
   });
   it('the sentences after a tap name Telegram, not LINE', () => { expect(sayResult({ result: 'not_linked' })).toBe('บัญชี Telegram นี้ยังไม่ได้เชื่อมกับระบบ'); });
   it('web() keeps https links and drops the LINE browser marker', () => {
@@ -138,7 +172,7 @@ describe('tg-dispatch', () => {
   it('a follow-up takes the buttons off the cards of that order', async () => {
     const f = dfakes([row(CARD_ID, { event: 'order_status', card: null, payload: { order_no: 'ORD-1', status: 'confirmed', by: 'A', at: '2026-12-03T07:05:00Z', via: 'line' }, cards: [{ chat: GROUP, message_id: 77 }] })]);
     await handleDispatch(drainReq(), f.deps);
-    expect(f.sent[0].text).toContain('รับแล้วโดย A'); expect(f.cleared).toEqual([[GROUP, 77]]);
+    expect(f.sent[0].text).toContain('รับออเดอร์แล้ว'); expect(f.sent[0].text).toContain('👤 A'); expect(f.cleared).toEqual([[GROUP, 77]]);
   });
   it('Connect / Test only for a Super Admin; Connect sets the webhook with the Vault secret', async () => {
     const calls: [string, string][] = [];
@@ -218,7 +252,8 @@ describe('tg-webhook', () => {
     await handleWebhook(hook({ update_id: 11, message: { message_id: 2, chat: { id: Number(GROUP), type: 'supergroup', title: 'Shop admins' }, from: { id: 7003 }, text: '/bind@tom_orders_bot 654321' } }), f.deps);
     await handleWebhook(hook({ update_id: 12, message: { message_id: 3, chat: { id: Number(GROUP), type: 'supergroup' }, from: { id: 7003 }, text: 'ส่งของ 123456 ชิ้น' } }), f.deps);
     expect(f.redeemed).toEqual([['7001', 'Adm One', '123456', null], ['7003', 'Shop admins', '654321', GROUP]]);
-    expect(f.sent.map((s) => s.text)).toEqual([expect.stringContaining('เชื่อมบัญชีเรียบร้อย'), 'ผูกกลุ่มนี้เรียบร้อย ออเดอร์ใหม่จะแจ้งในกลุ่มนี้']);
+    expect(f.sent.map((s) => s.text)).toEqual([expect.stringContaining('เชื่อมบัญชีเรียบร้อย'), '✅ <b>ผูกกลุ่มนี้เรียบร้อย</b>\nออเดอร์ใหม่จะแจ้งในกลุ่มนี้']);
+    expect(f.sent[0].text).not.toContain('<script');                                   // names are escaped (sent as HTML)
   });
   it('the bot removed from the group unbinds it; a supergroup move keeps it', async () => {
     const left: string[] = []; const moved: string[][] = [];

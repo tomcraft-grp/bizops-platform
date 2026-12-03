@@ -9,7 +9,7 @@
 //     in a private chat (links that Telegram account to the staff account that made the code);
 //   * the bot removed from a group, a group that became a supergroup (Telegram gives it a new id).
 // Who tapped = from.id, trusted because only Telegram knows the webhook secret. What that person may do is decided by the database, never here.
-import { parseCallback, quickAsk, reasons, sayResult, type TgMessage, type TgResult } from '../_shared/telegram.ts';
+import { esc, parseCallback, quickAsk, reasons, sayResult, type TgMessage, type TgResult } from '../_shared/telegram.ts';
 import { orderUrl, type ActResult } from '../_shared/lineCards.ts';
 
 export interface WebhookDeps {
@@ -73,12 +73,12 @@ async function handleUpdate(u: Update, deps: WebhookDeps): Promise<void> {
         return;
       }
       const r = await deps.redeem(String(m.from.id), nameOf(m.from), code, null);
-      await deps.send(String(m.chat.id), { text: r.result === 'linked' ? `เชื่อมบัญชีเรียบร้อย: ${r.name ?? ''} จะกดรับออเดอร์จากการ์ดในกลุ่มได้แล้ว` : codeError(r.result) });
+      await deps.send(String(m.chat.id), { text: r.result === 'linked' ? `✅ เชื่อมบัญชีเรียบร้อย: <b>${esc(r.name ?? '')}</b>\nกดรับออเดอร์จากการ์ดในกลุ่มได้แล้ว` : codeError(r.result) });
     } else if (isGroup(m.chat)) {
       const code = /^\/bind(?:@\w+)?\s+([0-9]{6})$/.exec(text)?.[1];
       if (!code) return;                                                         // ordinary chat in the group
       const r = await deps.redeem(String(m.from.id), m.chat.title ?? null, code, String(m.chat.id));
-      await deps.send(String(m.chat.id), { text: r.result === 'group_bound' ? 'ผูกกลุ่มนี้เรียบร้อย ออเดอร์ใหม่จะแจ้งในกลุ่มนี้' : codeError(r.result) });
+      await deps.send(String(m.chat.id), { text: r.result === 'group_bound' ? '✅ <b>ผูกกลุ่มนี้เรียบร้อย</b>\nออเดอร์ใหม่จะแจ้งในกลุ่มนี้' : codeError(r.result) });
     }
     return;
   }
@@ -105,7 +105,7 @@ async function handleUpdate(u: Update, deps: WebhookDeps): Promise<void> {
   if (r.result === 'done' || r.result === 'already_done') {
     await deps.answer(q.id, said);
     if (msgId) await deps.clearButtons(where, msgId).catch(() => undefined);    // this card (or the confirm / reasons message) has nothing left to press
-    if (r.result === 'done') await deps.send(where, { text: said }, msgId);
+    if (r.result === 'done') await deps.send(where, { text: esc(said) }, msgId);              // sent as HTML: a name with < or & must not break it
     return;
   }
   await deps.answer(q.id, said, true);                                            // not linked, not allowed, refused: a pop-up only the tapper sees
