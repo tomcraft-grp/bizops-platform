@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, Boxes, Calculator, ChefHat, ChevronsLeft, ChevronsRight, CircleUser, Factory, FileImage, Gift, Heart, LayoutDashboard, Layers, Languages, LineChart, Lock, LogOut, Menu, Monitor, Moon,
@@ -21,22 +21,27 @@ import { useAuth } from '../auth/AuthProvider';
 import { DEMO_SEED } from '../domain/demo';
 import { BrandMark } from './Brand';
 import { BRAND } from '../brand';
-import { listNotifications } from '../lib/feedbackApi';
+import { listNotifications, onFeedbackRead } from '../lib/feedbackApi';
 import { useOtherTabs } from './tabGuard';
 import { LocalDbBlocked, LocalDbSaveWarning } from './LocalDbStatus';
 import { ErrorBoundary } from './ErrorBoundary';
 
-/** Unread feedback notifications of the signed-in person (status changes and replies on issues they reported or handle), checked every minute. */
-function useFeedbackUnread(enabled: boolean): number {
+/**
+ * Unread feedback notifications of the signed-in person (status changes and replies on issues they reported or handle): read when the bell is opened,
+ * when notifications are marked as read (the Feedback page reads its own), and every 3 hours while the page is on screen, so the red dot can still appear
+ * by itself. Nothing at sign-in, nothing while the tab is hidden. It was every minute, hidden tab or not (~1,080 of ~2,500 Supabase API log lines a day);
+ * owner's choice 2026-12-04 (log volume): "only when used", "every 3 hours is fine".
+ */
+const FEEDBACK_BELL_EVERY_MS = 3 * 60 * 60_000;
+function useFeedbackUnread(enabled: boolean): { n: number; check: () => void } {
   const [n, setN] = useState(0);
+  const check = useCallback(() => { if (enabled) listNotifications(50).then((r) => setN(r.filter((x) => !x.read_at).length)).catch(() => undefined); }, [enabled]);
   useEffect(() => {
-    if (!enabled) return undefined;
-    const load = () => { listNotifications(50).then((r) => setN(r.filter((x) => !x.read_at).length)).catch(() => undefined); };
-    load();
-    const i = setInterval(load, 60_000);
-    return () => clearInterval(i);
-  }, [enabled]);
-  return n;
+    const off = onFeedbackRead(check);
+    const i = setInterval(() => { if (document.visibilityState === 'visible') check(); }, FEEDBACK_BELL_EVERY_MS);
+    return () => { off(); clearInterval(i); };
+  }, [check]);
+  return { n, check };
 }
 
 interface NavItem { to: string; label: string; icon: ReactNode; perm: string; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low' }
@@ -114,7 +119,7 @@ export function Shell() {
     void syncSkus();
     return startSkuSyncWatch();
   }, [signedIn, canSyncSkus, dbBlocked]);
-  const feedbackUnread = useFeedbackUnread(!DEMO_SEED && signedIn);
+  const { n: feedbackUnread, check: checkFeedback } = useFeedbackUnread(!DEMO_SEED && signedIn);
   // store credit sales -> central invoices, and what those invoices still owe (does nothing without the migration or a finance role)
   useCentralArSync(!DEMO_SEED && !dbBlocked && signedIn && hasPerm(perms, 'receivables:view'));
   // supplier payments and POS transfers made on this device -> the central bank book (does nothing when there is nothing waiting)
@@ -168,7 +173,7 @@ export function Shell() {
           </select>
           <Button variant="ghost" icon onClick={() => setLang(lang === 'th' ? 'en' : 'th')} title={lang === 'th' ? 'Switch to English' : 'สลับเป็นภาษาไทย'} aria-label="Switch language"><Languages size={18} /></Button>
           <Button variant="ghost" icon onClick={() => setTheme(ui.theme === 'dark' ? 'light' : ui.theme === 'light' ? 'system' : 'dark')} title={t(lang, 'Theme: {theme}', { theme: t(lang, ui.theme) })} aria-label={t(lang, 'Toggle theme')}>{ui.theme === 'dark' ? <Moon size={18} /> : ui.theme === 'light' ? <Sun size={18} /> : <Monitor size={18} />}</Button>
-          <Popover width={340} trigger={(_o, tg) => <Button variant="ghost" icon onClick={tg} aria-label={t(lang, 'Notifications')} style={{ position: 'relative' }}><Bell size={18} />{alerts.total + feedbackUnread > 0 && <span style={{ position: 'absolute', top: 3, right: 3, width: 8, height: 8, borderRadius: 4, background: 'var(--crit)' }} />}</Button>}>
+          <Popover width={340} trigger={(open, tg) => <Button variant="ghost" icon onClick={() => { if (!open) checkFeedback(); tg(); }} aria-label={t(lang, 'Notifications')} style={{ position: 'relative' }}><Bell size={18} />{alerts.total + feedbackUnread > 0 && <span style={{ position: 'absolute', top: 3, right: 3, width: 8, height: 8, borderRadius: 4, background: 'var(--crit)' }} />}</Button>}>
             {(close) => <Notifications close={close} feedbackUnread={feedbackUnread} />}
           </Popover>
           <Popover width={300} trigger={(_o, tg) => <button className="user-chip" onClick={tg} aria-label={t(lang, 'Account menu — signed in as {email}', { email: profile?.email ?? '' })}><Avatar name={profile?.display_name || profile?.email || '?'} color={user.color} /><span className="nm" style={{ fontWeight: 600, fontSize: 13 }}>{((DEMO_SEED ? user.name : '') || profile?.display_name || profile?.email || '').split(' ')[0].split('@')[0]}</span></button>}>

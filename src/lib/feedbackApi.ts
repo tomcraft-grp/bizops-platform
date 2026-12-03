@@ -5,7 +5,6 @@
 // widen access: a customer who edits the URL or calls these functions directly still sees only their own issues.
 import { supabase } from './supabase';
 import { translateInBrowser, translatorState } from './feedbackTranslate';
-
 declare const __APP_VERSION__: string | undefined;
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 
@@ -362,6 +361,16 @@ export async function listNotifications(limit = 30): Promise<FeedbackNotificatio
 export async function markNotificationsRead(ids?: string[]): Promise<void> {
   const { error } = await supabase.rpc('feedback_mark_read', { p_ids: ids ?? null });
   fail(error);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(FEEDBACK_READ_EVENT));   // the back-office bell (it has no timer) reads again
+}
+
+/** Fired after notifications are marked as read on any screen, so the bell's count follows without polling. */
+export const FEEDBACK_READ_EVENT = 'app:feedback-read';
+/** Calls `cb` whenever notifications are marked as read; returns the unsubscribe. */
+export function onFeedbackRead(cb: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  window.addEventListener(FEEDBACK_READ_EVENT, cb);
+  return () => window.removeEventListener(FEEDBACK_READ_EVENT, cb);
 }
 
 /** CSV (UTF-8 with BOM, so Excel shows Thai correctly) of the given issues. */
