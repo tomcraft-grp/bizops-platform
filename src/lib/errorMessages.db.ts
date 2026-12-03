@@ -112,6 +112,8 @@ export const CODE_MESSAGES: Record<string, Pair> = {
   KEY_REUSED: ['This request was already used for something else. Refresh the page and try again.', 'คำขอนี้ถูกใช้กับรายการอื่นแล้ว กรุณารีเฟรชหน้าแล้วลองใหม่'],
   LIMIT_REACHED: ['The limit has been reached.', 'ถึงจำนวนสูงสุดที่กำหนดแล้ว'],
   LINE_NOT_READY: ['The LINE connection is not set up yet.', 'ยังตั้งค่าการเชื่อมต่อ LINE ไม่ครบ'],
+  TG_NOT_READY: ['The Telegram connection is not set up yet.', 'ยังตั้งค่าการเชื่อมต่อ Telegram ไม่ครบ'],
+  INVALID_TOKEN: ['This is not a valid bot token.', 'bot token ไม่ถูกต้อง'],
   MESSAGE_REQUIRED: ['Write a message to the customer.', 'ต้องเขียนข้อความถึงลูกค้า'],
   MESSAGE_TOO_LONG: ['The message is too long.', 'ข้อความยาวเกินไป'],
   NETWORK: ['The connection failed. Try again.', 'การเชื่อมต่อมีปัญหา กรุณาลองใหม่'],
@@ -252,6 +254,10 @@ export const DB_MESSAGES: Pair[] = [
   ['the limits do not fit together (smallest <= largest <= daily, at most 100 pending, 90 days)', 'ค่าที่ตั้งไม่สอดคล้องกัน (ขั้นต่ำ ≤ สูงสุดต่อครั้ง ≤ สูงสุดต่อวัน, รอตอบรับได้ไม่เกิน 100 รายการ, หมดอายุไม่เกิน 90 วัน)'],
   ['transfers_enabled is on or off', 'การเปิดโอนแต้มต้องเป็นเปิดหรือปิด'],
   ['BAD_FIELD: {1} cannot be changed here', 'ค่า {1} แก้ไขจากหน้านี้ไม่ได้'],
+  // ---- Telegram notifications (20261204100000_telegram_notifications.sql)
+  ['Only Telegram secrets', 'เก็บได้เฉพาะรหัสลับของ Telegram'],
+  ['TG_NOT_READY: save the bot token and bind the admin group first', 'บันทึก bot token และผูกกลุ่มแอดมินก่อนเปิด Telegram'],
+  ['INVALID_TOKEN: this does not look like a bot token from @BotFather', 'ข้อความนี้ไม่ใช่ bot token จาก @BotFather'],
   // ---- Get Reward (20261203120000_get_reward.sql)
   ['A redemption is never deleted', 'รายการแลกรางวัลลบไม่ได้'],
   ['The customer, the reward, the points and the codes of a redemption cannot be changed', 'ลูกค้า รางวัล แต้ม และรหัสของรายการแลกรางวัลแก้ไขไม่ได้'],

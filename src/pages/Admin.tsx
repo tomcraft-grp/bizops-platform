@@ -13,6 +13,7 @@ import { audit } from '../domain/core';
 import { t as tl } from '../lib/i18n';
 import { BRAND } from '../brand';
 import { LineSettingsCard } from './LineSettings';
+import { TelegramSettingsCard } from './TelegramSettings';
 
 // ================= Team & access =================
 export function Team() {
@@ -152,6 +153,7 @@ function SettingsInner() {
         </Card>
       </div>
       <div className="mt16"><LineSettingsCard /></div>
+      <div className="mt16"><TelegramSettingsCard /></div>
     </>
   );
 }

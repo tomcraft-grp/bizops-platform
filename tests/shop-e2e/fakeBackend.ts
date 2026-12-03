@@ -11,6 +11,7 @@ import { FakeReview } from './fakeReview';
 import { FakeRewards } from './fakeRewards';
 import { FakeLine } from './fakeLine';
 import { FakeTransfers } from './fakeTransfers';
+import { FakeTelegram } from './fakeTelegram';
 import { FakeGetReward } from './fakeGetReward';
 import { FakePreorders } from './fakePreorders';
 import { FakeDelivery } from './fakeDelivery';
@@ -51,6 +52,8 @@ export class FakeShop {
   ln = new FakeLine(this);
   /** customer-to-customer points transfers and their staff audit (fakeTransfers.ts) */
   tr = new FakeTransfers(this);
+  /** Settings → Telegram notifications (fakeTelegram.ts) */
+  tg = new FakeTelegram(this);
   /** Get Reward: the reward catalogue, redemptions, refunds and the staff page (fakeGetReward.ts) */
   gr = new FakeGetReward(this);
   /** preorders: the slot calendar, capacity, the change window, the checklist, notices and the staff screens (fakePreorders.ts) */
@@ -260,7 +263,7 @@ export class FakeShop {
       }
       case 'finance_role': return this.w.role;
       case 'finance_staff': return null;
-      default: { const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
+      default: { const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
     }
   }
 
@@ -442,6 +445,7 @@ export class FakeShop {
         const name = p.slice('/functions/v1/'.length);
         this.invokes.push({ name, body });
         if (name === 'line-dispatch') return json(route, this.ln.test());
+        if (name === 'tg-dispatch') return json(route, this.tg.dispatch(body));
         if (name !== 'slip-analyze') return json(route, { error: `Unknown function ${name}` }, 404);
         const answer = this.rv.analyze(body);                                          // the staff dashboard specs read this record too
         if (this.invokeMode === 'hang') await this.gate;                               // never answers (until the test opens the gate)
