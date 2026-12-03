@@ -6,9 +6,9 @@ import { wallet } from '../wallet/api';
 import { Banner, Empty } from '../ui/kit';
 import { TransferHomeBanner } from './PointTransfer';
 import { useAuth } from '../auth/AuthProvider';
-import { HomeData, SortKey, shop } from './api';
+import { clearShopCache, HomeData, SortKey, shop } from './api';
 import { baht } from './format';
-import { useSettings } from './hooks';
+import { useFreshOnReturn, useSettings } from './hooks';
 import { useShopLang, useT } from './i18n';
 import { EMPTY_FILTER, useShopHost, useShopNav } from './nav';
 import { categoryName, ErrorBox, errText, ProductCard, ProductImage, useCategoryLabel, useFacets } from './ui';
@@ -20,7 +20,7 @@ export function ShopHome() {
   const host = useShopHost();
   const { profile, session } = useAuth();
   const settings = useSettings();
-  const { facets } = useFacets();
+  const { facets, reload: reloadFacets } = useFacets();
   const label = useCategoryLabel(facets);
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -37,6 +37,9 @@ export function ShopHome() {
     wallet.summary().then((r) => { if (on) setBalance(r.balance); }).catch(() => undefined);
     return () => { on = false; };
   }, [n]);
+
+  // the home rails (featured / newest / popular) and the categories are read again when the customer comes back to an app left open: a product switched off meanwhile disappears
+  useFreshOnReturn(() => { clearShopCache(); setN((x) => x + 1); reloadFacets(); });
 
   const name = profile?.display_name || (session?.user.user_metadata as { display_name?: string } | undefined)?.display_name || '';
   const openProduct = (sku: string) => { useShopNav.getState().openProduct(sku); host.goTab('shop'); };

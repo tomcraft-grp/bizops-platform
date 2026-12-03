@@ -37,6 +37,30 @@ export function useQuote(lines: CartLine[], fulfilment: Fulfilment) {
   return { ...st, refresh };
 }
 
+/** How old a product list on screen may get before it is read again. */
+export const FRESH_MS = 30_000;
+/**
+ * Keeps a product screen current. The customer app often stays open for hours in the background (inside LINE): without this a product staff switched
+ * off (or a changed price or picture) would stay on screen until the app is closed. `refresh` runs (silently: the screen keeps what it shows meanwhile)
+ *   - when the customer comes back to the app (visibilitychange / focus / pageshow) and the data is older than `staleMs`,
+ *   - every `everyMs` while the page stays visible.
+ * Ordering is safe either way: the server checks every SKU again when the order is placed.
+ */
+export function useFreshOnReturn(refresh: () => void, staleMs = FRESH_MS, everyMs = 120_000) {
+  const last = useRef(Date.now());
+  const fn = useRef(refresh);
+  fn.current = refresh;
+  useEffect(() => {
+    const run = () => { last.current = Date.now(); fn.current(); };
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - last.current >= staleMs) run(); };
+    const tick = setInterval(() => { if (document.visibilityState === 'visible') run(); }, everyMs);
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    window.addEventListener('pageshow', back);
+    return () => { clearInterval(tick); document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); window.removeEventListener('pageshow', back); };
+  }, [staleMs, everyMs]);
+}
+
 /** A value that follows `v` after it has been still for `ms` (search boxes). */
 export function useDebounced<T>(v: T, ms = 300): T {
   const [d, setD] = useState(v);
