@@ -36,6 +36,7 @@ import Finance from './pages/Finance';
 import ExpensesPage from './expenses/ExpensesPage';
 import ShopAdmin from './shop/ShopAdmin';
 import PreordersPage from './preorders/PreordersPage';
+import DepositsPage from './deposits/DepositsPage';
 import PrepBoard from './preorders/PrepBoard';
 import PaymentsAdmin from './wallet/PaymentsAdmin';
 import Login from './pages/auth/Login';
@@ -108,6 +109,7 @@ export default function App() {
             <Route path="orders" element={<G perm="orders:view"><Orders /></G>} />
             <Route path="shop-admin" element={<G perm="orders:view"><ShopAdmin /></G>} />
             <Route path="preorders" element={<G perm="orders:view"><PreordersPage /></G>} />
+            <Route path="deposits" element={<G perm="orders:view"><DepositsPage /></G>} />
             <Route path="prep" element={<G perm="orders:view"><PrepBoard /></G>} />
             <Route path="channels" element={<G perm="channels:view"><Channels /></G>} />
             <Route path="kds" element={<G perm="kds:view"><KDS /></G>} />

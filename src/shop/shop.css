@@ -510,3 +510,6 @@ div.wl-card .wl-no { user-select: all; }
 .sp-updates li { display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; border-left: 3px solid var(--brand); background: var(--surface-3); border-radius: 0 10px 10px 0; font-size: 14px; }
 .sp-order-pickup { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; color: var(--brand-text, var(--brand)); }
 @media (prefers-reduced-motion: reduce) { .sp-days { scroll-behavior: auto; } }
+/* goods deposits on the orders tab (MyDeposits.tsx) */
+.sp-deposits { margin-bottom: 12px; }
+.sp-deposit-lines { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }

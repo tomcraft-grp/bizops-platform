@@ -72,6 +72,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/payments': { page: 'Payments & wallet', module: 'receivables', feature: 'payments-wallet' },
   '/shop-admin': { page: 'Online shop', module: 'orders', feature: 'online-shop' },
   '/preorders': { page: 'Preorders', module: 'orders', feature: 'preorders' },
+  '/deposits': { page: 'Goods deposits', module: 'orders', feature: 'goods-deposits' },
   '/prep': { page: 'Pickup prep', module: 'orders', feature: 'preorders' },
   '/members': { page: 'LINE members', module: 'customers', feature: 'line-members' },
   '/dev-app': { page: 'DEV APP Customer', module: 'devapp' },

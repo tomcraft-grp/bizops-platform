@@ -20,6 +20,7 @@ import { useSettings } from './hooks';
 import { PreorderPanel } from './Preorder';
 import { pickupLabel } from './preorderView';
 import { DeliveryBlock } from './geo/DeliveryBlock';
+import { MyDeposits } from './MyDeposits';
 
 const FILTERS: OrderFilter[] = ['all', 'preorder', 'unpaid', 'to_ship', 'to_receive', 'done', 'cancelled'];
 const PAGE = 20;
@@ -52,6 +53,8 @@ function OrderList({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <div className="sp-page">
       <h2 className="sp-h2">{t('ord.title')}</h2>
+      {/* goods the customer left with the shop (shown only when there are any); read once when the tab opens */}
+      <MyDeposits />
       <div className="sp-chips" role="tablist">
         {FILTERS.filter((f) => f !== 'preorder' || settings?.preorder_enabled === true || filter === 'preorder').map((f) => <button key={f} type="button" role="tab" aria-selected={filter === f} className={cx(filter === f && 'on')} onClick={() => setFilter(f)}>{t(`ord.f.${f}` as K)}</button>)}
       </div>
