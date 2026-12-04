@@ -9,6 +9,7 @@ import { promptPayPayload } from '../../src/lib/promptpay';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
 import { chosen, methodFold, openFold, openMethods, pickMethod } from './methods';
+import { fillSlipTime } from './slipTime';
 
 const t = (k: K, v?: Record<string, string | number>) => tr('th', k, v);
 const SHOTS = process.env.SHOP_SHOTS ?? 'test-results/shop';
@@ -30,7 +31,7 @@ async function toCheckout(page: Page, sku = 'FG-000001') {
   await expect(methodFold(page)).toBeVisible();
 }
 async function attach(page: Page, name = 'slip.png') {
-  await slipSec(page).locator('input[type=file]').setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) });
+  await slipSec(page).locator('input[type=file]').setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) }); await fillSlipTime(page);
   await expect(page.getByTestId('slip-preview')).toBeVisible();
 }
 /** what a banking app reads from the QR that is on the screen */

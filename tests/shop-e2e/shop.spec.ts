@@ -4,6 +4,7 @@ import { defaultLayout } from '../../src/devapp/schema';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
 import { openFold, pickMethod } from './methods';
+import { fillSlipTime } from './slipTime';
 
 const t = (k: K, v?: Record<string, string | number>) => tr('th', k, v);
 const SHOTS = process.env.SHOP_SHOTS ?? 'test-results/shop';
@@ -14,7 +15,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function attachSlip(page: Page) {
   if (await page.getByTestId('slip-section').count() === 0) return;
   if (await page.getByTestId('slip-preview').count() > 0) return;                              // already attached (a retry keeps the same slip)
-  await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) });
+  await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) }); await fillSlipTime(page);
   await expect(page.getByTestId('slip-preview')).toBeVisible();
 }
 
@@ -304,7 +305,7 @@ test.describe('checkout and payment', () => {
     await page.screenshot({ path: `${SHOTS}/payment-mobile.png`, fullPage: true });
 
     // slip: choosing a picture only shows a preview; nothing is sent until the customer confirms
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-preview')).toBeVisible();
     expect(fake.count('finance_submit_evidence')).toBe(0);
     await page.getByRole('button', { name: /Submit this slip|ส่งสลิปนี้/ }).click();

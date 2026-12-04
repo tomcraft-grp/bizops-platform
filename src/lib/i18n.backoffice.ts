@@ -1015,6 +1015,7 @@ export const TH_BACKOFFICE: Record<string, string> = {
   'No slip file (recorded by staff)': 'ไม่มีไฟล์สลิป (พนักงานบันทึกเอง)',
   'Open the PDF slip': 'เปิดสลิป PDF',
   'Customer claims': 'ลูกค้าแจ้งว่า',
+  'The time the customer entered ({c}) does not match the time on the slip ({s}): {n} minutes apart.': 'เวลาที่ลูกค้ากรอก ({c}) ไม่ตรงกับเวลาในสลิป ({s}) ต่างกัน {n} นาที',
   'Other payments on this invoice': 'การชำระอื่นของใบแจ้งหนี้นี้',
   'Confirmed, waiting to be posted': 'ยืนยันแล้ว รอลงรายการ',
   'AI reading': 'AI อ่านสลิป',

@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { POINTS_D } from './i18n.points';
 import { GETREWARD_D } from './i18n.getreward';
 import { PREORDER_D } from './i18n.preorder';
+import { DEPOSITS_D } from './i18n.deposits';
 import { DELIVERY_D } from './i18n.delivery';
 import { CHECKOUT_D } from './i18n.checkout';
 
@@ -21,6 +22,7 @@ const D = {
   ...POINTS_D,
   ...GETREWARD_D,
   ...PREORDER_D,
+  ...DEPOSITS_D,
   ...DELIVERY_D,
   ...CHECKOUT_D,
   // navigation and general
@@ -69,7 +71,10 @@ const D = {
   'co.slipHelp': ['กรุณาโอนเงินตามยอดที่ระบุไปยังบัญชีที่เลือก และแนบหลักฐานการโอนเงินก่อนยืนยันคำสั่งซื้อ ทางร้านจะตรวจสอบกับรายการเดินบัญชีธนาคารก่อนยืนยันการชำระเงิน', 'Transfer the amount below to the account you chose, then attach the slip picture here. You must attach the slip to place the order. The shop checks it against its bank record before the order counts as paid.'],
   'co.slipAmount': ['ยอดเงินที่ต้องชำระ', 'Amount to transfer'], 'co.slipChoose': ['แนบรูปภาพสลีปการโอนเงิน', 'Attach your transfer slip'], 'co.uploading': ['กำลังอัปโหลดสลิป…', 'Uploading your slip…'], 'co.slipAnother': ['เปลี่ยนรูปภาพ', 'Choose another picture'],
   'co.slipMissing': ['กรุณาแนบหลักฐานการโอนเงินก่อนยืนยันคำสั่งซื้อ', 'Please attach your transfer slip before placing the order'], 'co.slipPreview': ['ตัวอย่างหลักฐานการโอนเงิน', 'Slip preview'],
-  'co.slipWhen': ['วันและเวลาที่ทำรายการ (ไม่บังคับ)', 'Transfer date and time (optional)'], 'co.slipRef': ['เลขที่อ้างอิงของรายการ (ไม่บังคับ)', 'Reference on the slip (optional)'],
+  'co.slipWhen': ['วันและเวลาที่ทำรายการตามหลักฐานการโอนเงิน', 'Transfer date and time, as on the slip'],
+  'co.slipWhenMissing': ['กรุณาระบุวันและเวลาที่ทำรายการตามที่แสดงในหลักฐานการโอนเงิน', 'Please enter the transfer date and time shown on your slip'],
+  'co.slipWhenFuture': ['วันและเวลาที่ระบุเป็นเวลาในอนาคต กรุณาตรวจสอบอีกครั้ง', 'The date and time entered is in the future. Please check it.'],
+  'co.slipWhenFilled': ['ระบบระบุให้จากหลักฐานการโอนเงินแล้ว กรุณาตรวจสอบความถูกต้อง', 'Filled in from your slip. Please check it.'], 'co.slipRef': ['เลขที่อ้างอิงของรายการ (ไม่บังคับ)', 'Reference on the slip (optional)'],
   'co.confirmBodySlip': ['ยอดชำระทั้งสิ้น {total} ระบบจะบันทึกคำสั่งซื้อและส่งหลักฐานการโอนเงินให้เจ้าหน้าที่ตรวจสอบ', 'Total {total}. We will create your order and send your slip to the shop to check.'],
   'err.slipRequired': ['กรุณาแนบหลักฐานการโอนเงินพร้อมคำสั่งซื้อ', 'The transfer slip must be attached to the order'], 'err.slipUsed': ['หลักฐานนี้เคยถูกใช้แล้ว กรุณาแนบหลักฐานของการโอนครั้งนี้', 'This slip was already used. Please attach the slip of this transfer.'],
   'err.slipBad': ['ไฟล์หลักฐานไม่ถูกต้อง รองรับเฉพาะ JPG, PNG หรือ PDF', 'The slip file is not valid. Use a JPG, PNG or PDF.'], 'err.slipBig': ['ไฟล์หลักฐานต้องมีขนาดไม่เกิน 5 MB', 'The slip file must be 5 MB or smaller'],
@@ -159,6 +164,8 @@ const D = {
   'sv.ok': ['ยอดเงินและวันที่ทำรายการถูกต้องตรงกัน', 'The amount and the date agree'], 'sv.differs': ['ข้อมูลในหลักฐานการโอนเงินไม่ตรงกับคำสั่งซื้อ', 'The slip does not agree with your order'], 'sv.notSlip': ['รูปภาพนี้อาจไม่ใช่หลักฐานการโอนเงิน', 'This picture may not be a transfer slip'], 'sv.unsure': ['ระบบอ่านข้อมูลได้ไม่ครบถ้วน เจ้าหน้าที่จะดำเนินการตรวจสอบ', 'Not everything could be read. Our staff will check it.'],
   'sv.amount': ['ยอดเงิน', 'Amount'], 'sv.date': ['วันที่ทำรายการ', 'Date'], 'sv.amountOk': ['{a} ถูกต้อง', '{a} agrees'], 'sv.amountDiff': ['ในหลักฐาน {slip} ยอดที่ต้องชำระ {want}', 'Slip {slip}, to transfer {want}'], 'sv.notClear': ['ไม่สามารถอ่านได้ชัดเจน', 'Not clear'],
   'sv.okAll': ['ยอดเงิน วันที่ทำรายการ และผู้รับเงินถูกต้องตรงกัน', 'The amount, the date and the receiver agree'], 'sv.recipient': ['ผู้รับเงิน', 'Paid to'],
+  'sv.time': ['เวลาที่ทำรายการ', 'Transfer time'], 'sv.timeOk': ['{t} ตรงกับหลักฐาน', '{t} agrees with the slip'], 'sv.timeDiff': ['ในหลักฐาน {slip} แต่ระบุไว้ {typed}', 'Slip {slip}, entered {typed}'],
+  'sv.timeEnter': ['กรุณาระบุวันและเวลาที่ทำรายการ', 'Please enter the transfer date and time'],
   'sv.recipientDiff': ['ผู้รับเงินในหลักฐานไม่ใช่บัญชีของร้าน', 'The receiver on the slip is not the shop’s account'],
   'sv.dateOk': ['{d}', '{d}'], 'sv.datePast': ['{d} เป็นวันก่อนหน้าคำสั่งซื้อ', '{d} is an earlier day'], 'sv.dateFuture': ['{d} เป็นวันในอนาคต', '{d} is in the future'],
   'sv.tick': ['ข้าพเจ้าได้ตรวจสอบแล้ว และยืนยันการใช้หลักฐานนี้', 'I have checked it and want to use this slip'], 'sv.note': ['เป็นการตรวจสอบเบื้องต้นเท่านั้น ทางร้านจะตรวจสอบกับรายการเดินบัญชีธนาคารก่อนยืนยันการชำระเงิน', 'A first check only. The shop compares it with its bank record before the payment is confirmed.'],
@@ -188,6 +195,7 @@ const D = {
   'wp.full': ['ต้องชำระเต็มจำนวน {amount}', 'The full amount, {amount}, must be paid'],
   'we.FULL_PAYMENT_REQUIRED': ['บัญชีนี้ต้องชำระเต็มจำนวนที่ค้างในครั้งเดียว', 'This account must pay the whole outstanding amount in one payment'],
   'we.PAYMENT_ALREADY_PENDING': ['มีการชำระเงินของใบแจ้งหนี้นี้รอร้านตรวจสอบอยู่แล้ว', 'A payment for this invoice is already waiting to be checked'],
+  'we.TRANSFER_TIME_REQUIRED': ['กรุณาระบุวันและเวลาที่ทำรายการตามที่แสดงในหลักฐานการโอนเงิน', 'Please enter the transfer date and time shown on your slip'],
   'we.DEPOSIT_NOT_PAYABLE': ['รายการเติมเงินนี้ชำระไม่ได้แล้ว', 'This top-up can no longer be paid'], 'we.NO_PAYMENT_ACCOUNT': ['ร้านยังไม่ได้ตั้งค่า QR พร้อมเพย์', 'The shop has not set up its PromptPay QR yet'],
   'we.INVALID_AMOUNT': ['กรอกจำนวนเงินเป็นบาทและสตางค์ (ทศนิยมไม่เกิน 2 ตำแหน่ง)', 'Enter the amount in baht and satang (at most 2 decimals)'],
   'wp.title': ['ชำระด้วยกระเป๋าเงิน', 'Pay with your wallet'], 'wp.amount': ['จำนวนที่ต้องการชำระ (บาท)', 'Amount to pay (THB)'], 'wp.pay': ['ชำระ {amount} จากกระเป๋าเงิน', 'Pay {amount} from wallet'],

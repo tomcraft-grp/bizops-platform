@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
 import { chosen, openFold, openMethods, pickMethod } from './methods';
+import { fillSlipTime } from './slipTime';
 
 const t = (k: K, v?: Record<string, string | number>) => tr('th', k, v);
 const SHOTS = process.env.SHOP_SHOTS ?? 'test-results/shop';
@@ -15,7 +16,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function attachSlip(page: Page) {
   if (await page.getByTestId('slip-section').count() === 0) return;
   if (await page.getByTestId('slip-preview').count() > 0) return;                              // already attached (a retry keeps the same slip)
-  await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) });
+  await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) }); await fillSlipTime(page);
   await expect(page.getByTestId('slip-preview')).toBeVisible();
 }
 
@@ -241,7 +242,7 @@ test.describe('pay first: the transfer slip comes with the order', () => {
     const png = Buffer.concat([PNG, Buffer.from('#reused')]);
     const sum = await page.evaluate(async (b64) => { const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); const d = await crypto.subtle.digest('SHA-256', bin); return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join(''); }, png.toString('base64'));
     fake.slipHashes.add(sum);                                                                          // this exact picture was used for another payment
-    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: png });
+    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: png }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-preview')).toBeVisible();
     await placeClick(page).click(); await confirm(page).click();
     await expect(page.getByText(t('err.slipUsed'))).toBeVisible();
@@ -252,7 +253,7 @@ test.describe('pay first: the transfer slip comes with the order', () => {
   test('a file that is not a picture or PDF is refused before anything is sent', async ({ page }) => {
     const fake = new FakeShop(); fake.decorate(); await open(page, fake); await toCheckout(page);
     await page.getByLabel(t('co.address')).fill(addr);
-    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('this is plain text, not a picture') });
+    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('this is plain text, not a picture') }); await fillSlipTime(page);
     await expect(page.getByText(t('err.slipBad'))).toBeVisible();                                      // told the moment it is picked
     await expect(page.getByTestId('slip-preview')).toHaveCount(0);
     await placeClick(page).click(); await expect(page.locator('.sp-sheet')).toHaveCount(0);

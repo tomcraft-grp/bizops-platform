@@ -12,7 +12,8 @@ import { TransferAmount, WalletPayPanel } from '../wallet/PayInvoice';
 import { dateFmt, dateTimeFmt, money } from '../lib/util';
 import { CustomerEvidence, finance, InvoiceRow, QrRequest, Receipt, STATUS, StatusCode } from './api';
 import { review } from './review';
-import { holdUp, IDLE, type LiveState, SlipLive } from '../slipReader/SlipLive';
+import { holdUp, IDLE, type LiveState, SlipLive, transferTimeProblem } from '../slipReader/SlipLive';
+import { fromLocalInput } from './reviewUi';
 import { SlipCheck } from './SlipCheck';
 import { payNotes } from '../shop/pay';
 import { withTimeout } from '../shop/timeout';
@@ -73,6 +74,7 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
     if (pickedUrl.current) URL.revokeObjectURL(pickedUrl.current);
     const url = f && f.type.startsWith('image/') ? URL.createObjectURL(f) : null;
     pickedUrl.current = url; setPicked(f ? { file: f, url } : null);
+    setForm((x) => ({ ...x, when: '' }));                                         // another slip, another time: read or typed again
   };
   useEffect(() => () => { if (pickedUrl.current) URL.revokeObjectURL(pickedUrl.current); }, []);
   const [qr, setQr] = useState<QrRequest | null>(null);
@@ -130,11 +132,14 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
     if (!f) return;
     const amount = pv.locked ? inv.outstanding : Number(form.amount);
     if (!(amount > 0)) return toast('error', tl(lang, 'Enter the amount you transferred'));
+    if (holdUp(slipLive) === 'sv.wait') return toast('error', tr(lang, 'sv.wait'));   // still reading: it may fill the time itself
+    const whenBad = transferTimeProblem(form.when);                               // required (owner 2026-12-04): the checks compare it with the time on the slip
+    if (whenBad) return toast('error', tr(lang, whenBad === 'future' ? 'co.slipWhenFuture' : 'co.slipWhenMissing'));
     const hold = holdUp(slipLive); if (hold) return toast('error', tr(lang, hold));
     setBusy('slip');
     try {
       // a stalled upload gives up after 60 s so the button comes back instead of waiting for ever (FB-001019)
-      const evidenceId = await withTimeout(() => finance.submitEvidence({ invoiceId: inv.id, file: f, claimedAmount: amount, transferAt: form.when ? new Date(form.when).toISOString() : null, bank: bankChoice ? bankChoice.code : choice?.kind === 'qr' ? form.bank || 'PromptPay' : form.bank, ref: form.ref, bankAccountId: bankChoice?.id ?? null }), 60_000);
+      const evidenceId = await withTimeout(() => finance.submitEvidence({ invoiceId: inv.id, file: f, claimedAmount: amount, transferAt: fromLocalInput(form.when), bank: bankChoice ? bankChoice.code : choice?.kind === 'qr' ? form.bank || 'PromptPay' : form.bank, ref: form.ref, bankAccountId: bankChoice?.id ?? null }), 60_000);
       void review.analyze({ evidenceId });   // best effort and never awaited: the slip is saved, and the shop checks it by hand whatever happens to the reader (analyze never throws)
       toast('success', tl(lang, 'Slip sent. The shop will verify it shortly.'));
       pick(null); setForm((x) => ({ ...x, ref: '' })); setSent((x) => x + 1); onChanged(); void loadHistory();
@@ -189,11 +194,12 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
           <input ref={file} type="file" hidden accept="image/jpeg,image/png,application/pdf" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; if (f) pick(f); }} />
           {picked ? (
             <div className="col gap-8" data-testid="slip-preview">
-              <SlipLive file={picked.file} total={Number(form.amount) || inv.outstanding} earliest={inv.issue_date} onState={setSlipLive} />
+              <SlipLive file={picked.file} total={Number(form.amount) || inv.outstanding} earliest={inv.issue_date} onState={setSlipLive} typed={form.when} onReadTime={(v) => setForm((x) => (x.when ? x : { ...x, when: v }))} />
               {picked.url ? <img src={picked.url} alt={tl(lang, 'Slip preview')} style={{ width: '100%', maxHeight: 320, objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--surface-2)' }} />
                 : <div className="muted" style={{ padding: 12, border: '1px dashed var(--border)', borderRadius: 8 }}>{picked.file.name}</div>}
               <Field label={tl(lang, 'Amount transferred (฿)')} hint={pv.locked ? tr(lang, 'pol.locked') : undefined}><Input type="number" inputMode="decimal" min={0} step="0.01" readOnly={pv.locked} value={pv.locked ? String(inv.outstanding) : form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="slip-amount" /></Field>
-              <Field label={tl(lang, 'Transfer date and time')}><Input type="datetime-local" value={form.when} onChange={(e) => setForm({ ...form, when: e.target.value })} /></Field>
+              <Field label={`${tr(lang, 'co.slipWhen')} *`} hint={transferTimeProblem(form.when) === 'future' ? tr(lang, 'co.slipWhenFuture') : !form.when ? tr(lang, 'co.slipWhenMissing') : undefined}>
+                <Input type="datetime-local" required data-testid="slip-when" value={form.when} aria-invalid={!!transferTimeProblem(form.when)} onChange={(e) => setForm({ ...form, when: e.target.value })} /></Field>
               <div className="row gap-6">
                 {!bankChoice && choice?.kind !== 'qr' && <Field label={tl(lang, 'Bank / channel')}><Input maxLength={60} value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} /></Field>}
                 <Field label={tl(lang, 'Reference on slip')}><Input maxLength={80} value={form.ref} onChange={(e) => setForm({ ...form, ref: e.target.value })} /></Field>

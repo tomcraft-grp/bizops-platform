@@ -15,6 +15,8 @@ import { Deposit, DepositQrBank, DepositStatus, newKey, wallet, WalletSummary, W
 import { BankCard, CopyButton, QrTopUpCard, useMethods, walletErrText } from './ui';
 import { DepositQrPanel } from './PayTo';
 import { copyableAccountNo, formatAccountNo } from './bank';
+import { holdUp, IDLE, type LiveState, SlipLive, transferTimeProblem } from '../slipReader/SlipLive';
+import { fromLocalInput, localInput } from '../finance/reviewUi';
 
 const DEP_TONE: Record<DepositStatus, 'good' | 'warn' | 'bad' | 'info' | ''> = { pending: 'warn', submitted: 'info', under_review: 'info', verified: 'good', rejected: 'bad', cancelled: '' };
 export const DepositPill = ({ status }: { status: DepositStatus }) => { const t = useT(); return <span className={cx('sp-pill', DEP_TONE[status])}>{t(`dep.${status}` as K)}</span>; };
@@ -142,7 +144,8 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ file: File; url: string | null } | null>(null);
-  const [when, setWhen] = useState('');
+  const [when, setWhen] = useState('');                                          // required with the slip (owner 2026-12-04): compared with the time on the slip
+  const [live, setLive] = useState<LiveState>(IDLE);                              // the check of the picked slip on this phone
   const [ref, setRef] = useState('');
   const [askCancel, setAskCancel] = useState(false);
   // the PromptPay QR as a way to top up (FB-001042): offered only when the shop linked its QR to a bank account, because the deposit is booked to that account
@@ -174,12 +177,17 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     const url = f && f.type.startsWith('image/') ? URL.createObjectURL(f) : null;
     urlRef.current = url; setPicked(f ? { file: f, url } : null);
+    setWhen('');                                                                   // another slip, another time: read or typed again
   };
   const submit = async () => {
     if (inflight.current || !dep || !picked) return;
+    if (holdUp(live) === 'sv.wait') { setErr(t('sv.wait')); document.querySelector('[data-testid="slip-live"]')?.scrollIntoView({ block: 'center' }); return; }   // still reading: it may fill the time itself
+    const whenBad = transferTimeProblem(when);
+    if (whenBad) { setErr(t(whenBad === 'future' ? 'co.slipWhenFuture' : 'co.slipWhenMissing')); document.querySelector<HTMLElement>('[data-testid="slip-when"]')?.focus(); return; }
+    const hold = holdUp(live); if (hold) { setErr(t(hold)); document.querySelector('[data-testid="slip-live"]')?.scrollIntoView({ block: 'center' }); return; }
     inflight.current = true; setBusy(true); setErr(null);
     try {
-      const d = await wallet.submitSlip({ depositId: dep.id, file: picked.file, transferAt: when ? new Date(when).toISOString() : null, ref });
+      const d = await wallet.submitSlip({ depositId: dep.id, file: picked.file, transferAt: fromLocalInput(when), ref });
       setDep({ ...dep, ...d }); pick(null); toast('success', t('dep.sent')); onChanged();
     } catch (e) { setErr(walletErrText(t, e)); } finally { inflight.current = false; setBusy(false); }
   };
@@ -221,7 +229,8 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
               {picked ? (
                 <div className="col gap-8" data-testid="slip-preview">
                   {picked.url ? <img src={picked.url} alt={t('dep.preview')} className="wl-slip" /> : <div className="muted wl-slip-file">{picked.file.name}</div>}
-                  <label>{t('dep.transferTime')}<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+                  <SlipLive file={picked.file} total={dep.amount} earliest={localInput(dep.created_at).slice(0, 10)} onState={setLive} typed={when} onReadTime={(v) => setWhen((x) => x || v)} />
+                  <label>{t('co.slipWhen')} <span className="bad" aria-hidden>*</span><input type="datetime-local" required data-testid="slip-when" value={when} aria-invalid={!!err && !!transferTimeProblem(when)} onChange={(e) => setWhen(e.target.value)} /></label>
                   <label>{t('dep.ref')}<input value={ref} maxLength={80} onChange={(e) => setRef(e.target.value)} /></label>
                   <button type="button" className="btn primary lg block" disabled={busy} onClick={() => void submit()}><Upload size={16} /> {busy ? '…' : t('dep.submit')}</button>
                   <button type="button" className="btn block" disabled={busy} onClick={() => file.current?.click()}>{t('dep.another')}</button>

@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
+import { fillSlipTime } from './slipTime';
 
 test.describe.configure({ mode: 'serial', timeout: 150_000 });
 const pic = (n: string) => readFileSync(new URL(`./slips/${n}`, import.meta.url));
@@ -173,7 +174,7 @@ test.describe('the slip check before ordering', () => {
   test('pressing "place order" while it reads asks to wait; a picture that cannot be read holds nothing up', async ({ page }) => {
     const fake = on(); await toSlip(page, fake, { total: 430, now: DAY }); await place(page).click(); await expect(page.getByTestId('checkout-error')).toContainText(t('sv.wait')); await expect(page.locator('.sp-sheet')).toHaveCount(0);
     await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 's.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
-    await expect(live(page)).toHaveCount(0, { timeout: 20_000 }); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible();
+    await expect(live(page)).toHaveCount(0, { timeout: 20_000 }); await fillSlipTime(page); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible();
   });
 
   test('sending a slip for an existing order: the same check; an older transfer of an older order is fine', async ({ page }) => {
@@ -188,7 +189,7 @@ test.describe('the slip check before ordering', () => {
 
   test('switched off (also with the staff reader on): the engine is not even downloaded', async ({ page }) => {
     const got: string[] = []; page.on('request', (r) => { if (/\/ocr\//.test(r.url())) got.push(r.url()); });
-    const fake = new FakeShop(); fake.rv.ownReader = true; fake.rv.checkout = false; await toSlip(page, fake); await page.waitForTimeout(2500); expect(got).toEqual([]); await expect(live(page)).toHaveCount(0); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible();
+    const fake = new FakeShop(); fake.rv.ownReader = true; fake.rv.checkout = false; await toSlip(page, fake); await page.waitForTimeout(2500); expect(got).toEqual([]); await expect(live(page)).toHaveCount(0); await fillSlipTime(page); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible();
   });
   test('a database without the separate switch: it follows the reader', async ({ page }) => {
     const f2 = new FakeShop(); f2.rv.ownReader = true; await toSlip(page, f2); await expect(live(page)).toHaveAttribute('data-state', 'reading');

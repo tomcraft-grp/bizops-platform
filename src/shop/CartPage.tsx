@@ -29,7 +29,8 @@ import { preorderUnits } from './preorderView';
 import { Choice, PayMethodPicker, useMethods } from '../wallet/ui';
 import { removeOrderSlip, slipFingerprint, slipProblem, uploadOrderSlip } from '../wallet/api';
 import { review } from '../finance/review';
-import { holdUp, IDLE, type LiveState, SlipLive } from '../slipReader/SlipLive';
+import { holdUp, IDLE, type LiveState, SlipLive, transferTimeProblem } from '../slipReader/SlipLive';
+import { fromLocalInput } from '../finance/reviewUi';
 
 export function CartCore() {
   const t = useT();
@@ -187,7 +188,9 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
   const bank = method?.kind === 'bank' ? methods?.banks.find((b) => b.id === method.id) : undefined;
   // pay first: an order paid by transfer comes with its slip (the database refuses it otherwise); an order paid from the wallet needs none
   const needsSlip = settings?.require_payment_slip === true && method?.kind !== 'wallet';
-  const slipWhen = draft.slipWhen ?? '';
+  const slipWhen = draft.slipWhen ?? '';                       // required with a slip (owner 2026-12-04): the checks compare it with the time on the slip
+  const slipWhenNow = useRef(slipWhen); slipWhenNow.current = slipWhen;
+  const [whenFromSlip, setWhenFromSlip] = useState(false);
   const slipRef = draft.slipRef ?? '';
   const slipInput = useRef<HTMLInputElement>(null);
   const slipSec = useRef<HTMLElement>(null);
@@ -211,6 +214,7 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
   const pickSlip = async (f: File) => {
     const bad = await slipProblem(f); if (bad) { setErr(t(bad)); return; }          // not a picture or PDF, or too big: said now, nothing is kept
     setSlip({ file: f, total: quote.total }); setShowPay(false); setErr(null);
+    patch({ slipWhen: '' }); setWhenFromSlip(false);                              // another slip, another time: read or typed again
   };
   const toShipTo = () => document.querySelector('[data-testid="ship-to"]')?.scrollIntoView({ block: 'start' });
 
@@ -222,6 +226,9 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
       if (dlProblems.length) { setErr(t('ck.incomplete')); toShipTo(); return; }
     }
     if (needsSlip && !slip) { setErr(t('co.slipMissing')); slipSec.current?.scrollIntoView({ block: 'center' }); return; }
+    if (needsSlip && holdUp(live) === 'sv.wait') { setErr(t('sv.wait')); document.querySelector('[data-testid="slip-live"]')?.scrollIntoView({ block: 'center' }); return; }   // the reader may still fill the time: wait for it first
+    const whenBad = needsSlip ? transferTimeProblem(slipWhen) : null;
+    if (whenBad) { setErr(t(whenBad === 'future' ? 'co.slipWhenFuture' : 'co.slipWhenMissing')); const el = document.querySelector<HTMLElement>('[data-testid="slip-when"]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); return; }
     if (preorder && !pickupAt) { setErr(t('po.pickFirst')); document.querySelector('[data-testid="pickup-picker"]')?.scrollIntoView({ block: 'center' }); return; }
     if (!formOk) { setTimeout(() => document.querySelector<HTMLElement>('[data-testid="checkout-form"] [aria-invalid="true"]')?.focus(), 0); return; }
     const hold = needsSlip ? holdUp(live) : null;              // still being read (never longer than 20 s), or something to confirm first
@@ -242,7 +249,7 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
       // the same key gives the same file: a retry never leaves a second one. A stalled upload gives up after 60 s so the button comes back (FB-001019)
       if (fp && slip) { setUploading(true); uploaded = await withTimeout(() => uploadOrderSlip(slip.file, key, fp), 60_000); setUploading(false); }
       const r = await shop.placeOrder({ key, items, fulfilment, name: orderName, phone: orderPhone, address: addrText, note: note.trim(), paymentMethod: methodPref, expectedTotal: quote.total, pickupAt: pickupAt || null, delivery: dlInput,
-        slip: fp && uploaded ? { path: uploaded, sha256: fp.sha256, type: fp.type, transferAt: slipWhen ? new Date(slipWhen).toISOString() : null, ref: slipRef.trim() || null } : null });
+        slip: fp && uploaded ? { path: uploaded, sha256: fp.sha256, type: fp.type, transferAt: fromLocalInput(slipWhen), ref: slipRef.trim() || null } : null });
       if (needContact || typed) { try { localStorage.setItem(CONTACT_KEY(uid), JSON.stringify({ name: name.trim(), phone: digits(phone), address: address.trim() } satisfies Contact)); } catch { /* ignore */ } }
       forgetAttempt(sessionStorage, uid);
       // the order and its slip are saved: ask the AI reader to look at the slip, once, best effort. Never awaited and it never throws (analyze swallows every error),
@@ -371,9 +378,12 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
             {slip ? (
               <div className="col gap-8" data-testid="slip-preview">
                 {slip.total !== quote.total && !loading && <Banner tone="warn">{t('co.slipTotalChanged', { was: baht(slip.total), now: baht(quote.total) })}</Banner>}
-                <SlipLive file={slip.file} total={quote.total} onState={setLive} />
+                <SlipLive file={slip.file} total={quote.total} onState={setLive} typed={slipWhen} onReadTime={(v) => { if (!slipWhenNow.current) { patch({ slipWhen: v }); setWhenFromSlip(true); } }} />
                 {slipUrl ? <img src={slipUrl} alt={t('co.slipPreview')} className="wl-slip" /> : <div className="muted wl-slip-file">{slip.file.name}</div>}
-                <label>{t('co.slipWhen')}<input type="datetime-local" value={slipWhen} onChange={(e) => patch({ slipWhen: e.target.value })} /></label>
+                <label>{t('co.slipWhen')} <span className="bad" aria-hidden>*</span><input type="datetime-local" required data-testid="slip-when" value={slipWhen} aria-invalid={touched && !!transferTimeProblem(slipWhen)}
+                  onChange={(e) => { patch({ slipWhen: e.target.value }); setWhenFromSlip(false); }} /></label>
+                {touched && transferTimeProblem(slipWhen) ? <p className="sp-note bad" role="alert">{t(transferTimeProblem(slipWhen) === 'future' ? 'co.slipWhenFuture' : 'co.slipWhenMissing')}</p>
+                  : whenFromSlip ? <p className="sp-note" data-testid="slip-when-filled">{t('co.slipWhenFilled')}</p> : null}
                 <label>{t('co.slipRef')}<input value={slipRef} maxLength={80} onChange={(e) => patch({ slipRef: e.target.value })} /></label>
                 <button type="button" className="btn block" disabled={busy} onClick={() => slipInput.current?.click()}>{t('co.slipAnother')}</button>
               </div>

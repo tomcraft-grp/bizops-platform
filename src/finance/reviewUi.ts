@@ -150,6 +150,17 @@ export function compareRows(a: SlipAnalysis | null | undefined, fallbackExpected
   ];
 }
 export const percent = (v: number | null | undefined) => (v == null ? '' : `${Math.round(v * 100)}%`);
+/** A typed time further than this from the slip's is shown to staff as a mismatch (the same tolerance as the customer's own check, src/slipReader/SlipLive.tsx). */
+export const CLAIMED_TIME_TOLERANCE_MIN = 5;
+/**
+ * Whole minutes between the transfer time the customer typed (required since 2026-12-04) and the time read from the slip; null when either is missing or the slip's
+ * time of day could not be read (a date alone is not compared here: the date row does that).
+ */
+export function claimedTimeGap(claimed: string | null | undefined, a: SlipAnalysis | null | undefined): number | null {
+  const x = a?.extracted; if (!claimed || !x?.time_known || !x.transfer_at) return null;
+  const c = new Date(claimed).getTime(), r = new Date(x.transfer_at).getTime();
+  return Number.isNaN(c) || Number.isNaN(r) ? null : Math.round(Math.abs(c - r) / 60_000);
+}
 
 // ------------------------------------------------------------------------------------------------ the Confirm form's starting values
 export interface ConfirmPrefill {

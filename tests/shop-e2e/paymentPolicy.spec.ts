@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
 import { openMethods } from './methods';
+import { fillSlipTime } from './slipTime';
 
 const t = (k: K, v?: Record<string, string | number>) => tr('th', k, v);
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -38,7 +39,7 @@ test.describe('full-payment customer: the invoice', () => {
     const fake = new FakeShop(); fake.w.policy = 'full'; const order = seedOrder(fake); await open(page, fake); await openOrderInvoice(page);
     await expect(page.getByTestId('policy-full')).toContainText(`฿${order.total.toLocaleString('en-US')}`);
     await methodRadio(page, 'BBL').click();
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-preview')).toBeVisible();
     const amount = page.getByTestId('slip-amount');
     await expect(amount).toHaveValue(String(order.total));
@@ -51,7 +52,7 @@ test.describe('full-payment customer: the invoice', () => {
     const fake = new FakeShop(); seedOrder(fake); await open(page, fake); await openOrderInvoice(page);
     await expect(page.getByTestId('policy-full')).toHaveCount(0);
     await methodRadio(page, 'BBL').click();
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-preview')).toBeVisible();
     await expect(page.getByTestId('slip-amount')).not.toHaveAttribute('readonly', '');
   });
@@ -60,7 +61,7 @@ test.describe('full-payment customer: the invoice', () => {
     const fake = new FakeShop(); fake.w.policyEnabled = false; fake.w.policy = 'full'; seedOrder(fake); await open(page, fake); await openOrderInvoice(page);
     await expect(page.getByTestId('policy-full')).toHaveCount(0);
     await methodRadio(page, 'BBL').click();
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-amount')).not.toHaveAttribute('readonly', '');
   });
 
@@ -69,7 +70,7 @@ test.describe('full-payment customer: the invoice', () => {
     await expect(page.getByTestId('policy-full')).toHaveCount(0);
     fake.w.policy = 'full';                                                                                              // the shop changes the policy behind the customer's back
     await methodRadio(page, 'BBL').click();
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await page.getByTestId('slip-amount').fill('100');
     await page.getByRole('button', { name: /Submit this slip|ส่งสลิปนี้/ }).click();
     await expect(page.getByText(/ชำระเต็มจำนวน/).first()).toBeVisible();

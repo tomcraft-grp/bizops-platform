@@ -20,7 +20,7 @@ import {
 } from './review';
 import {
   amountOf, compareRows, confirmPrefill, dayText, expectedOf, fromLocalInput, hasDiscrepancy, isFutureInput, isMissingMigration, mayPost, percent, reasonValue, reviewErrorLine, reviewErrorText, SIGNAL_TEXT, SUSPICIOUS,
-  summaryRange, timeText, transferredOf, UNRESOLVED, uniqueCodes, uniqueReasons,
+  summaryRange, timeText, transferredOf, UNRESOLVED, uniqueCodes, uniqueReasons, claimedTimeGap, CLAIMED_TIME_TOLERANCE_MIN,
 } from './reviewUi';
 
 const PAGE = 50;
@@ -389,6 +389,7 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
   const reasons = uniqueReasons(newest?.reasons);
   const info = reasons.filter((r) => r.severity === 'info'), rest = reasons.filter((r) => r.severity !== 'info');
   const cmp = compareRows(last, e.expected_amount);
+  const timeGap = claimedTimeGap(e.claimed_transfer_at, last);                     // what the customer typed against what the slip says
   const room = Math.max(Math.round((inv.outstanding - (inv.confirmed_pending ?? 0)) * 100) / 100, 0);
   const canRunAi = canAct && settings?.ai_review_enabled === true && !!e.file_path && e.status === 'submitted' && (!newest || newest.status === 'queued' || newest.status === 'failed');
   const staffEntry = e.source === 'staff_entry';
@@ -484,6 +485,7 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
                 : e.file_type === 'application/pdf' ? <a href={url} target="_blank" rel="noreferrer" className="row gap-4"><ExternalLink size={14} /> <Tx>Open the PDF slip</Tx></a>
                   : <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={tl(lang, 'Payment slip')} style={{ width: '100%', maxHeight: 460, objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 8 }} /></a>}
             <div className="muted" style={{ fontSize: 12, marginTop: 6 }}><Tx>Customer claims</Tx>: {money(e.claimed_amount)}{e.claimed_bank && ` · ${e.claimed_bank}`}{e.claimed_ref && ` · ${e.claimed_ref}`}{e.claimed_transfer_at && ` · ${dayText(e.claimed_transfer_at)} ${timeText(e.claimed_transfer_at)}`}</div>
+            {timeGap != null && timeGap > CLAIMED_TIME_TOLERANCE_MIN && last?.extracted?.transfer_at && e.claimed_transfer_at && <div data-note="claimed-time-mismatch" style={{ marginTop: 6 }}><Banner tone="bad">{tl(lang, 'The time the customer entered ({c}) does not match the time on the slip ({s}): {n} minutes apart.', { c: `${dayText(e.claimed_transfer_at)} ${timeText(e.claimed_transfer_at)}`, s: `${dayText(last.extracted.transfer_at)} ${timeText(last.extracted.transfer_at)}`, n: timeGap })}</Banner></div>}
           </div>
           <div>
             <h3 className="rv-h"><Tx>Order</Tx></h3>

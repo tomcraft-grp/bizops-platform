@@ -8,6 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
+import { fillSlipTime } from './slipTime';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const PENDING_TH = 'รอตรวจสอบการชำระเงิน – รอเจ้าหน้าที่ยืนยัน';
@@ -32,7 +33,7 @@ async function placeWithSlip(page: Page) {
   await tab(page, th('nav.cart')).click();
   await page.getByRole('button', { name: th('cart.checkout') }).click();
   await page.getByLabel(th('co.address')).fill('99 ถนนทดสอบ แขวงทดลอง เขตทดสอบ กรุงเทพ 10110');
-  await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) });
+  await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#' + Math.random())]) }); await fillSlipTime(page);
   await expect(page.getByTestId('slip-preview')).toBeVisible();
   await page.getByRole('button', { name: new RegExp(th('co.place')) }).click();
   await page.locator('.sp-sheet').getByRole('button', { name: th('co.place') }).click();
@@ -47,7 +48,7 @@ async function openOrder(page: Page, orderNo: string, lang: 'th' | 'en' = 'th') 
 /** the same, from a list that may already be showing an order */
 async function backToList(page: Page) { await page.locator('.sp-order-detail .sp-back').click(); await expect(page.locator('.sp-orders')).toBeVisible(); }
 const submitSlip = async (page: Page) => {
-  await page.locator('.sp-order-detail input[type=file]').setInputFiles({ name: 'more.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#more' + Math.random())]) });
+  await page.locator('.sp-order-detail input[type=file]').setInputFiles({ name: 'more.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#more' + Math.random())]) }); await fillSlipTime(page);
   await expect(page.getByTestId('slip-preview')).toBeVisible();
   await page.getByRole('button', { name: /Submit this slip|ส่งสลิปนี้/ }).click();
 };

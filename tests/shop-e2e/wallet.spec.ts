@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
 import { openMethods, pickMethod } from './methods';
+import { fillSlipTime } from './slipTime';
 
 const t = (k: K, v?: Record<string, string | number>) => tr('th', k, v);
 const SHOTS = process.env.SHOP_SHOTS ?? 'test-results/shop';
@@ -70,7 +71,7 @@ test.describe('payment methods on an invoice', () => {
   test('a slip for a bank transfer is sent with the chosen bank, stays pending and adds NOTHING to the wallet', async ({ page }) => {
     const fake = new FakeShop(); const order = seedOrder(fake); await open(page, fake); await openOrderInvoice(page);
     await methodRadio(page, 'BBL').click();
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-preview')).toBeVisible();
     expect(fake.count('finance_submit_evidence')).toBe(0);                                      // choosing a picture sends nothing
     await page.getByRole('button', { name: /Submit this slip|ส่งสลิปนี้/ }).click();
@@ -123,7 +124,7 @@ test.describe('customer wallet', () => {
     expect(create.args).toMatchObject({ p_bank: 'bank-scb', p_amount: 1000 }); expect(Object.keys(create.args)).not.toContain('p_balance');
     await page.screenshot({ path: `${SHOTS}/deposit-transfer-mobile.png`, fullPage: true });
     // slip: a preview first, nothing sent until confirmed
-    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await expect(page.getByTestId('slip-preview')).toBeVisible();
     expect(fake.count('finance_deposit_submit_slip')).toBe(0);
     await page.getByRole('button', { name: t('dep.submit') }).click();
@@ -151,7 +152,7 @@ test.describe('customer wallet', () => {
       await methodRadio(page, 'BBL').click(); await page.getByLabel(t('dep.amount')).fill(amt); await page.getByRole('button', { name: t('dep.create') }).click();
       await expect(page.getByTestId('transfer-amount')).toHaveText(`฿${amt}`);
       if (amt === '500') {
-        await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG2 });
+        await page.locator('input[type=file]').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG2 }); await fillSlipTime(page);
         await page.getByRole('button', { name: t('dep.submit') }).click(); await expect(page.getByText(t('dep.submitted')).first()).toBeVisible();
         await page.getByRole('button', { name: t('w.back') }).first().click();
       } else {

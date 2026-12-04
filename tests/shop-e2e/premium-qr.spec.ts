@@ -9,6 +9,7 @@ import { promptPayPayload } from '../../src/lib/promptpay';
 import { tr, type K } from '../../src/shop/i18n';
 import { FakeShop } from './fakeBackend';
 import { pickMethod } from './methods';
+import { fillSlipTime } from './slipTime';
 
 const t = (k: K, v?: Record<string, string | number>) => tr('th', k, v);
 const SHOTS = process.env.SHOP_SHOTS ?? 'test-results/shop';
@@ -179,7 +180,7 @@ test.describe('what the customer is told while the slip is checked', () => {
       await box(page).getByRole('button', { name: t('sc.resend') }).click();
       await expect(page.getByRole('button', { name: 'แนบรูปภาพสลีปการโอนเงิน' })).toBeVisible();
       fake.slipCheck = [{ state: 'review' }];
-      await page.locator('input[type=file]').setInputFiles({ name: 's.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#2')]) }); await page.getByRole('button', { name: /ส่งสลิปนี้/ }).click();
+      await page.locator('input[type=file]').setInputFiles({ name: 's.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.from('#2')]) }); await fillSlipTime(page); await page.getByRole('button', { name: /ส่งสลิปนี้/ }).click();
       await expect(box(page)).toContainText(t('sc.review')); expect(fake.orders).toHaveLength(1); expect(fake.orders[0].invoice.evidence).toHaveLength(2);
     });
   }
@@ -197,7 +198,7 @@ test.describe('what the customer is told while the slip is checked', () => {
     const fake = new FakeShop(); fake.slipCheck = [{ state: 'processing' }]; await toQr(page, fake);
     let go: () => void = () => undefined; const gate = new Promise<void>((r) => { go = r; });
     await page.route('**/storage/v1/object/payment-evidence/**', async (r) => { if (r.request().method() === 'POST') await gate; await r.fallback(); });
-    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 's.png', mimeType: 'image/png', buffer: PNG });
+    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 's.png', mimeType: 'image/png', buffer: PNG }); await fillSlipTime(page);
     await page.getByRole('button', { name: new RegExp(t('co.place')) }).click(); await page.locator('.sp-sheet').getByRole('button', { name: t('co.place') }).click();
     await expect(page.locator('.sp-sheet')).toContainText('กำลังอัปโหลดสลิป'); go();
     await expect(page.locator('.sp-order-detail')).toBeVisible(); await expect(box(page)).toContainText(t('sc.processing')); expect(fake.orders).toHaveLength(1);
@@ -205,7 +206,7 @@ test.describe('what the customer is told while the slip is checked', () => {
   });
   test('a picture over 5 MB is refused at once', async ({ page }) => {
     const fake = new FakeShop(); await toQr(page, fake);
-    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]) });
+    await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]) }); await fillSlipTime(page);
     await expect(page.getByText(t('err.slipBig'))).toBeVisible(); await expect(page.getByTestId('slip-preview')).toHaveCount(0); expect(fake.uploads).toHaveLength(0);
   });
 });
