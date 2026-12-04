@@ -47,7 +47,7 @@ test.describe('critical journeys (QA addendum §3.4)', () => {
     await openApp(page);
     await switchUser(page, 'Mali Srisuk');
     const nav = page.locator('.sidebar');
-    await expect(nav.getByRole('link', { name: 'POS' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'POS', exact: true })).toBeVisible();
     for (const hidden of ['Accounting', 'Profit engine', 'Purchasing', 'Team & access', 'Settings']) await expect(nav.getByRole('link', { name: hidden })).toHaveCount(0);
     await go(page, '/accounting');
     await expect(page.getByText('Access restricted')).toBeVisible();
