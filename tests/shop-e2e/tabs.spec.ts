@@ -54,9 +54,11 @@ test('Accounting, desktop: the chosen tab is filled and bold, the others are but
   // a focus ring shows on the focused tab
   await expect.poll(() => tabs.nth(0).evaluate((e) => getComputedStyle(e).boxShadow)).toContain('0px 0px 0px 4px');
   await shot(page, 'accounting-1440-focus');
-  // a click chooses the tab and shows its view; Accounting keeps its tab in the page only, so a reload starts again at the first tab, as before
-  await tabs.nth(2).click(); await expect(list.locator('[aria-selected=true]')).toHaveText((await tabs.nth(2).textContent())!);
-  await page.reload(); await expect(page.locator('.tabs').first().locator('[aria-selected=true]')).toHaveText(first);
+  // a click chooses the tab and shows its view; the address keeps the tab (?tab=, so All reports can link to one statement), so a reload stays on it
+  const third = (await tabs.nth(2).textContent())!;
+  await tabs.nth(2).click(); await expect(list.locator('[aria-selected=true]')).toHaveText(third);
+  await expect(page).toHaveURL(/#\/accounting\?tab=[a-z-]+$/);
+  await page.reload(); await expect(page.locator('.tabs').first().locator('[aria-selected=true]')).toHaveText(third);
   expect(errors).toEqual([]);
 });
 
@@ -79,7 +81,7 @@ test('Accounting on a phone: the tabs keep their size, the row scrolls sideways,
   expect(errors).toEqual([]);
 });
 
-const PAGES = ['/accounting', '/accounting/setup', '/inventory', '/products', '/expenses', '/production', '/purchasing', '/customers', '/receivables', '/loyalty', '/promotions', '/events', '/reports', '/profit', '/orders', '/shop-admin', '/payments', '/preorders', '/feedback', '/printing', '/media', '/channels', '/settings', '/'];
+const PAGES = ['/accounting', '/accounting/setup', '/inventory', '/products', '/expenses', '/production', '/purchasing', '/customers', '/receivables', '/loyalty', '/promotions', '/events', '/reports', '/activity', '/profit', '/orders', '/shop-admin', '/payments', '/preorders', '/feedback', '/printing', '/media', '/channels', '/settings', '/'];
 test('every page with tabs: one chosen tab, axe clean in light and dark theme, Thai and English', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   const { errors } = await open(page, '/accounting');

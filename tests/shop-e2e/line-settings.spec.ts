@@ -57,12 +57,16 @@ test('a bad maximum is not sent', async ({ page }) => {
   expect(fake.calls.some((c) => c.fn === 'line_admin_save_settings')).toBe(false);
 });
 
-test('the delivery log lists a failed message with its error and "Send again" queues it', async ({ page }) => {
+test('the delivery log (now in Activity log, Settings links to it) lists a failed message with its error and "Send again" queues it', async ({ page }) => {
   const fake = new FakeShop();
   fake.ln.outbox = [{ id: 'ob-1', event: 'order_new', order_id: 'o1', order_no: 'ORD-20261122-0001', target_type: 'group', status: 'dead', attempts: 1,
     last_error: 'HTTP 401: Authentication failed', created_at: '2026-11-22T07:00:00Z', sent_at: null, next_attempt_at: '2026-11-22T07:00:00Z' }];
   await openSettings(page, fake);
-  const row = card(page).locator('tr', { hasText: 'ORD-20261122-0001' });
+  await expect(card(page).locator('tr', { hasText: 'ORD-20261122-0001' })).toHaveCount(0);      // a history, not a setting: not on the Settings page any more
+  await card(page).getByTestId('line-log-link').getByRole('link', { name: 'Open the delivery log' }).click();
+  await expect(page.getByTestId('activity-page')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'LINE' })).toHaveAttribute('aria-selected', 'true');
+  const row = page.getByTestId('line-log').locator('tr', { hasText: 'ORD-20261122-0001' });
   await expect(row).toContainText('HTTP 401: Authentication failed');
   await row.getByRole('button', { name: 'Send again' }).click();
   await expect.poll(() => fake.ln.outbox[0].status).toBe('queued');

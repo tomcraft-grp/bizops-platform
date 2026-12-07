@@ -8,6 +8,7 @@ import { Badge, Button, Card, ChannelChip, DataTable, Empty, Field, Input, Kpi, 
 import { CHANNEL_LIST } from '../domain/meta';
 import { dateFmt, dayKey, download, money, r2, toCSV, addDays } from '../lib/util';
 import { t as tl } from '../lib/i18n';
+import { DataCsvButton, ScreenCsvButton } from '../ui/ReportTools';
 
 const monthStart = () => dayKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 const Range = ({ from, to, setFrom, setTo }: { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) => { const lang = useLang(); return (
@@ -50,7 +51,7 @@ export function ProfitLoss() {
   const Sub = ({ t, x }: { t: string; x: { a: Account; v: number }[] }) => <>{x.map((y) => <tr key={y.a.code}><td style={{ paddingLeft: 28 }}><span className="mono muted">{y.a.code}</span> {y.a.name}</td><td className="num">{money(y.v)}</td><td className="num muted">{net ? ((y.v / net) * 100).toFixed(1) + '%' : ''}</td></tr>)}{!x.length && <tr><td style={{ paddingLeft: 28 }} className="muted"><Tx>{t}</Tx><Tx>: none in this period</Tx></td><td /><td /></tr>}</>;
   const Tot = ({ l, v }: { l: string; v: number }) => <tr className="total"><td><Tx>{l}</Tx></td><td className="num">{money(v)}</td><td className="num muted">{net ? ((v / net) * 100).toFixed(1) + '%' : ''}</td></tr>;
   return (
-    <Card flush title="Profit & loss" actions={<><Select sm style={{ width: 'auto' }} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label={tl(lang, 'Branch')}><option value="">All branches</option>{db.branches.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select><Select sm style={{ width: 'auto' }} value={channel} onChange={(e) => setChannel(e.target.value)} aria-label={tl(lang, 'Channel')}><option value="">All channels</option>{CHANNEL_LIST.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select><Range from={from} to={to} setFrom={setFrom} setTo={setTo} /></>}>
+    <Card flush title="Profit & loss" actions={<><Select sm style={{ width: 'auto' }} value={branch} onChange={(e) => setBranch(e.target.value)} aria-label={tl(lang, 'Branch')}><option value="">All branches</option>{db.branches.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select><Select sm style={{ width: 'auto' }} value={channel} onChange={(e) => setChannel(e.target.value)} aria-label={tl(lang, 'Channel')}><option value="">All channels</option>{CHANNEL_LIST.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select><Range from={from} to={to} setFrom={setFrom} setTo={setTo} /><ScreenCsvButton name="profit-loss" /></>}>
       <ReportHead title="Profit & loss" from={from} to={to} scope={branch || channel ? `filtered: ${[db.branches.find((x) => x.id === branch)?.name, channel].filter(Boolean).join(' / ')} (dimension-tagged postings only)` : 'all branches & channels, ex VAT'} />
       <table className="t"><thead><tr><th><Tx>Line (by financial-statement line mapping)</Tx></th><th className="num"><Tx>Amount</Tx></th><th className="num"><Tx>% of net sales</Tx></th></tr></thead><tbody>
         <Sub t="Revenue" x={rev} /><Sub t="Contra revenue" x={contra.map((y) => ({ ...y, v: -y.v }))} /><Tot l="Net sales" v={net} />
@@ -77,9 +78,9 @@ export function BalanceSheet() {
     <Card title={title} flush><table className="t compact"><tbody>{rows.map((x) => <tr key={x.a.code}><td><span className="mono muted">{x.a.code}</span> {x.a.name}</td><td className="num">{money(x.v)}</td></tr>)}{extra?.map(([l, x]) => <tr key={l}><td>{l}</td><td className="num">{money(x)}</td></tr>)}</tbody><tfoot><tr className="total"><td><Tx>Total</Tx>{' '}{title.toLowerCase()}</td><td className="num">{money(total)}</td></tr></tfoot></table></Card>
   );
   return (
-    <div className="col gap-16">
+    <div className="col gap-16" data-report>
       <div className="card"><ReportHead title="Balance sheet" to={asOf} />
-        <div className="row card-b"><Field label="As of"><Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field><div style={{ alignSelf: 'flex-end' }}>{Math.abs(A - L - E) < 0.05 ? <Badge tone="good"><Tx>Assets = Liabilities + Equity</Tx></Badge> : <Badge tone="bad"><Tx>does not balance by</Tx>{' '}{money(A - L - E)}</Badge>}</div></div></div>
+        <div className="row card-b"><Field label="As of"><Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field><div style={{ alignSelf: 'flex-end' }}>{Math.abs(A - L - E) < 0.05 ? <Badge tone="good"><Tx>Assets = Liabilities + Equity</Tx></Badge> : <Badge tone="bad"><Tx>does not balance by</Tx>{' '}{money(A - L - E)}</Badge>}</div><div style={{ alignSelf: 'flex-end', marginLeft: 'auto' }}><ScreenCsvButton name="balance-sheet" /></div></div></div>
       <div className="grid g3"><Block title="Assets" rows={assets} total={A} /><Block title="Liabilities" rows={liab} total={L} /><Block title="Equity" rows={eq} extra={[['Current earnings (P&L to date)', earnings]]} total={E} /></div>
     </div>
   );
@@ -105,7 +106,8 @@ export function GeneralLedger() {
     return { rows, opening };
   }, [db.journals, a, from, to]);
   return (
-    <Card flush title="General ledger" actions={<><Select sm style={{ width: 260 }} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label={tl(lang, 'Account')}>{db.accounts.filter((x) => x.posting).map((x) => <option key={x.code} value={x.code}>{x.code} {x.name}</option>)}</Select><Range from={from} to={to} setFrom={setFrom} setTo={setTo} /></>}>
+    <Card flush title="General ledger" actions={<><Select sm style={{ width: 260 }} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label={tl(lang, 'Account')}>{db.accounts.filter((x) => x.posting).map((x) => <option key={x.code} value={x.code}>{x.code} {x.name}</option>)}</Select><Range from={from} to={to} setFrom={setFrom} setTo={setTo} />
+      <DataCsvButton name={`general-ledger-${a.code}`} rows={() => [['Account', `${a.code} ${a.name}`], ['Opening balance', opening], [], ['Date', 'Journal', 'Memo', 'Debit', 'Credit', 'Balance'], ...rows.map((r) => [dayKey(r.date), r.jn, r.memo, r.dr || '', r.cr || '', r.bal])]} /></>}>
       <ReportHead title={<Tx vars={{ account: `${a.code} ${a.name}` }}>{'General ledger — {account}'}</Tx>} from={from} to={to} />
       <DataTable rows={rows} rowKey={(r) => r.key} pageSize={15} empty={<Empty title="No postings in this period" />}
         cols={[{ key: 'd', header: 'Date', render: (r) => dayKey(r.date) }, { key: 'j', header: 'Journal', render: (r) => <>{r.jn}<div className="sub">{r.memo}</div></> }, { key: 'dr', header: 'Debit', num: true, render: (r) => (r.dr ? money(r.dr) : '') }, { key: 'cr', header: 'Credit', num: true, render: (r) => (r.cr ? money(r.cr) : '') }, { key: 'b', header: 'Balance', num: true, render: (r) => money(r.bal) }]} />
@@ -121,7 +123,7 @@ export function CashFlow() {
   const r = useMemo(() => cashFlowReport(db, from, to), [db.journals, from, to]); // eslint-disable-line
   const groups: { cls: 'operating' | 'financing' | 'investing' | 'internal'; title: string }[] = [{ cls: 'operating', title: 'Operating activities' }, { cls: 'financing', title: 'Financing activities (loans, owner funds)' }, { cls: 'investing', title: 'Investing activities' }, { cls: 'internal', title: 'Transfers between own accounts (no net effect)' }];
   return (
-    <Card flush title="Cash flow (direct method)" actions={<Range from={from} to={to} setFrom={setFrom} setTo={setTo} />}>
+    <Card flush title="Cash flow (direct method)" actions={<><Range from={from} to={to} setFrom={setFrom} setTo={setTo} /><ScreenCsvButton name="cash-flow" /></>}>
       <ReportHead title="Cash flow" from={from} to={to} scope="cash & bank accounts, classified by source document" />
       <table className="t compact"><thead><tr><th><Tx>Source</Tx></th><th className="num"><Tx>Inflow</Tx></th><th className="num"><Tx>Outflow</Tx></th><th className="num"><Tx>Net</Tx></th></tr></thead>
         <tbody>

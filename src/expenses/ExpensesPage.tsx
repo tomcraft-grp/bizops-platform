@@ -5,6 +5,7 @@
 // It runs in two places: inside the back office (/expenses, where the device ledger lives, so its reports work) and as a light
 // phone-friendly page (/my-expenses) for people who are not back-office staff. Approving & posting works in both: it is a database step.
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Languages, LogOut, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { setLang, useLang } from '../domain/store';
@@ -79,7 +80,13 @@ function Workspace() {
   const T = useT();
   const { can, backoffice, userId, role } = useExpense();
   const canPost = can('approve_post');
-  const [tab, setTab] = useState<Tab>(canPost ? 'post' : 'new');
+  // a link may open one tab (Reports → All reports: ?tab=reports or ?tab=banks); only a tab this person has, else the usual first tab
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => {
+    const allowed: Tab[] = ['new', 'mine', 'overview', ...(canPost ? ['post', 'banks'] as Tab[] : []), ...(can('post') && backoffice ? ['reports' as Tab] : []), ...(can('config') || can('manage_roles') ? ['settings' as Tab] : [])];
+    const want = sp.get('tab') as Tab | null;
+    return want && allowed.includes(want) ? want : canPost ? 'post' : 'new';
+  });
   const [openId, setOpenId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState(0);

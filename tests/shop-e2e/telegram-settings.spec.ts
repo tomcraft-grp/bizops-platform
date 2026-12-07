@@ -67,8 +67,11 @@ test('switch on with a token and a group, choose events, see the log and send a 
   await card(page).getByText('Preorder alerts for the group').click();
   await card(page).getByTestId('tg-save-events').click();
   await expect.poll(() => fake.tg.s.events.preorder).toBe(false);
-  await expect(card(page).getByTestId('tg-log')).toContainText('ORD-000031');
-  await card(page).getByTestId('tg-log').getByRole('button', { name: 'Send again' }).click();
+  // the log is in Activity log now; Settings links to it
+  await card(page).getByTestId('tg-log-link').getByRole('link', { name: 'Open the delivery log' }).click();
+  await expect(page.getByRole('tab', { name: 'Telegram' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tg-log')).toContainText('ORD-000031');
+  await page.getByTestId('tg-log').getByRole('button', { name: 'Send again' }).click();
   await expect.poll(() => fake.tg.outbox[0].status).toBe('queued');
 });
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
 import { useDB } from '../domain/store';
 import { AGING_BUCKETS, agingFor } from '../domain/payments';
@@ -13,25 +14,33 @@ import { useEcon } from '../ui/data';
 import { groupEcon } from '../domain/economics';
 import { Gate } from '../ui/Shell';
 import type { DB } from '../domain/types';
+import { DataCsvButton, PrintButton } from '../ui/ReportTools';
+import { ReportHub } from '../reports/ReportHub';
 
-type Tab = 'daily' | 'sales' | 'ar' | 'ap' | 'inventory';
+type Tab = 'all' | 'daily' | 'sales' | 'ar' | 'ap' | 'inventory';
+const TABS: Tab[] = ['all', 'daily', 'sales', 'ar', 'ap', 'inventory'];
 export default function Reports() {
   return <Gate perm="reports:view"><Inner /></Gate>;
 }
 function Inner() {
   const db = useDB();
-  const [tab, setTab] = useState<Tab>('daily');
   const canCost = useHas('finance:cost');
+  // the tab is in the address (?tab=sales), so "All reports" and other pages can link straight to one report
+  const [sp, setSp] = useSearchParams();
+  const want = sp.get('tab') as Tab | null;
+  const tab: Tab = want && TABS.includes(want) && (want !== 'inventory' || canCost) ? want : 'all';
+  const setTab = (v: Tab) => setSp(v === 'all' ? {} : { tab: v });
   return (
     <>
-      <PageHead title="Reports" desc="Every report states its period, currency, scope, costing method and whether figures are provisional or posted/closed." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'daily', label: 'Daily: yesterday → today → now' }, { v: 'sales', label: 'Sales' }, { v: 'ar', label: 'Receivables aging' }, { v: 'ap', label: 'Payables aging' }, ...(canCost ? [{ v: 'inventory' as Tab, label: 'Inventory valuation' }] : [])]} />
+      <PageHead title="Reports" desc="What happened in the business: every report in one place. Each report states its period, currency, scope and whether figures are provisional or posted/closed." actions={tab !== 'all' && <PrintButton />} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'all', label: 'All reports' }, { v: 'daily', label: 'Daily: yesterday → today → now' }, { v: 'sales', label: 'Sales' }, { v: 'ar', label: 'Receivables aging' }, { v: 'ap', label: 'Payables aging' }, ...(canCost ? [{ v: 'inventory' as Tab, label: 'Inventory valuation' }] : [])]} />
+      {tab === 'all' && <ReportHub />}
       {tab === 'daily' && <Daily />}
       {tab === 'sales' && <Sales />}
       {tab === 'ar' && <AR />}
       {tab === 'ap' && <AP />}
       {tab === 'inventory' && <Inventory />}
-      <div className="muted mt16" style={{ fontSize: 12 }}><Tx>Currency THB · costing method</Tx>{' '}{db.org.costingMethod === 'WAC' ? <Tx>{'weighted average'}</Tx> : db.org.costingMethod}{' '}<Tx>· VAT</Tx>{' '}{db.org.vatRegistered ? <Tx vars={{ rate: db.org.vatRate * 100 }}>{'{rate}% (sales shown ex-VAT unless stated)'}</Tx> : <Tx>{'not registered'}</Tx>}{' '}<Tx>· periods through</Tx>{' '}{db.meta.lockedUntil ?? '—'}{' '}<Tx>are closed; later figures are provisional.</Tx></div>
+      <div className="muted mt16" style={{ fontSize: 12 }}><Tx>Currency THB · costing method</Tx>{' '}{db.org.costingMethod === 'WAC' ? <Tx>{'weighted average'}</Tx> : db.org.costingMethod}{' '}<Tx>· VAT</Tx>{' '}{db.org.vatRegistered ? <Tx vars={{ rate: Math.round(db.org.vatRate * 10000) / 100 }}>{'{rate}% (sales shown ex-VAT unless stated)'}</Tx> : <Tx>{'not registered'}</Tx>}{' '}<Tx>· periods through</Tx>{' '}{db.meta.lockedUntil ?? '—'}{' '}<Tx>are closed; later figures are provisional.</Tx></div>
     </>
   );
 }
@@ -114,7 +123,8 @@ function AR() {
   const rows = Object.entries(aging).map(([id, b]) => ({ id, b, total: b.reduce((s, x) => s + x, 0) })).filter((r) => r.total > 0.004);
   const tot = AGING_BUCKETS.map((_, i) => rows.reduce((s, r) => s + r.b[i], 0));
   return (
-    <Card flush title="Customer receivables aging" sub="Buckets are days past each customer's credit terms">
+    <Card flush title="Customer receivables aging" sub="Buckets are days past each customer's credit terms"
+      actions={<DataCsvButton name="receivables-aging" rows={() => [['Customer', ...AGING_BUCKETS, 'Total'], ...rows.map((r) => [db.customers.find((c) => c.id === r.id)?.name ?? r.id, ...r.b.map(r2), r2(r.total)]), ['Total', ...tot.map(r2), r2(tot.reduce((s, x) => s + x, 0))]]} />}>
       <DataTable rows={rows} rowKey={(r) => r.id} pageSize={14} footerRow={<tr className="total"><td><Tx>Total</Tx></td>{tot.map((x, i) => <td key={i} className="num">{money0(x)}</td>)}<td className="num">{money0(tot.reduce((s, x) => s + x, 0))}</td></tr>}
         cols={[{ key: 'c', header: 'Customer', render: (r) => <b>{db.customers.find((c) => c.id === r.id)?.name}</b> }, ...AGING_BUCKETS.map((b, i) => ({ key: 'b' + i, header: b, num: true, render: (r: typeof rows[number]) => (r.b[i] ? money0(r.b[i]) : '–') })), { key: 't', header: 'Total', num: true, render: (r) => <b>{money0(r.total)}</b> }]} />
     </Card>
@@ -128,7 +138,8 @@ function AP() {
   for (const i of open) (by[i.supplierId] ||= [0, 0, 0, 0, 0])[bucket(i)] += apOpen(i);
   const rows = Object.entries(by).map(([id, b]) => ({ id, b, total: b.reduce((s, x) => s + x, 0) }));
   return (
-    <Card flush title="Supplier payables aging" sub="Buckets are days past due date">
+    <Card flush title="Supplier payables aging" sub="Buckets are days past due date"
+      actions={<DataCsvButton name="payables-aging" rows={() => [['Supplier', ...AGING_BUCKETS, 'Total'], ...rows.map((r) => [db.suppliers.find((s) => s.id === r.id)?.name ?? r.id, ...r.b.map(r2), r2(r.total)])]} />}>
       <DataTable rows={rows} rowKey={(r) => r.id} cols={[{ key: 's', header: 'Supplier', render: (r) => <b>{db.suppliers.find((s) => s.id === r.id)?.name}</b> }, ...AGING_BUCKETS.map((b, i) => ({ key: 'b' + i, header: b, num: true, render: (r: typeof rows[number]) => (r.b[i] ? money0(r.b[i]) : '–') })), { key: 't', header: 'Total', num: true, render: (r) => <b>{money0(r.total)}</b> }]} />
     </Card>
   );
@@ -140,7 +151,7 @@ function Inventory() {
   for (const k in db.balances) { const p = db.products.find((x) => x.id === k.split('|')[1]); if (p) byKind[p.kind] = (byKind[p.kind] || 0) + db.balances[k].value; }
   return (
     <div className="grid g2">
-      <Card flush title="By warehouse"><DataTable rows={rows} rowKey={(r) => r.w.id} cols={[{ key: 'w', header: 'Warehouse', render: (r) => r.w.name }, { key: 'v', header: 'Value', num: true, render: (r) => money(r.v) }]} footerRow={<tr className="total"><td><Tx>Total</Tx></td><td className="num">{money(stockValue(db))}</td></tr>} /></Card>
+      <Card flush title="By warehouse" actions={<DataCsvButton name="inventory-value" rows={() => [['Warehouse', 'Value'], ...rows.map((r) => [r.w.name, r2(r.v)]), ['Total', r2(stockValue(db))], [], ['Type', 'Value'], ...Object.entries(byKind).map(([k, v]) => [k, r2(v)])]} />}><DataTable rows={rows} rowKey={(r) => r.w.id} cols={[{ key: 'w', header: 'Warehouse', render: (r) => r.w.name }, { key: 'v', header: 'Value', num: true, render: (r) => money(r.v) }]} footerRow={<tr className="total"><td><Tx>Total</Tx></td><td className="num">{money(stockValue(db))}</td></tr>} /></Card>
       <Card flush title="By type"><DataTable rows={Object.entries(byKind)} rowKey={(r) => r[0]} cols={[{ key: 'k', header: 'Type', render: (r) => r[0] }, { key: 'v', header: 'Value', num: true, render: (r) => money(r[1]) }]} /></Card>
     </div>
   );

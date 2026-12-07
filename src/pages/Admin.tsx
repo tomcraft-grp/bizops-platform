@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Activity, Download, Lock, Play, RotateCcw, Upload, UserPlus } from 'lucide-react';
 import { act, exportBackup, importBackup, resetDemoData, toast, useDB, useStore, useLang } from '../domain/store';
 import { DEMO_SEED } from '../domain/demo';
@@ -18,14 +19,15 @@ import { TelegramSettingsCard } from './TelegramSettings';
 // ================= Team & access =================
 export function Team() {
   const db = useDB();
-  const [tab, setTab] = useState<'users' | 'roles' | 'audit'>('users');
+  const [tab, setTab] = useState<'users' | 'roles'>('users');
   return (
     <>
       <PageHead title="Team & access" desc="Role-based access with fine-grained permissions by module and action, plus branch scope and financial sensitivity. Switch user (top right) to feel the difference — e.g. a cashier cannot see cost or profit." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'users', label: 'Employees', count: db.users.length }, { v: 'roles', label: 'Roles & permissions', count: db.roles.length }, { v: 'audit', label: 'Audit log', count: db.audit.length }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'users', label: 'Employees', count: db.users.length }, { v: 'roles', label: 'Roles & permissions', count: db.roles.length }]} />
       {tab === 'users' && <Users />}
       {tab === 'roles' && <Roles />}
-      {tab === 'audit' && <Audit />}
+      {/* who did what is a history, not access: it moved to Activity log */}
+      <div className="muted mt16" data-testid="team-audit-moved"><Tx>Who did what on this computer is now in Activity log.</Tx>{' '}<Link to="/activity?tab=device"><Tx>Open Activity log</Tx></Link></div>
     </>
   );
 }
@@ -93,7 +95,9 @@ function Roles() {
   );
 }
 
-function Audit() {
+/** The audit trail kept by this computer (sensitive actions in the back office: voids, reversals, manual journals, resets, permission changes).
+ *  Shown on Activity log → On this computer. Other computers keep their own. */
+export function DeviceAuditLog() {
   const db = useDB();
   const [sev, setSev] = useState('');
   const rows = useMemo(() => db.audit.slice().reverse().filter((a) => !sev || a.severity === sev), [db.audit, sev]);

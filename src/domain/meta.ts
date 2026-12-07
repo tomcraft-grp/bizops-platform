@@ -64,6 +64,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/media': { page: 'Media & documents', module: 'media' },
   '/team': { page: 'Team & access', module: 'team' },
   '/settings': { page: 'Settings', module: 'settings' },
+  '/activity': { page: 'Activity log', module: 'settings', feature: 'activity-log' },
   '/health': { page: 'System health', module: 'system' },
   '/blueprint': { page: 'Blueprint & scope', module: 'blueprint' },
   '/feedback': { page: 'Feedback & issues', module: 'feedback' },

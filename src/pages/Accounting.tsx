@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Check, Lock, Plus, Settings2, Trash2, Unlock, X } from 'lucide-react';
 import { useDB, useLang } from '../domain/store';
 import { addExpense, balancesBetween, closePeriod, expenseAccounts, natBal, reopenPeriod, reverseJournal, sumAccounts, isControl, isFs, roleLabel } from '../domain/accounting';
@@ -9,14 +9,22 @@ import { dateFmt, dateTimeFmt, dayKey, money, money0, r2, addDays } from '../lib
 import type { Journal } from '../domain/types';
 import { BalanceSheet, CashFlow, ExpenseAnalysis, GeneralLedger, InventoryCogs, ProfitLoss, SettlementRecon, TrialBalance, VatReport } from './AccountingReports';
 import { t as tl } from '../lib/i18n';
+import { PrintButton } from '../ui/ReportTools';
 
 type Tab = 'journal' | 'approvals' | 'tb' | 'pl' | 'bs' | 'gl' | 'cashflow' | 'vat' | 'settle' | 'inv' | 'expenses' | 'exp-an' | 'cash' | 'movements' | 'recon' | 'periods';
+const TABS: Tab[] = ['journal', 'approvals', 'tb', 'pl', 'bs', 'gl', 'cashflow', 'vat', 'settle', 'inv', 'expenses', 'exp-an', 'cash', 'movements', 'recon', 'periods'];
+/** the statements and reports: these tabs get "Print / PDF" */
+const REPORT_TABS: Tab[] = ['tb', 'pl', 'bs', 'gl', 'cashflow', 'vat', 'settle', 'inv', 'exp-an'];
 const REF_LABEL: Record<string, string> = { order: 'Sale', receipt: 'Receipt', grn: 'Goods receipt', supplier_payment: 'Supplier payment', production: 'Production', transfer: 'Transfer', settlement: 'Settlement', expense: 'Expense', manual: 'Manual', reversal: 'Reversal', return: 'Return', stock_adjust: 'Stock adj.', count: 'Count', opening: 'Opening', opening_balance: 'Opening balance', credit_applied: 'Credit applied', refund_paid: 'Refund', refund_credit: 'Refund → credit', cancel_credit: 'Cancellation', supplier_return: 'Supplier return' };
 const refLabel = (r: string) => (r.startsWith('movement:') ? MOVEMENT_LABEL[r.slice(9) as MovementKind] ?? r : REF_LABEL[r] ?? r);
 
 export default function Accounting() {
   const db = useDB();
-  const [tab, setTab] = useState<Tab>('journal');
+  // the tab is in the address (?tab=pl), so Reports → All reports can link straight to a statement
+  const [sp, setSp] = useSearchParams();
+  const want = sp.get('tab') as Tab | null;
+  const tab: Tab = want && TABS.includes(want) ? want : 'journal';
+  const setTab = (v: Tab) => setSp(v === 'journal' ? {} : { tab: v });
   const bal = useMemo(() => balancesBetween(db.journals), [db.journals]);
   const canCreate = useHas('accounting:create');
   const [draft, setDraft] = useState<string | 'new' | null>(null);
@@ -25,7 +33,7 @@ export default function Accounting() {
   return (
     <>
       <PageHead title="Accounting" desc="Double-entry ledger posted through the approved account mapping. Mistakes are fixed with reversal entries — nothing is silently overwritten; manual journals need a second person's approval."
-        actions={<><Link to="/accounting/setup"><Button><Settings2 size={15} />{' '}<Tx>Accounting setup</Tx></Button></Link>{canCreate && <Button variant="primary" onClick={() => setDraft('new')}><Plus size={15} />{' '}<Tx>New journal draft</Tx></Button>}</>} />
+        actions={<>{REPORT_TABS.includes(tab) && <PrintButton />}<Link to="/accounting/setup"><Button><Settings2 size={15} />{' '}<Tx>Accounting setup</Tx></Button></Link>{canCreate && <Button variant="primary" onClick={() => setDraft('new')}><Plus size={15} />{' '}<Tx>New journal draft</Tx></Button>}</>} />
       {db.setup.status !== 'approved' && <div className="mb16"><Banner tone="bad"><b><Tx>Accounting setup is not approved.</Tx></b>{' '}<Tx>Live posting should not start until the setup is approved.</Tx>{' '}<Link to="/accounting/setup"><Tx>Open the setup wizard</Tx></Link></Banner></div>}
       {db.setup.status === 'approved' && !db.setup.accountantReviewed && <div className="mb16"><Banner tone="warn"><b><Tx>For review by a qualified Thai accountant before production use:</Tx></b>{' '}<Tx>chart of accounts, VAT / tax-invoice handling, withholding tax and period-close practice are illustrative in this prototype.</Tx></Banner></div>}
       <div className="grid g4 mb16">

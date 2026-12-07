@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, Boxes, Calculator, ChefHat, ChevronsLeft, ChevronsRight, CircleUser, Factory, FileImage, Gift, Heart, LayoutDashboard, Layers, Languages, LineChart, Lock, LogOut, Menu, Monitor, Moon,
   Package, Percent, Printer, Receipt, Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Store, Sun, Tag, Truck, Users, Wallet, Radio, Hash, FileText, Activity, Map, Check, MessageSquarePlus,
-  Palette, Landmark, CalendarClock, ClipboardList, PackageCheck,
+  Palette, Landmark, CalendarClock, ClipboardList, PackageCheck, History,
 } from 'lucide-react';
 import { act, setLang, setTheme, toggleCollapsed, setUI, useDB, useLang, useStore } from '../domain/store';
 import { startSkuSyncWatch, syncSkus } from '../domain/skuSync';
@@ -88,6 +88,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
   { title: 'Admin', items: [
     { to: '/team', label: 'Team & access', icon: <ShieldCheck />, perm: 'team:view' },
     { to: '/settings', label: 'Settings', icon: <Settings />, perm: 'settings:view' },
+    { to: '/activity', label: 'Activity log', icon: <History />, perm: 'team:view' },
     { to: '/health', label: 'System health', icon: <Activity />, perm: 'system:view' },
     { to: '/blueprint', label: 'Blueprint & scope', icon: <Map />, perm: 'dashboard:view' },
     { to: '/feedback', label: 'Feedback & issues', icon: <MessageSquarePlus />, perm: 'feedback:view' },

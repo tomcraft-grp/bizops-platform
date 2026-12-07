@@ -37,6 +37,7 @@ import ExpensesPage from './expenses/ExpensesPage';
 import ShopAdmin from './shop/ShopAdmin';
 import PreordersPage from './preorders/PreordersPage';
 import DepositsPage from './deposits/DepositsPage';
+import ActivityPage from './activity/ActivityPage';
 import PrepBoard from './preorders/PrepBoard';
 import PaymentsAdmin from './wallet/PaymentsAdmin';
 import Login from './pages/auth/Login';
@@ -136,6 +137,7 @@ export default function App() {
             <Route path="media" element={<G perm="media:view"><Media /></G>} />
             <Route path="team" element={<G perm="team:view"><Team /></G>} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="activity" element={<G perm="team:view"><ActivityPage /></G>} />
             <Route path="health" element={<Health />} />
             <Route path="blueprint" element={<Blueprint />} />
             <Route path="feedback" element={<G perm="feedback:view"><FeedbackIssues /></G>} />

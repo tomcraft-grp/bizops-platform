@@ -2,6 +2,7 @@
 // starts answering this platform), the admin group, linking the signed-in staff member's Telegram, the linked staff, which events are sent and the delivery log.
 // Quick approve and the reject reasons are the LINE settings above (one rule for both chats). The server says who may edit (can_edit = SUPER_ADMIN).
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast, useLang } from '../domain/store';
 import { useAuth } from '../auth/AuthProvider';
 import { t } from '../lib/i18n';
@@ -30,15 +31,11 @@ export function TelegramSettingsCard() {
   const [events, setEvents] = useState<Record<TgEvent, boolean>>({} as Record<TgEvent, boolean>);
   const [code, setCode] = useState<{ kind: 'staff' | 'group'; code: string } | null>(null);
   const [check, setCheck] = useState('');
-  const [filter, setFilter] = useState<'all' | 'failed'>('all');
-  const [log, setLog] = useState<TgOutboxEntry[]>([]);
 
   const show = useCallback((x: TgSettings) => { setS(x); setEvents({ ...x.events }); }, []);
-  const loadLog = useCallback(async (f: 'all' | 'failed') => { try { setLog(await telegram.outbox(f)); } catch { setLog([]); } }, []);
   useEffect(() => {
     telegram.settings().then(show).catch((e: Error) => { if (isTgMissing(e.message)) setMissing(true); else toast('error', tgErrorText(lang, e)); });
   }, [show, lang]);
-  useEffect(() => { if (s) void loadLog(filter); }, [s, filter, loadLog]);
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -125,35 +122,61 @@ export function TelegramSettingsCard() {
           <div><Button variant="primary" disabled={!edit || busy} data-testid="tg-save-events" onClick={() => run(async () => { show(await telegram.save({ events })); toast('success', 'Settings saved'); })}><Tx>Save settings</Tx></Button></div>
         </section>
 
-        <section className="col" style={{ gap: 8, minWidth: 0 }}>
-          <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'space-between' }}>
-            <h3><Tx>Delivery log</Tx></h3>
-            <Seg value={filter} onChange={setFilter} options={[{ v: 'all', label: 'All' }, { v: 'failed', label: 'Failed' }]} />
-          </div>
-          {log.length === 0 ? <div className="muted"><Tx>Nothing has been sent yet.</Tx></div> : (
-            <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
-              <table className="t" data-testid="tg-log">
-                <thead><tr><th><Tx>Time</Tx></th><th><Tx>Event</Tx></th><th><Tx>Order</Tx></th><th><Tx>Status</Tx></th><th><Tx>Tries</Tx></th><th><Tx>Error</Tx></th><th /></tr></thead>
-                <tbody>
-                  {log.map((o) => (
-                    <tr key={o.id}>
-                      <td>{when(o.created_at)}</td>
-                      <td><Tx>{EVENT_NAME[o.event] ?? o.event}</Tx>{o.target_type === 'user' ? <span className="muted"> · <Tx>private</Tx></span> : null}</td>
-                      <td>{o.order_no ?? ''}</td>
-                      <td><Badge tone={tone(o.status)}>{t(lang, o.status)}</Badge></td>
-                      <td>{o.attempts}</td>
-                      <td style={{ overflowWrap: 'anywhere', maxWidth: 320 }}>{o.last_error ?? ''}</td>
-                      <td>{['failed', 'dead', 'skipped'].includes(o.status) && (
-                        <Button size="sm" disabled={busy} onClick={() => run(async () => { await telegram.resend(o.id); toast('success', 'Queued again'); await loadLog(filter); })}><Tx>Send again</Tx></Button>
-                      )}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+        {/* the delivery log is in Activity log now (a history, not a setting) */}
+        <section className="col" style={{ gap: 6, minWidth: 0 }} data-testid="tg-log-link">
+          <h3><Tx>Delivery log</Tx></h3>
+          <div className="muted"><Tx>The messages sent and their results are in Activity log.</Tx>{' '}<Link to="/activity?tab=deliveries&ch=telegram"><Tx>Open the delivery log</Tx></Link></div>
         </section>
       </div>
     </Card>
+  );
+}
+
+/** The Telegram delivery log: every message queued, its result and the error; "Send again" for one that failed. Shown on Activity log →
+ *  Notification deliveries (moved out of Settings: it is a history, not a setting). The server decides who may read it and who may send again. */
+export function TelegramDeliveryLog() {
+  const lang = useLang();
+  const [filter, setFilter] = useState<'all' | 'failed'>('all');
+  const [log, setLog] = useState<TgOutboxEntry[] | null>(null);
+  const [notInstalled, setNotInstalled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async (f: 'all' | 'failed') => {
+    try { setLog(await telegram.outbox(f)); } catch (e) { if (isTgMissing((e as Error).message)) setNotInstalled(true); setLog([]); }
+  }, []);
+  useEffect(() => { void load(filter); }, [filter, load]);
+  const again = async (id: string) => {
+    if (busy) return;
+    setBusy(true);
+    try { await telegram.resend(id); toast('success', 'Queued again'); await load(filter); } catch (e) { toast('error', tgErrorText(lang, e)); } finally { setBusy(false); }
+  };
+  if (notInstalled) return <Banner tone="warn"><Tx>The Telegram part of the database is not installed yet.</Tx></Banner>;
+  return (
+    <section className="col" style={{ gap: 8, minWidth: 0 }} data-testid="tg-log">
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <Seg value={filter} onChange={setFilter} options={[{ v: 'all', label: 'All' }, { v: 'failed', label: 'Failed' }]} />
+      </div>
+      {log === null ? <div className="spinner" /> : log.length === 0 ? <div className="muted"><Tx>{filter === 'failed' ? 'Nothing has failed.' : 'Nothing has been sent yet.'}</Tx></div> : (
+        <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+          <table className="t">
+            <thead><tr><th><Tx>Time</Tx></th><th><Tx>Event</Tx></th><th><Tx>Order</Tx></th><th><Tx>Status</Tx></th><th><Tx>Tries</Tx></th><th><Tx>Error</Tx></th><th /></tr></thead>
+            <tbody>
+              {log.map((o) => (
+                <tr key={o.id}>
+                  <td>{when(o.created_at)}</td>
+                  <td><Tx>{EVENT_NAME[o.event] ?? o.event}</Tx>{o.target_type === 'user' ? <span className="muted"> · <Tx>private</Tx></span> : null}</td>
+                  <td>{o.order_no ?? ''}</td>
+                  <td><Badge tone={tone(o.status)}>{t(lang, o.status)}</Badge></td>
+                  <td>{o.attempts}</td>
+                  <td style={{ overflowWrap: 'anywhere', maxWidth: 320 }}>{o.last_error ?? ''}</td>
+                  <td>{['failed', 'dead', 'skipped'].includes(o.status) && (
+                    <Button size="sm" disabled={busy} onClick={() => void again(o.id)}><Tx>Send again</Tx></Button>
+                  )}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

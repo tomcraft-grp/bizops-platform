@@ -942,3 +942,22 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .lgrid tbody tr:hover td:not(.n) { background: color-mix(in srgb, var(--brand-soft) 35%, transparent); }
 .lgrid tbody tr:focus-within td:not(.n) { background: color-mix(in srgb, var(--brand-soft) 55%, transparent); }
 .lgrid .act .btn { height: 30px; width: 30px; }
+
+/* Reports → All reports (reports/ReportHub.tsx) */
+.rep-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
+.rep-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rep-list li + li { border-top: 1px solid var(--border); }
+.rep-link { display: flex; align-items: center; gap: 10px; padding: 10px 2px; color: var(--text); text-decoration: none; border-radius: 8px; }
+.rep-link:hover b, .rep-link:focus-visible b { color: var(--brand); }
+.rep-link .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rep-link .muted { font-size: 12.5px; }
+
+/* Printing a report (the "Print / PDF" button, or Ctrl+P): only the page content, on white, without the menu, top bar, tabs, buttons or floating parts */
+@media print {
+  .sidebar, .topbar, .scrim, .feedback-fab, .toasts, .pic-auto, .no-print, .content .tabs-wrap, .content .tabs, .page-head .row { display: none !important; }
+  .app, .app.collapsed { display: block; }
+  .content { padding: 0; max-width: none; }
+  body { background: #fff; }
+  .card { box-shadow: none; }
+  tr { break-inside: avoid; }
+}
