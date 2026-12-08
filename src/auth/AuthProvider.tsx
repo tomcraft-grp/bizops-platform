@@ -4,6 +4,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { noteLogout } from '../lib/activityApi';
 
 export type ProfileRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
 export interface Profile {
@@ -76,7 +77,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error?.message ?? null };
   };
 
-  const signOut = async () => { await supabase.auth.signOut(); };
+  // the sign-out is recorded in the activity log first (never in the way: skipped after 1.5 s or when the server does not have it yet)
+  const signOut = async () => { await noteLogout(); await supabase.auth.signOut(); };
 
   const requestPasswordReset: AuthState['requestPasswordReset'] = async (email) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {

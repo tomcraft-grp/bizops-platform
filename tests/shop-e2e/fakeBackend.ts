@@ -12,6 +12,7 @@ import { FakeRewards } from './fakeRewards';
 import { FakeLine } from './fakeLine';
 import { FakeTransfers } from './fakeTransfers';
 import { FakeTelegram } from './fakeTelegram';
+import { FakeActivity } from './fakeActivity';
 import { FakeGetReward } from './fakeGetReward';
 import { FakePreorders } from './fakePreorders';
 import { FakeDelivery } from './fakeDelivery';
@@ -55,6 +56,7 @@ export class FakeShop {
   tr = new FakeTransfers(this);
   /** Settings → Telegram notifications (fakeTelegram.ts) */
   tg = new FakeTelegram(this);
+  act = new FakeActivity(this);
   /** Get Reward: the reward catalogue, redemptions, refunds and the staff page (fakeGetReward.ts) */
   gr = new FakeGetReward(this);
   /** preorders: the slot calendar, capacity, the change window, the checklist, notices and the staff screens (fakePreorders.ts) */
@@ -266,7 +268,7 @@ export class FakeShop {
       }
       case 'finance_role': return this.w.role;
       case 'finance_staff': return null;
-      default: { const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
+      default: { const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
     }
   }
 

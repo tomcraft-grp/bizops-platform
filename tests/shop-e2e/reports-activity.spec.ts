@@ -89,7 +89,8 @@ test.describe('Activity log', () => {
     await expect(page.getByTestId('tg-log-link')).toBeVisible();
     await expect(page.getByTestId('line-log')).toHaveCount(0);
     await nav(page).getByRole('link', { name: 'Activity log' }).click();
-    await expect(page.getByRole('tab', { name: 'Notification deliveries' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'All activity' })).toHaveAttribute('aria-selected', 'true');   // phase 2: the server list comes first
+    await page.getByRole('tab', { name: 'Notification deliveries' }).click();
     await expect(page.getByTestId('line-log')).toContainText('ORD-000041');
     await page.getByRole('tab', { name: 'Telegram' }).click();
     await expect(page).toHaveURL(/tab=deliveries&ch=telegram/);
@@ -104,11 +105,13 @@ test.describe('Activity log', () => {
     await expect(page.getByRole('tab', { name: 'On this computer' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('a manager (team:view, no settings:view) sees only this computer\'s log, as before; the delivery logs stay with Settings people', async ({ page }) => {
+  test('a manager (team:view, no settings:view) sees All activity and this computer\'s log; the delivery logs stay with Settings people', async ({ page }) => {
     await open(page, '/activity?tab=deliveries', 'ADMIN');
     await expect(page.getByTestId('activity-page')).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Notification deliveries' })).toHaveCount(0);
     await expect(page.getByTestId('line-log')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'All activity' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'On this computer' }).click();
     await expect(page.locator('.content table')).toBeVisible();
     await expect(nav(page).getByRole('link', { name: 'Activity log' })).toBeVisible();
     await expect(nav(page).getByRole('link', { name: 'Settings' })).toHaveCount(0);
