@@ -33,6 +33,10 @@ export const TH: Record<string, string> = {
   // nav groups
   Overview: 'ภาพรวม', Sell: 'การขาย', Customers: 'ลูกค้า', Supply: 'ซัพพลาย', Finance: 'การเงิน',
   Operations: 'ปฏิบัติการ', Admin: 'ผู้ดูแลระบบ', 'Customer view': 'มุมมองลูกค้า',
+  // the side menu's groups since 2026-12-09 (one subject each; ui/Shell.tsx NAV)
+  'Sales & orders': 'การขายและออเดอร์', 'Prepare & hand over': 'จัดเตรียมและส่งมอบ', 'Customers & marketing': 'ลูกค้าและการตลาด',
+  'Products & stock': 'สินค้าและสต็อก', Money: 'การเงิน', 'Reports & analysis': 'รายงานและวิเคราะห์', 'Settings & system': 'ตั้งค่าและระบบ',
+  'Testing & preview': 'ทดสอบและตัวอย่าง', 'Something is waiting': 'มีรายการรออยู่',
   // nav items
   Dashboard: 'แดชบอร์ด', POS: 'หน้าร้าน POS', Orders: 'คำสั่งซื้อ', Channels: 'ช่องทางการขาย',
   'Kitchen display': 'จอแสดงผลครัว', Receivables: 'ลูกหนี้', 'Loyalty & rewards': 'สะสมแต้ม & รางวัล',

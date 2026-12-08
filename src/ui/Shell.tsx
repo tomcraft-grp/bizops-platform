@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, Boxes, Calculator, ChefHat, ChevronsLeft, ChevronsRight, CircleUser, Factory, FileImage, Gift, Heart, LayoutDashboard, Layers, Languages, LineChart, Lock, LogOut, Menu, Monitor, Moon,
   Package, Percent, Printer, Receipt, Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Store, Sun, Tag, Truck, Users, Wallet, Radio, Hash, FileText, Activity, Map, Check, MessageSquarePlus,
-  Palette, Landmark, CalendarClock, ClipboardList, PackageCheck, History,
+  Palette, Landmark, CalendarClock, ClipboardList, PackageCheck, History, ChevronDown,
 } from 'lucide-react';
 import { act, setLang, setTheme, toggleCollapsed, setUI, useDB, useLang, useStore } from '../domain/store';
 import { startSkuSyncWatch, syncSkus } from '../domain/skuSync';
@@ -44,59 +44,72 @@ function useFeedbackUnread(enabled: boolean): { n: number; check: () => void } {
   return { n, check };
 }
 
-interface NavItem { to: string; label: string; icon: ReactNode; perm: string; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low' }
+interface NavItem { to: string; label: string; icon: ReactNode; perm: string; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low'; hint?: string }
+/**
+ * The side menu, one subject per group (owner 2026-12-09: "เป็นหมวดหมู่เดียวกัน ไม่กระจัดกระจาย"): selling → getting it ready → the customers →
+ * the goods → the money → reports → settings → test screens. Money pages no longer sit under Customers, and fulfilment no longer under selling.
+ */
 const NAV: { title: string; items: NavItem[] }[] = [
   { title: 'Overview', items: [{ to: '/', label: 'Dashboard', icon: <LayoutDashboard />, perm: 'dashboard:view' }] },
-  { title: 'Sell', items: [
+  { title: 'Sales & orders', items: [
     { to: '/pos', label: 'POS', icon: <ShoppingCart />, perm: 'pos:view' },
     { to: '/orders', label: 'Orders', icon: <ShoppingBag />, perm: 'orders:view', badge: 'orders' },
     { to: '/shop-admin', label: 'Online shop', icon: <Store />, perm: 'orders:view' },
-    { to: '/preorders', label: 'Preorders', icon: <CalendarClock />, perm: 'orders:view' },
-    { to: '/deposits', label: 'Goods deposits', icon: <PackageCheck />, perm: 'orders:view' },
-    { to: '/prep', label: 'Pickup prep', icon: <ClipboardList />, perm: 'orders:view' },
     { to: '/channels', label: 'Channels', icon: <Radio />, perm: 'channels:view', badge: 'sync' },
-    { to: '/kds', label: 'Kitchen display', icon: <ChefHat />, perm: 'kds:view' },
   ] },
-  { title: 'Customers', items: [
+  { title: 'Prepare & hand over', items: [
+    { to: '/preorders', label: 'Preorders', icon: <CalendarClock />, perm: 'orders:view' },
+    { to: '/prep', label: 'Pickup prep', icon: <ClipboardList />, perm: 'orders:view' },
+    { to: '/deposits', label: 'Goods deposits', icon: <PackageCheck />, perm: 'orders:view' },
+    { to: '/kds', label: 'Kitchen display', icon: <ChefHat />, perm: 'kds:view' },
+    { to: '/printing', label: 'Printing', icon: <Printer />, perm: 'printing:view', badge: 'prints' },
+  ] },
+  { title: 'Customers & marketing', items: [
     { to: '/customers', label: 'Customers', icon: <Users />, perm: 'customers:view' },
     { to: '/members', label: 'LINE members', icon: <Smartphone />, perm: 'customers:view' },
-    { to: '/receivables', label: 'Receivables', icon: <Wallet />, perm: 'receivables:view', badge: 'slips' },
-    { to: '/payment-review', label: 'Payment review', icon: <Wallet />, perm: 'receivables:view' },
-    { to: '/payments', label: 'Payments & wallet', icon: <Landmark />, perm: 'receivables:view' },
     { to: '/loyalty', label: 'Loyalty & rewards', icon: <Heart />, perm: 'loyalty:view' },
-    { to: '/promotions', label: 'Promotions', icon: <Percent />, perm: 'promotions:view' },
     { to: '/get-reward', label: 'Get Reward', icon: <Gift />, perm: 'promotions:view' },
+    { to: '/promotions', label: 'Promotions', icon: <Percent />, perm: 'promotions:view' },
     { to: '/events', label: 'Events', icon: <Hash />, perm: 'events:view' },
   ] },
-  { title: 'Supply', items: [
+  { title: 'Products & stock', items: [
     { to: '/products', label: 'Products', icon: <Tag />, perm: 'catalog:view' },
     { to: '/categories', label: 'Product categories', icon: <Layers />, perm: 'catalog:view' },
     { to: '/inventory', label: 'Inventory', icon: <Boxes />, perm: 'inventory:view', badge: 'low' },
     { to: '/purchasing', label: 'Purchasing', icon: <Truck />, perm: 'purchasing:view' },
     { to: '/production', label: 'BOM & production', icon: <Factory />, perm: 'production:view' },
   ] },
-  { title: 'Finance', items: [
+  { title: 'Money', items: [
+    { to: '/payment-review', label: 'Payment review', icon: <Wallet />, perm: 'receivables:view' },
+    { to: '/receivables', label: 'Receivables', icon: <Wallet />, perm: 'receivables:view', badge: 'slips' },
+    { to: '/payments', label: 'Payments & wallet', icon: <Landmark />, perm: 'receivables:view' },
     { to: '/expenses', label: 'Daily expenses', icon: <Receipt />, perm: '' },   // open to every back-office user: access is decided by the expense role in the database
     { to: '/accounting', label: 'Accounting', icon: <Calculator />, perm: 'accounting:view' },
-    { to: '/profit', label: 'Profit engine', icon: <LineChart />, perm: 'profit:view' },
+  ] },
+  { title: 'Reports & analysis', items: [
     { to: '/reports', label: 'Reports', icon: <FileText />, perm: 'reports:view' },
-  ] },
-  { title: 'Operations', items: [
-    { to: '/printing', label: 'Printing', icon: <Printer />, perm: 'printing:view', badge: 'prints' },
-    { to: '/media', label: 'Media & documents', icon: <FileImage />, perm: 'media:view' },
-  ] },
-  { title: 'Admin', items: [
-    { to: '/team', label: 'Team & access', icon: <ShieldCheck />, perm: 'team:view' },
-    { to: '/settings', label: 'Settings', icon: <Settings />, perm: 'settings:view' },
+    { to: '/profit', label: 'Profit engine', icon: <LineChart />, perm: 'profit:view' },
     { to: '/activity', label: 'Activity log', icon: <History />, perm: 'team:view' },
+  ] },
+  { title: 'Settings & system', items: [
+    { to: '/settings', label: 'Settings', icon: <Settings />, perm: 'settings:view' },
+    { to: '/team', label: 'Team & access', icon: <ShieldCheck />, perm: 'team:view' },
+    { to: '/media', label: 'Media & documents', icon: <FileImage />, perm: 'media:view' },
+    { to: '/feedback', label: 'Feedback & issues', icon: <MessageSquarePlus />, perm: 'feedback:view' },
     { to: '/health', label: 'System health', icon: <Activity />, perm: 'system:view' },
     { to: '/blueprint', label: 'Blueprint & scope', icon: <Map />, perm: 'dashboard:view' },
-    { to: '/feedback', label: 'Feedback & issues', icon: <MessageSquarePlus />, perm: 'feedback:view' },
   ] },
-  { title: 'DEV APP', items: [
+  { title: 'Testing & preview', items: [
+    { to: '/app', label: 'Customer app (LIFF)', icon: <Smartphone />, perm: '', hint: 'Customer app (LINE LIFF simulator)' },
     { to: '/dev-app', label: 'DEV APP Customer', icon: <Palette />, perm: 'devapp:view' },
   ] },
 ];
+/** Groups folded by the person (their choice is kept on this device); the group of the page on screen is always open. */
+const FOLD_KEY = 'nav.folded';
+function readFolded(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+const isActiveIn = (items: NavItem[], path: string) => items.some((i) => (i.to === '/' ? path === '/' : path === i.to || path.startsWith(i.to + '/')));
 
 export function Shell() {
   const db = useDB();
@@ -109,7 +122,18 @@ export function Shell() {
   const alerts = useAlerts();
   const perms = userPerms(db, user);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [folded, setFolded] = useState<string[]>(readFolded);
+  const toggleFold = (title: string) => setFolded((f) => {
+    const next = f.includes(title) ? f.filter((x) => x !== title) : [...f, title];
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(next)); } catch { /* private mode: folding just is not remembered */ }
+    return next;
+  });
   useEffect(() => { setUI({ sidebarOpen: false }); }, [loc.pathname]);
+  // the page on screen (opened from a link, search or the address) never hides in a folded group
+  useEffect(() => {
+    const g = NAV.find((x) => isActiveIn(x.items, loc.pathname));
+    if (g && folded.includes(g.title)) toggleFold(g.title);
+  }, [loc.pathname]);
   // Once per sign-in, bring in what changed in the central SKU registry. It never throws: a failure is only stored and shown by the Products banner.
   const signedIn = !!profile?.id, canSyncSkus = hasPerm(perms, 'catalog:edit');
   // (none of the background syncs runs on the empty stand-in used while the saved data cannot be opened: they remember how far they got, M13)
@@ -143,21 +167,22 @@ export function Shell() {
           {NAV.map((g) => {
             const items = g.items.filter((i) => !i.perm || hasPerm(perms, i.perm));
             if (!items.length) return null;
+            // folding only in the full menu: the icon-only menu has no titles to unfold with
+            const open = ui.collapsed || !folded.includes(g.title);
+            const waiting = !open && items.some((i) => i.badge && badges[i.badge] > 0);
             return (
-              <div className="nav-group" key={g.title}>
-                <div className="nav-title">{t(lang, g.title)}</div>
-                {items.map((i) => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => cx(isActive && 'active')} title={t(lang, i.label)}>
+              <div className={cx('nav-group', !open && 'folded')} key={g.title}>
+                <button type="button" className="nav-title" aria-expanded={open} onClick={() => toggleFold(g.title)} data-testid="nav-group">
+                  <span>{t(lang, g.title)}</span>{waiting && <><i className="nav-dot" aria-hidden /><span className="sr-only">{t(lang, 'Something is waiting')}</span></>}<ChevronDown size={13} aria-hidden />
+                </button>
+                {open && items.map((i) => (
+                  <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => cx(isActive && 'active')} title={t(lang, i.hint ?? i.label)}>
                     {i.icon}<span>{t(lang, i.label)}</span>{i.badge && badges[i.badge] > 0 && <b className="badge-dot">{badges[i.badge] > 99 ? '99+' : badges[i.badge]}</b>}
                   </NavLink>
                 ))}
               </div>
             );
           })}
-          <div className="nav-group">
-            <div className="nav-title">{t(lang, 'Customer view')}</div>
-            <NavLink to="/app" title={t(lang, 'Customer app (LINE LIFF simulator)')}><Smartphone /><span>{t(lang, 'Customer app (LIFF)')}</span></NavLink>
-          </div>
         </nav>
         <div style={{ padding: 10, borderTop: '1px solid var(--border)' }} className="hide-sm">
           <Button variant="ghost" className="block" onClick={toggleCollapsed} title={t(lang, 'Collapse sidebar')}>{ui.collapsed ? <ChevronsRight size={17} /> : <><ChevronsLeft size={17} /> {t(lang, 'Collapse')}</>}</Button>
