@@ -21,6 +21,7 @@ import { TH_PREORDERS } from './i18n.preorders';
 import { TH_DEPOSITS } from './i18n.deposits';
 import { TH_REPORTS } from './i18n.reports';
 import { TH_ACTIVITY } from './i18n.activity';
+import { TH_SCHEDULE } from './i18n.schedule';
 import { TH_DELIVERY } from './i18n.delivery';
 import { TH_CENTRAL_AR } from './i18n.centralAr';
 import { TH_SLIPCHECK } from './i18n.slipcheck';
@@ -169,6 +170,7 @@ for (const [k, v] of Object.entries(TH_TELEGRAM)) if (!(k in TH)) TH[k] = v;
 // the newest dictionaries last, so an older translation of the same English text always wins
 for (const [k, v] of Object.entries(TH_REPORTS)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_ACTIVITY)) if (!(k in TH)) TH[k] = v;
+for (const [k, v] of Object.entries(TH_SCHEDULE)) if (!(k in TH)) TH[k] = v;
 
 /** Translate an English source string. `{name}` placeholders are filled from `vars` AFTER lookup, so the
  *  dictionary key is the template (e.g. 'Type {word} to confirm') and dynamic values are never translated. */

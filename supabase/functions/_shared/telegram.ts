@@ -137,6 +137,15 @@ export function preorderText(p: Record<string, unknown>, card: CardData | null):
   return { text: `📅 <b>พรีออเดอร์</b>${no}\n${esc(text)}`, ...(card && web(preorderUrl(card)) ? { reply_markup: { inline_keyboard: [[{ text: '📋 ดูพรีออเดอร์', url: web(preorderUrl(card)) as string }]] } } : {}) };
 }
 
+/** A scheduled report (migration 20261209100000): the database wrote the whole message (report_text); its first line, the report's name, is made bold.
+ *  Telegram takes at most 4,096 characters. Nothing to send without a text. */
+export function reportText(p: Record<string, unknown>): TgMessage | null {
+  const text = typeof p.text === 'string' ? p.text.trim() : '';
+  if (!text) return null;
+  const [first, ...rest] = text.split('\n');
+  return { text: (`<b>${esc(first)}</b>` + (rest.length ? '\n' + esc(rest.join('\n')) : '')).slice(0, 4096) };
+}
+
 // ------------------------------------------------------------------------------------------------ the HTTP client
 export type TgResult = { ok: boolean; status: number; error: string | null; result?: Record<string, unknown> | boolean | null };
 /** Telegram's answer -> what the outbox does with the row.

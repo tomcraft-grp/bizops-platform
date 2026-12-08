@@ -24,7 +24,7 @@ export interface LineSettings {
   webhook_url: string;
 }
 export interface OutboxEntry {
-  id: string; event: LineEvent; order_id: string | null; order_no: string | null; target_type: 'group' | 'user';
+  id: string; event: LineEvent | 'report'; order_id: string | null; order_no: string | null; target_type: 'group' | 'user';
   status: 'queued' | 'sending' | 'sent' | 'failed' | 'dead' | 'skipped'; attempts: number; last_error: string | null;
   created_at: string; sent_at: string | null; next_attempt_at: string;
 }

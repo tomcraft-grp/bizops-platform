@@ -8,7 +8,7 @@ import { classify, redact, type SendResult } from '../_shared/line.ts';
 import { followUpCard, orderCard, orderUrl, preorderUrl, type CardData } from '../_shared/lineCards.ts';
 
 export type OutboxRow = {
-  id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'customer_notify' | 'preorder';
+  id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'customer_notify' | 'preorder' | 'report';
   target_type: 'group' | 'user'; target_id: string; attempts: number; card: CardData | null; payload: Record<string, unknown>;
 };
 
@@ -57,6 +57,9 @@ export function render(row: OutboxRow): unknown[] | null {
       const link = s('audience') === 'staff' && row.card ? `\nดูออเดอร์: ${preorderUrl(row.card)}` : '';
       return [{ type: 'text', text: s('text') + link }];
     }
+    case 'report':
+      // a scheduled report (migration 20261209100000): the whole message is written by the database (report_text); LINE takes at most 5,000 characters
+      return s('text') ? [{ type: 'text', text: s('text').slice(0, 5000) }] : null;
     case 'customer_notify':
       return [{ type: 'text', text: s('status') === 'cancelled'
         ? `ออเดอร์ ${s('order_no')} ถูกยกเลิก${s('reason') ? `: ${s('reason')}` : ''}`

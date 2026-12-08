@@ -1,7 +1,7 @@
 // The Telegram Edge Functions with FAKES: the card text and buttons, callback data, the dispatcher (who may call it, sent / retry / dead, buttons taken away
 // after a follow-up, redaction, Connect / Test), and the webhook (secret, dedupe, codes, group binding, taps and their answers).
 import { describe, expect, it } from 'vitest';
-import { encodeCallback, followUp, orderCard, parseCallback, sayResult, web } from '../../supabase/functions/_shared/telegram';
+import { encodeCallback, followUp, orderCard, parseCallback, reportText, sayResult, web } from '../../supabase/functions/_shared/telegram';
 import type { CardData } from '../../supabase/functions/_shared/lineCards';
 import { handleDispatch, type DispatchDeps, type OutboxRow } from '../../supabase/functions/tg-dispatch/handler';
 import { handleWebhook, type WebhookDeps } from '../../supabase/functions/tg-webhook/handler';
@@ -261,5 +261,19 @@ describe('tg-webhook', () => {
     await handleWebhook(hook({ update_id: 20, my_chat_member: { chat: { id: Number(GROUP), type: 'supergroup' }, new_chat_member: { status: 'kicked' } } }), f.deps);
     await handleWebhook(hook({ update_id: 21, message: { message_id: 4, chat: { id: -5555, type: 'group' }, migrate_to_chat_id: -1005555 } }), f.deps);
     expect(left).toEqual([GROUP]); expect(moved).toEqual([['-5555', '-1005555']]);
+  });
+});
+
+describe('tg-dispatch: scheduled reports (migration 20261209100000)', () => {
+  it('the database\'s text, the first line (the report name) bold, HTML escaped', async () => {
+    const f = dfakes([row(CARD_ID, { event: 'report', card: null, payload: { text: '📊 สรุป <วันนี้>\nวันที่ 8 ธ.ค. 2026\n• ออเดอร์ 3 & ยกเลิก 1' } })]);
+    expect(await (await handleDispatch(drainReq(), f.deps)).json()).toEqual({ sent: 1, retried: 0, dead: 0 });
+    expect(f.sent[0].chat).toBe(GROUP);
+    expect(f.sent[0].text).toBe('<b>📊 สรุป &lt;วันนี้&gt;</b>\nวันที่ 8 ธ.ค. 2026\n• ออเดอร์ 3 &amp; ยกเลิก 1');
+  });
+  it('without a text: dead, nothing sent; a long text is cut to 4,096 characters', async () => {
+    const f = dfakes([row(CARD_ID, { event: 'report', card: null, payload: {} })]);
+    expect(await (await handleDispatch(drainReq(), f.deps)).json()).toEqual({ sent: 0, retried: 0, dead: 1 });
+    expect(reportText({ text: 'x'.repeat(5000) })!.text).toHaveLength(4096);
   });
 });

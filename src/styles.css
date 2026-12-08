@@ -953,13 +953,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .rep-link .muted { font-size: 12.5px; }
 
 /* Printing a report (the "Print / PDF" button, or Ctrl+P): only the page content, on white, without the menu, top bar, tabs, buttons or floating parts */
-/* Activity log → All activity on a phone: each row a small card (time, who, what, item, details stacked) instead of a wide table */
+/* Activity log → All activity (and Reports → Scheduled reports history) on a phone: each row a small card instead of a wide table */
+.act-chan { display: none; }
 @media (max-width: 640px) {
   .act-table thead { display: none; }
   .act-table, .act-table tbody, .act-table tr, .act-table td { display: block; width: 100%; }
   .act-table tr { padding: 10px 2px; border-bottom: 1px solid var(--border); }
   .act-table td { border: 0 !important; padding: 2px 0 !important; max-width: none !important; }
   .act-table td.act-when { font-size: 12px; color: var(--muted); }
+  .act-table .act-chan { display: inline; color: var(--muted); font-size: 12px; }
 }
 
 @media print {

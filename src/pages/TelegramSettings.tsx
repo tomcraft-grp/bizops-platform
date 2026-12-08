@@ -17,7 +17,7 @@ const EVENTS: { k: TgEvent; label: string }[] = [
   { k: 'preorder', label: 'Preorder alerts for the group' },
   { k: 'preorder_staff', label: 'Tell the assigned employee on Telegram about their preorders' },
 ];
-const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', preorder: 'Preorder' };
+const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', preorder: 'Preorder', report: 'Scheduled report' };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const tone = (s: TgOutboxEntry['status']) => (s === 'sent' ? 'good' : s === 'dead' ? 'bad' : s === 'failed' ? 'warn' : '');
 

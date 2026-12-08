@@ -19,7 +19,7 @@ const EVENTS: { k: LineEvent; label: string }[] = [
   { k: 'preorder_staff', label: 'Tell the assigned employee on LINE about their preorders' },
   { k: 'preorder_customer', label: 'Tell the customer on LINE about their preorder (confirmed, ready, reminder, changes)' },
 ];
-const EVENT_NAME: Record<LineEvent, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', customer_notify: 'Customer message', preorder: 'Preorder', preorder_staff: 'Preorder (employee)', preorder_customer: 'Preorder (customer)' };
+const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', customer_notify: 'Customer message', preorder: 'Preorder', preorder_staff: 'Preorder (employee)', preorder_customer: 'Preorder (customer)', report: 'Scheduled report' };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const tone = (s: OutboxEntry['status']) => (s === 'sent' ? 'good' : s === 'dead' ? 'bad' : s === 'failed' ? 'warn' : '');
 

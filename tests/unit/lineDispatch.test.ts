@@ -156,3 +156,22 @@ describe('line-dispatch: preorder messages', () => {
     expect(reg).toContain('ออเดอร์ใหม่'); expect(reg).not.toContain('พรีออเดอร์'); expect(reg).not.toContain('นัดรับ');
   });
 });
+
+describe('line-dispatch: scheduled reports (migration 20261209100000)', () => {
+  const TEXT = '📊 สรุปเมื่อวาน\nวันที่ 8 ธ.ค. 2026\n\n🛒 ร้านออนไลน์\n• ออเดอร์ 3 รายการ ยอดรวม 1,200.00 บาท';
+  it('the database\'s text goes to the group as it is, no card needed', async () => {
+    const { deps, pushes, done } = fakes([row(ID1, { event: 'report', card: null, payload: { text: TEXT, run_id: 'r1', name: 'สรุปเมื่อวาน' } })]);
+    await handleDispatch(drain(), deps);
+    expect(pushes[0].to).toBe('Cgroup');
+    expect(pushes[0].messages).toEqual([{ type: 'text', text: TEXT }]);
+    expect(done[0].slice(1, 3)).toEqual([true, false]);
+  });
+  it('without a text it is dead (nothing to send); a long text is cut to LINE\'s 5,000 characters', async () => {
+    const a = fakes([row(ID1, { event: 'report', card: null, payload: {} })]);
+    await handleDispatch(drain(), a.deps);
+    expect(a.done[0].slice(1, 4)).toEqual([false, false, 'NOTHING_TO_SEND']);
+    const b = fakes([row(ID2, { event: 'report', card: null, payload: { text: 'x'.repeat(6000) } })]);
+    await handleDispatch(drain(), b.deps);
+    expect((b.pushes[0].messages[0] as { text: string }).text).toHaveLength(5000);
+  });
+});

@@ -6,11 +6,11 @@
 //   POST {"op":"test"}  with a SUPER_ADMIN's JWT (Settings page) -> {ok, name, username, webhook_ok, pending, error}
 //   POST {"op":"setup"} with a SUPER_ADMIN's JWT -> getMe + setWebhook(tg-webhook, the secret from Vault) -> {ok, name, username, error}
 // The token never appears in a stored error or an answer (redacted).
-import { classify, followUp, orderCard, paymentIssue, preorderText, redact, REPEAT_NOTE, UNCERTAIN, type TgMessage, type TgResult } from '../_shared/telegram.ts';
+import { classify, followUp, orderCard, paymentIssue, preorderText, redact, reportText, REPEAT_NOTE, UNCERTAIN, type TgMessage, type TgResult } from '../_shared/telegram.ts';
 import type { CardData } from '../_shared/lineCards.ts';
 
 export type OutboxRow = {
-  id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'preorder'; target_type: 'group' | 'user'; target_id: string; attempts: number;
+  id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'preorder' | 'report'; target_type: 'group' | 'user'; target_id: string; attempts: number;
   card: CardData | null; payload: Record<string, unknown>; cards?: { chat: string; message_id: number }[] | null;
   /** the error of the previous attempt: one starting with UNCERTAIN means it may have been delivered, so this one is marked as a repeat */
   last_error?: string | null;
@@ -45,6 +45,7 @@ export function render(row: OutboxRow): TgMessage | null {
     case 'order_status': return followUp({ order_no: s('order_no'), status: s('status'), by: s('by') || 'ระบบ', at: s('at'), reason: s('reason') || null, via: s('via') || null });
     case 'payment_issue': return paymentIssue(p, row.card);
     case 'preorder': return preorderText(p, row.card);
+    case 'report': return reportText(p);
     default: return null;
   }
 }

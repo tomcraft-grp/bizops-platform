@@ -16,31 +16,35 @@ import { Gate } from '../ui/Shell';
 import type { DB } from '../domain/types';
 import { DataCsvButton, PrintButton } from '../ui/ReportTools';
 import { ReportHub } from '../reports/ReportHub';
+import ScheduledReports from '../reports/ScheduledReports';
 
-type Tab = 'all' | 'daily' | 'sales' | 'ar' | 'ap' | 'inventory';
-const TABS: Tab[] = ['all', 'daily', 'sales', 'ar', 'ap', 'inventory'];
+type Tab = 'all' | 'daily' | 'sales' | 'ar' | 'ap' | 'inventory' | 'scheduled';
+const TABS: Tab[] = ['all', 'daily', 'sales', 'ar', 'ap', 'inventory', 'scheduled'];
 export default function Reports() {
   return <Gate perm="reports:view"><Inner /></Gate>;
 }
 function Inner() {
   const db = useDB();
   const canCost = useHas('finance:cost');
+  // scheduled reports live on the server: admins only (the server checks again)
+  const canSchedule = useHas('team:view');
   // the tab is in the address (?tab=sales), so "All reports" and other pages can link straight to one report
   const [sp, setSp] = useSearchParams();
   const want = sp.get('tab') as Tab | null;
-  const tab: Tab = want && TABS.includes(want) && (want !== 'inventory' || canCost) ? want : 'all';
+  const tab: Tab = want && TABS.includes(want) && (want !== 'inventory' || canCost) && (want !== 'scheduled' || canSchedule) ? want : 'all';
   const setTab = (v: Tab) => setSp(v === 'all' ? {} : { tab: v });
   return (
     <>
-      <PageHead title="Reports" desc="What happened in the business: every report in one place. Each report states its period, currency, scope and whether figures are provisional or posted/closed." actions={tab !== 'all' && <PrintButton />} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'all', label: 'All reports' }, { v: 'daily', label: 'Daily: yesterday → today → now' }, { v: 'sales', label: 'Sales' }, { v: 'ar', label: 'Receivables aging' }, { v: 'ap', label: 'Payables aging' }, ...(canCost ? [{ v: 'inventory' as Tab, label: 'Inventory valuation' }] : [])]} />
+      <PageHead title="Reports" desc="What happened in the business: every report in one place. Each report states its period, currency, scope and whether figures are provisional or posted/closed." actions={tab !== 'all' && tab !== 'scheduled' && <PrintButton />} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'all', label: 'All reports' }, { v: 'daily', label: 'Daily: yesterday → today → now' }, { v: 'sales', label: 'Sales' }, { v: 'ar', label: 'Receivables aging' }, { v: 'ap', label: 'Payables aging' }, ...(canCost ? [{ v: 'inventory' as Tab, label: 'Inventory valuation' }] : []), ...(canSchedule ? [{ v: 'scheduled' as Tab, label: 'Scheduled reports' }] : [])]} />
       {tab === 'all' && <ReportHub />}
       {tab === 'daily' && <Daily />}
       {tab === 'sales' && <Sales />}
       {tab === 'ar' && <AR />}
       {tab === 'ap' && <AP />}
       {tab === 'inventory' && <Inventory />}
-      <div className="muted mt16" style={{ fontSize: 12 }}><Tx>Currency THB · costing method</Tx>{' '}{db.org.costingMethod === 'WAC' ? <Tx>{'weighted average'}</Tx> : db.org.costingMethod}{' '}<Tx>· VAT</Tx>{' '}{db.org.vatRegistered ? <Tx vars={{ rate: Math.round(db.org.vatRate * 10000) / 100 }}>{'{rate}% (sales shown ex-VAT unless stated)'}</Tx> : <Tx>{'not registered'}</Tx>}{' '}<Tx>· periods through</Tx>{' '}{db.meta.lockedUntil ?? '—'}{' '}<Tx>are closed; later figures are provisional.</Tx></div>
+      {tab === 'scheduled' && <ScheduledReports />}
+      {tab !== 'scheduled' && <div className="muted mt16" style={{ fontSize: 12 }}><Tx>Currency THB · costing method</Tx>{' '}{db.org.costingMethod === 'WAC' ? <Tx>{'weighted average'}</Tx> : db.org.costingMethod}{' '}<Tx>· VAT</Tx>{' '}{db.org.vatRegistered ? <Tx vars={{ rate: Math.round(db.org.vatRate * 10000) / 100 }}>{'{rate}% (sales shown ex-VAT unless stated)'}</Tx> : <Tx>{'not registered'}</Tx>}{' '}<Tx>· periods through</Tx>{' '}{db.meta.lockedUntil ?? '—'}{' '}<Tx>are closed; later figures are provisional.</Tx></div>}
     </>
   );
 }

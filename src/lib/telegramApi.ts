@@ -16,7 +16,7 @@ export interface TgSettings {
   links: { profile_id: string; name: string; tg_name: string | null; linked_at: string; tg_user_id: string }[] | null;
 }
 export interface TgOutboxEntry {
-  id: string; event: TgEvent | 'preorder'; order_id: string | null; order_no: string | null; target_type: 'group' | 'user';
+  id: string; event: TgEvent | 'preorder' | 'report'; order_id: string | null; order_no: string | null; target_type: 'group' | 'user';
   status: 'queued' | 'sending' | 'sent' | 'failed' | 'dead' | 'skipped'; attempts: number; last_error: string | null; created_at: string; sent_at: string | null;
 }
 export interface TgCheck { ok: boolean; name?: string | null; username?: string | null; webhook_ok?: boolean; pending?: number; error?: string | null }

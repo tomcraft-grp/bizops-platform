@@ -81,7 +81,7 @@ export const actionLabel = (a: string) => ACTION_LABEL[a] ?? (a.startsWith('rede
 export const TABLE_LABEL: Record<string, string> = {
   shop_settings: 'Online shop', finance_settings: 'Payment checking', expense_settings: 'Expenses', line_settings: 'LINE notifications', tg_settings: 'Telegram notifications',
   preorder_settings: 'Preorders', rw_settings: 'Rewards', rw_redeem_settings: 'Get Reward', rw_transfer_settings: 'Points transfer', doc_number_settings: 'Document numbers',
-  finance_bank_accounts: 'Bank account', finance_cash_wallets: 'Cash wallet', finance_payment_accounts: 'QR payment account',
+  finance_bank_accounts: 'Bank account', finance_cash_wallets: 'Cash wallet', finance_payment_accounts: 'QR payment account', report_schedules: 'Scheduled reports',
 };
 
 /** The fields people change most, by name; any other column is shown made readable (underscores become spaces). */
@@ -93,6 +93,8 @@ export const FIELD_LABEL: Record<string, string> = {
   vat_registered: 'VAT registered', display_name: 'Name shown', account_no: 'Account number', account_name: 'Account name', show_to_customers: 'Shown to customers',
   amount: 'Amount', note: 'Note', reason: 'Reason', role: 'Role', via: 'Via', by_label: 'By', no: 'Number', holder: 'Account holder', variant: 'Name',
   is_default: 'Default', transfers_enabled: 'Transfers on', min_points: 'Minimum points', max_points: 'Maximum points', daily_max_points: 'Daily maximum points',
+  name: 'Name', frequency: 'How often', covers: 'Covers', hour: 'Time (Bangkok)', weekday: 'Day', month_day: 'Day of the month', sections: 'What it contains',
+  send_line: 'Send to LINE', send_telegram: 'Send to Telegram',
 };
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k.replace(/_/g, ' ');
 
