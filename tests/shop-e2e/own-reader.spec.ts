@@ -197,7 +197,7 @@ test.describe('the slip check before ordering', () => {
 
   test('an engine that cannot be loaded says nothing and blocks nothing', async ({ page }) => {
     const errs = watch(page); await page.route('**/ocr/**', (r) => r.fulfill({ status: 404, body: 'no' }));
-    const fake = on(); await toSlip(page, fake); await page.waitForTimeout(3000); await expect(live(page)).toHaveCount(0); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible(); expect(errs).toEqual([]);
+    const fake = on(); await toSlip(page, fake); await page.waitForTimeout(3000); await expect(live(page)).toHaveCount(0); await fillSlipTime(page); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible(); expect(errs).toEqual([]);
   });
 
   test('fits a small phone and passes axe, light and dark', async ({ page }) => {
