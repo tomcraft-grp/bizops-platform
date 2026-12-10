@@ -208,6 +208,23 @@ test.describe('choosing the place in the address editor', () => {
     expect(d.lat).toBe(Number(second[1])); expect(d.lng).toBe(Number(second[2])); expect(d.confirmed).toBe(true);
   });
 
+  // a browser can send a click to the map right after the pin is let go (the pin was a little behind the finger): the pin jumped to that spot, about 90 m away in this view
+  test('a click that the browser sends after a drag does not move the pin again', async ({ page }) => {
+    const fake = shop(); await open(page, fake); await addAndCheckout(page); await openAdd(page);
+    await section(page).getByTestId('pin-choose').click();
+    const map = picker(page).locator('.leaflet-container'); const box = (await map.boundingBox())!;
+    await map.click({ position: { x: box.width / 2 + 60, y: box.height / 2 - 40 } });
+    const mk = picker(page).locator('.leaflet-marker-draggable'); await expect(mk).toBeVisible(); const m = (await mk.boundingBox())!;
+    await page.evaluate(() => {
+      const el = document.querySelector('.leaflet-container')!;
+      document.addEventListener('mouseup', (e) => { setTimeout(() => { (window as unknown as { extra: number }).extra = 1; el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: e.clientX, clientY: e.clientY })); }, 0); }, { once: true });
+    });
+    await page.mouse.move(m.x + m.width / 2, m.y + m.height - 4); await page.mouse.down(); await page.mouse.move(m.x + m.width / 2 + 25, m.y + m.height - 4 + 30, { steps: 6 }); await page.mouse.up();
+    await page.waitForFunction(() => (window as unknown as { extra?: number }).extra === 1);
+    await picker(page).getByTestId('pin-confirm').click(); await saveAddr(page);
+    expect(fake.dl.addresses[0].pin_source).toBe('drag');
+  });
+
   test('the phone\'s own position: allowed -> a pin', async ({ page, context }) => {
     const fake = shop(); await context.grantPermissions(['geolocation']); await context.setGeolocation({ latitude: 13.7600, longitude: 100.3100 });
     await open(page, fake); await addAndCheckout(page); await openAdd(page);
