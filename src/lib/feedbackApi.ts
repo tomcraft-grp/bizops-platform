@@ -4,6 +4,8 @@
 // and enforces the workflow (supabase/migrations/20261114120000_feedback_issue_system.sql). Nothing here can
 // widen access: a customer who edits the URL or calls these functions directly still sees only their own issues.
 import { supabase } from './supabase';
+import { isMissingFunction } from './missingFunction';
+import { csvCell } from './util';
 import { translateInBrowser, translatorState } from './feedbackTranslate';
 declare const __APP_VERSION__: string | undefined;
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
@@ -287,7 +289,18 @@ export async function attachmentsForCopy(items: FeedbackAttachment[]): Promise<C
   })));
 }
 
-/** RLS returns only the caller's own issues for customers, and everything for staff. */
+/**
+ * The caller's own feedback, for the customer app: a function that leaves out what staff write for each other (the cause of an issue, notes, the English context).
+ * A database without it (before 20261210110000) answers "no such function": then the table is read as before, where row security returns the caller's own rows.
+ */
+export async function listMyFeedback(): Promise<FeedbackIssue[]> {
+  const { data, error } = await supabase.rpc('feedback_my_issues');
+  if (error && isMissingFunction(error)) return listFeedback();
+  fail(error);
+  return (data ?? []) as FeedbackIssue[];
+}
+
+/** Every issue, for staff (row security: only staff read this table). */
 export async function listFeedback(opts: { includeArchived?: boolean } = {}): Promise<FeedbackIssue[]> {
   let q = supabase.from('bizops_feedback_issues').select('*').order('last_activity_at', { ascending: false }).limit(1000);
   if (!opts.includeArchived) q = q.is('archived_at', null);
@@ -376,7 +389,7 @@ export function onFeedbackRead(cb: () => void): () => void {
 /** CSV (UTF-8 with BOM, so Excel shows Thai correctly) of the given issues. */
 export function issuesToCsv(rows: FeedbackIssue[], staffName: (id: string | null) => string): string {
   const head = ['Issue ID', 'Subject', 'Category', 'Priority', 'Status', 'Source', 'Submitted by', 'Assigned to', 'Page', 'Module', 'Created', 'Last updated', 'Resolved', 'Root cause', 'Resolution'];
-  const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const esc = (v: unknown) => { const s = csvCell(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = rows.map((r) => [r.id, r.title, r.category, r.priority, r.status, r.source, r.submitter_label, staffName(r.assigned_to) || r.handler_label || '', r.page_path, r.module_name, r.created_at, r.last_activity_at, r.resolved_at, r.root_cause, r.resolution].map(esc).join(','));
   return '﻿' + [head.join(','), ...lines].join('\r\n');
 }

@@ -236,6 +236,11 @@ select public.finance_set_role(pg_temp.c('admin'), 'verifier');
 select pg_temp.as_user(pg_temp.c('admin'));
 select pg_temp.chk('S3 a finance role given to an ADMIN by the owner works, and only as far as it goes', public.finance_can('verify') and not public.finance_can('manage') and (select count(*) from public.finance_invoices where invoice_no like 'SEC-INV-_') = 3);
 select pg_temp.as_user(pg_temp.c('alice'));
+reset role;
+select pg_temp.person('noname', 'ADMIN', false); update public.profiles set display_name = null where id = pg_temp.c('noname');
+insert into public.goods_deposits (deposit_no, profile_id, customer_name, created_by) values ('SEC-GD-1', pg_temp.c('alice'), 'Alice', pg_temp.c('noname'));
+set local role authenticated; select pg_temp.as_user(pg_temp.c('alice'));
+select pg_temp.chk('C10 the e-mail address of a member of staff without a name is not shown to a customer', jsonb_array_length(public.gd_my()) = 1 and public.gd_my()::text not like '%@test.invalid%', left(public.gd_my()::text, 200));
 select pg_temp.chk('S4 a customer still reads her own invoice, profile and the reply to her feedback', jsonb_array_length(public.finance_my_invoices()) = 1 and (public.finance_invoice_state(pg_temp.c('invA')) ->> 'outstanding')::numeric = 100
   and (select count(*) from public.profiles) = 1 and (select count(*) from public.feedback_comments where issue_id = 'FB-SEC-A') = 1);
 reset role;

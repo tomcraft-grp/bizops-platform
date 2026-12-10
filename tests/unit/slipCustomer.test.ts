@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const m = vi.hoisted(() => ({ select: vi.fn(), from: vi.fn(), answers: [] as { data: unknown; error: unknown }[] }));
-vi.mock('../../src/lib/supabase', () => ({ supabase: { from: m.from, functions: { invoke: vi.fn() } } }));
+const m = vi.hoisted(() => ({ select: vi.fn(), from: vi.fn(), rpc: vi.fn(), answers: [] as { data: unknown; error: unknown }[] }));
+vi.mock('../../src/lib/supabase', () => ({ supabase: { from: m.from, rpc: m.rpc, functions: { invoke: vi.fn() } } }));
 
 import { CUSTOMER_EVIDENCE_COLUMNS, CUSTOMER_EVIDENCE_COLUMNS_BASE, finance } from '../../src/finance/api';
 
@@ -20,9 +20,27 @@ const unknownColumn = (code: string) => ({ data: null, error: { code, message: '
 const BASE = ALLOWED.filter((c) => !['request_message', 'source', 'method'].includes(c));
 const colsOf = (call: number) => String(m.select.mock.calls[call][0]).split(',').map((c) => c.trim());
 beforeEach(() => {
-  m.select.mockReset(); m.from.mockReset(); m.answers = [OK];
+  m.select.mockReset(); m.from.mockReset(); m.rpc.mockReset(); m.answers = [OK];
+  // the function of 20261210110000 is not there unless a test says so: the reads of the table below are what an older database gets
+  m.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.finance_my_evidence(p_invoice) in the schema cache' } });
   // each read gets the next prepared answer (the last one repeats)
   m.from.mockImplementation(() => ({ select: (cols: string) => { m.select(cols); const a = m.answers.length > 1 ? m.answers.shift()! : m.answers[0]; return { eq: () => ({ order: () => Promise.resolve(a) }) }; } }));
+});
+
+describe('finance.myEvidence with the function finance_my_evidence', () => {
+  it('asks the function, and never reads the table', async () => {
+    m.rpc.mockResolvedValue({ data: [{ id: 'e9' }], error: null });
+    expect(await finance.myEvidence('inv-1')).toEqual([{ id: 'e9' }]);
+    expect(m.rpc).toHaveBeenCalledWith('finance_my_evidence', { p_invoice: 'inv-1' });
+    expect(m.from).not.toHaveBeenCalled();
+  });
+  it('a refusal or a lost connection is an error, not a reason to try the table', async () => {
+    for (const error of [{ code: '42501', message: 'This account is not active' }, { message: 'Failed to fetch' }]) {
+      m.rpc.mockResolvedValue({ data: null, error });
+      await expect(finance.myEvidence('inv-1')).rejects.toThrow(/Load slips:/);
+      expect(m.from).not.toHaveBeenCalled();
+    }
+  });
 });
 
 describe('finance.myEvidence', () => {

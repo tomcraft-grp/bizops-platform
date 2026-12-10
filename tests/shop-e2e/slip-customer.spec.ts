@@ -320,8 +320,8 @@ test.describe('customers never see the AI or any staff-only data', () => {
 
       // what the browser asked the database for: never the analysis, never a staff-only column, only the reader function by name
       const reads = fake.restReads.filter((r) => r.table.startsWith('finance_payment_evidence'));
-      expect(reads.length).toBeGreaterThan(0);
-      for (const r of reads) { expect(r.select, 'an explicit column list, never *').not.toBeNull(); expect(r.select).not.toBe('*'); for (const c of STAFF_ONLY) expect(r.select!.split(','), c).not.toContain(c); }
+      expect(reads, 'the table itself is never read: the function leaves the staff-only columns out').toEqual([]);
+      expect(fake.calls.some((c) => c.fn === 'finance_my_evidence')).toBe(true);
       expect(fake.restReads.filter((r) => /finance_slip_analysis/.test(r.table))).toEqual([]);
       expect(fake.calls.filter((c) => /review|analys/i.test(c.fn)).map((c) => c.fn)).toEqual([]);
       expect(fake.invokes.every((i) => i.name === 'slip-analyze')).toBe(true);
@@ -334,7 +334,7 @@ test.describe('older databases, odd answers and the shape of the page', () => {
   const BASE_COLUMNS = ['id', 'invoice_id', 'status', 'created_at', 'claimed_amount', 'claimed_transfer_at', 'claimed_bank', 'claimed_ref', 'file_type', 'reject_reason', 'verified_amount', 'transfer_at', 'bank_trans_ref', 'reviewed_at'];
 
   test('a database WITHOUT the slip-review columns: the browser asks again with the base columns, so the rejection reason and the receipts still show (never *)', async ({ page }) => {
-    const fake = new FakeShop(); fake.decorate(); fake.noReviewColumns = true;
+    const fake = new FakeShop(); fake.decorate(); fake.noReviewColumns = true; fake.evidenceFn = false;
     const o = fake.seedOrder(); fake.addEvidence(o.order_no, 'rejected', { reject_reason: 'ยอดเงินไม่ตรง', reviewed_at: new Date().toISOString() }); fake.addReceipt(o.order_no, 'RC-000042', 100);
     await open(page, fake); await openOrder(page, o.order_no);
     expect(await pills(page)).toContain(th('pay.rejected'));

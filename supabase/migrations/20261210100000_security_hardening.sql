@@ -1,4 +1,4 @@
--- Security hardening (audit 2026-12, docs/security/2026-12-security-audit.md). Every point below was first proven with supabase/tests/security_access.sql,
+-- Security hardening (audit 2026-12). Every point below was first proven with supabase/tests/security_access.sql,
 -- which signs in as made-up people and calls the database directly, the way somebody with a browser console would.
 --   1 Access taken back is really gone   a finance / expense / page-designer role stayed behind when an ADMIN became a customer again, and still worked.
 --   2 A disabled account is really off   current_profile_role() ignored the status; the sessions went on. Now: no role, no customer record, no session.

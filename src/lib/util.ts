@@ -83,9 +83,19 @@ export function mulberry32(seed: number) {
 }
 
 // ---- csv
+/**
+ * A cell of a CSV file that will be opened in Excel. Excel runs a cell that starts with = + - @ as a formula, so a name a customer typed ("=HYPERLINK(…)") could send data
+ * out of the file of the member of staff who opens it. Such a text gets an apostrophe in front, which Excel reads as "this is text". Numbers and amounts are left alone.
+ */
+export function csvCell(v: unknown): string {
+  if (v == null) return '';
+  const s = String(v);
+  if (typeof v === 'number' || !/^[=+\-@\t\r\n]/.test(s) || /^[-+]?\s?฿?\s?[\d,]*\.?\d+\s?%?$/.test(s) || /^-+$/.test(s)) return s;
+  return "'" + s;
+}
 export function toCSV(rows: (string | number | null | undefined)[][]): string {
   const esc = (v: unknown) => {
-    const s = v == null ? '' : String(v);
+    const s = csvCell(v);
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
@@ -113,7 +123,7 @@ export function parseCSV(text: string): string[][] {
   }
   row.push(cur);
   if (row.some((x) => x.trim() !== '')) rows.push(row);
-  return rows;
+  return rows.map((r) => r.map((x) => x.replace(/^'(?=[=+\-@\t\r\n])/, '')));   // a file this app exported comes back as it was (see csvCell)
 }
 export function download(filename: string, content: string | Blob, mime = 'text/csv;charset=utf-8') {
   const blob = content instanceof Blob ? content : new Blob([content], { type: mime });

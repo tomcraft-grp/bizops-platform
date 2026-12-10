@@ -38,7 +38,7 @@ export const TH_ACTIVITY: Record<string, string> = {
   'Changed product data': 'เปลี่ยนข้อมูลสินค้า', 'Issued a product code': 'ออกรหัสสินค้า', 'Brought a product code over': 'นำรหัสสินค้าเดิมเข้าระบบ', 'Switched a product off': 'ปิดการใช้สินค้า',
   'Switched a product on again': 'เปิดใช้สินค้าอีกครั้ง', 'Voided a product code': 'ยกเลิกรหัสสินค้า',
   'Changed settings': 'เปลี่ยนการตั้งค่า', 'Added': 'เพิ่ม', 
-  'Changed someone\'s access': 'เปลี่ยนสิทธิ์ผู้ใช้', 'Signed out': 'ออกจากระบบ', 'Signed in': 'เข้าสู่ระบบ', 'Sign-in failed': 'เข้าสู่ระบบไม่สำเร็จ',
+  'Changed someone\'s access': 'เปลี่ยนสิทธิ์ผู้ใช้', 'Switched an account on or off': 'เปิดหรือปิดบัญชีผู้ใช้', 'Removed the staff roles of someone who left the back office': 'ถอนบทบาทพนักงานของผู้ที่ออกจากหลังบ้าน', 'Signed out': 'ออกจากระบบ', 'Signed in': 'เข้าสู่ระบบ', 'Sign-in failed': 'เข้าสู่ระบบไม่สำเร็จ',
   'Reported an issue': 'แจ้งปัญหา', 'Changed an issue status': 'เปลี่ยนสถานะปัญหา', 'Changed an issue priority': 'เปลี่ยนความสำคัญของปัญหา', 'Changed an issue category': 'เปลี่ยนหมวดของปัญหา',
   'Assigned an issue': 'มอบหมายปัญหา', 'Wrote the cause of an issue': 'บันทึกสาเหตุของปัญหา', 'Wrote how an issue was solved': 'บันทึกวิธีแก้ปัญหา',
   'Commented on an issue': 'แสดงความเห็นในปัญหา', 'Attached a file to an issue': 'แนบไฟล์ในปัญหา', 'Linked an issue to development': 'เชื่อมปัญหากับงานพัฒนา', 'Archived an issue': 'เก็บปัญหาเข้าคลัง',

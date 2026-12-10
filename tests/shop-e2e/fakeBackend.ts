@@ -35,6 +35,8 @@ export interface FOrder { id: string; order_no: string; status: string; fulfilme
 
 /** the columns of the payment events table that the slip-review migration added and that a customer reads */
 const REVIEW_COLUMNS = ['request_message', 'source', 'method'];
+/** what the function finance_my_evidence returns: nothing only staff may see */
+const MY_EVIDENCE = ['id', 'invoice_id', 'status', 'created_at', 'claimed_amount', 'claimed_transfer_at', 'claimed_bank', 'claimed_ref', 'file_type', 'reject_reason', 'request_message', 'verified_amount', 'transfer_at', 'bank_trans_ref', 'reviewed_at', 'source', 'method'];
 export const settingsDefault = { require_payment_slip: true, shop_open: true, closed_message: null as string | null, delivery_enabled: true, pickup_enabled: true, pickup_note: 'รับที่ร้าน 99 ถนนทดสอบ', shipping_fee: 50, free_shipping_min: 1000 as number | null };
 
 export class FakeShop {
@@ -100,6 +102,8 @@ export class FakeShop {
   restReads: { table: string; select: string | null }[] = [];
   /** true = a database WITHOUT the slip-review migration: the payment events table has no request_message / source / method column (selecting one is an error, like PostgREST) */
   noReviewColumns = false;
+  /** false = a database without the function finance_my_evidence (before 20261210110000): the browser reads the table, with its explicit list of columns */
+  evidenceFn = true;
   /** true = every read of the payment events fails with a server error that has nothing to do with columns */
   failEvidenceReads = false;
   /** true = shop_place_order answers without the invoice object: the app must not depend on it once the order exists */
@@ -457,6 +461,13 @@ export class FakeShop {
         const answer = this.rv.analyze(body);                                          // the staff dashboard specs read this record too
         if (this.invokeMode === 'hang') await this.gate;                               // never answers (until the test opens the gate)
         try { return await (this.invokeMode === 'fail' ? json(route, { error: 'the reader is down' }, 500) : json(route, answer)); } catch { return; }   // the page may be gone by now
+      }
+      if (p === '/rest/v1/rpc/finance_my_evidence') {                                  // 20261210110000: the customer's own slips, only these columns; evidenceFn = false: a database without it
+        if (!this.evidenceFn) return json(route, { code: 'PGRST202', message: 'Could not find the function public.finance_my_evidence(p_invoice) in the schema cache', details: null, hint: null }, 404);
+        if (this.failEvidenceReads) return json(route, { code: 'XX000', message: 'boom', details: null, hint: null }, 500);
+        const id = (JSON.parse(req.postData() || '{}') as { p_invoice?: string }).p_invoice ?? ''; const inv = this.orders.find((o) => o.invoice.id === id)?.invoice;
+        this.calls.push({ fn: 'finance_my_evidence', args: { p_invoice: id } });
+        return json(route, (inv?.evidence ?? []).map((e) => { const r = this.evidenceRow(e, id); return Object.fromEntries(MY_EVIDENCE.map((c) => [c, r[c]])); }));
       }
       if (p.startsWith('/rest/v1/rpc/')) {
         const fn = p.slice('/rest/v1/rpc/'.length);

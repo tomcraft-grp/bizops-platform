@@ -134,6 +134,7 @@ export class FakeFeedback {
         i.updated_at = now; i.last_activity_at = now;
         return i;
       }
+      case 'feedback_my_issues': return this.issues.filter((i) => i.reporter_id === USER_ID && !i.archived_at).map(({ root_cause: _r, notes: _n, remark: _m, english_context: _e, assigned_to: _a, ...mine }: Record<string, unknown>) => mine);   // without what staff write for each other
       case 'feedback_staff_list': return this.staffList;
       case 'feedback_mark_read': { const ids = a.p_ids as string[] | null; for (const n of this.notes) if (!ids || ids.includes(n.id)) n.read_at = n.read_at ?? new Date().toISOString(); return null; }
       default: this.err(`Unknown function ${fn}`);

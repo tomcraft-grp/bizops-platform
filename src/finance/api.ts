@@ -3,6 +3,7 @@
 // supabase/migrations/*_finance_ar_payments.sql own every write and recompute every amount. The app never sends a
 // settled amount or a status; it can only submit evidence and ask the server to verify it (staff roles only).
 import { supabase } from '../lib/supabase';
+import { isMissingFunction } from '../lib/missingFunction';
 
 export type FinanceRole = 'viewer' | 'clerk' | 'verifier' | 'manager';
 const RANK: Record<FinanceRole, number> = { viewer: 1, clerk: 2, verifier: 3, manager: 4 };
@@ -108,6 +109,9 @@ export const finance = {
     return must(await supabase.from('finance_receipts').select('*').eq('invoice_id', invoiceId).order('created_at', { ascending: false }), 'Load receipts');
   },
   async myEvidence(invoiceId: string): Promise<CustomerEvidence[]> {
+    // the function returns only what a customer may see; the table itself is for staff (20261210110000). Before that migration there is no such function: read the table.
+    const f = await supabase.rpc('finance_my_evidence', { p_invoice: invoiceId });
+    if (!isMissingFunction(f.error)) return must(f, 'Load slips') as unknown as CustomerEvidence[];
     const read = (cols: string) => supabase.from('finance_payment_evidence').select(cols).eq('invoice_id', invoiceId).order('created_at', { ascending: false });
     let r = await read(CUSTOMER_EVIDENCE_COLUMNS);
     // a database without the slip-review migration has no request_message / source / method: ask again, once, for the columns it does have (never `*`)

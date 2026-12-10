@@ -35,7 +35,7 @@ export default function LineMembers() {
 
   const setStatus = async (m: Member, status: Member['status']) => {
     if (status === 'disabled') {
-      const r = await confirm({ title: `ปิดบัญชี ${m.display_name ?? ''}?`, body: 'สมาชิกจะเข้าแอปผ่าน LINE ไม่ได้จนกว่าจะเปิดกลับ', confirmLabel: 'ปิดบัญชี', danger: true });
+      const r = await confirm({ title: `ปิดบัญชี ${m.display_name ?? ''}?`, body: 'สมาชิกจะถูกออกจากระบบทุกเครื่อง และเข้าแอปผ่าน LINE ไม่ได้จนกว่าจะเปิดกลับ', confirmLabel: 'ปิดบัญชี', danger: true });
       if (!r.ok) return;
     }
     const { error } = await supabase.from('profiles').update({ status }).eq('id', m.id);
@@ -50,7 +50,7 @@ export default function LineMembers() {
       title: grant ? `ให้สิทธิ์หลังบ้านแก่ ${name}?` : `ถอนสิทธิ์หลังบ้านของ ${name}?`,
       body: grant
         ? 'บัญชี LINE นี้จะเข้าหลังบ้านได้ในระดับผู้จัดการ (ADMIN) ทั้งชุด เห็นออเดอร์ ลูกค้า และข้อมูลการเงินตามเมนูที่ผู้จัดการเข้าถึงได้ ประวัติการสั่งซื้อและแต้มเดิมของเขายังอยู่ ถอนสิทธิ์ได้ทุกเมื่อ'
-        : 'เขาจะกลับเป็นลูกค้าธรรมดาและเข้าหลังบ้านไม่ได้ทันที ประวัติการสั่งซื้อและแต้มของเขายังอยู่',
+        : 'เขาจะกลับเป็นลูกค้าธรรมดาและเข้าหลังบ้านไม่ได้ทันที บทบาทการเงิน ค่าใช้จ่าย และผู้ออกแบบแอปถูกถอนไปด้วย ถ้าให้สิทธิ์ใหม่ภายหลังต้องตั้งบทบาทใหม่ ประวัติการสั่งซื้อและแต้มของเขายังอยู่',
       confirmLabel: grant ? 'ให้สิทธิ์หลังบ้าน' : 'ถอนสิทธิ์', danger: !grant, reason: 'เหตุผล (ไม่บังคับ บันทึกไว้ในประวัติ)', reasonOptional: true,
     });
     if (!r.ok) return;

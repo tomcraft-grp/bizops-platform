@@ -9,8 +9,17 @@ function Splash() {
   return <div className="auth-shell"><div className="spinner" /></div>;
 }
 
+/** GitHub Pages cannot send the header that forbids framing, so the back office itself refuses to draw inside a page of another site (a hidden frame that steals clicks). */
+export function framedByAnotherSite(w: Window = window): boolean {
+  if (w.top === w.self) return false;
+  try { return w.top!.location.origin !== w.location.origin; } catch { return true; }      // reading another site's address is refused: that is the answer
+}
+function Framed() {
+  return <div className="auth-shell"><div className="stack" style={{ textAlign: 'center' }}><b>หลังบ้านเปิดในหน้าเว็บอื่นไม่ได้ เพื่อความปลอดภัย</b><div className="muted">The back office cannot be shown inside another website.</div><a href={window.location.href} target="_blank" rel="noopener noreferrer">เปิดในหน้าต่างใหม่ / Open in a new window</a></div></div>;
+}
+
 /** Where to go back to after signing in: the whole link, query included (a link from LINE such as #/shop-admin?order=<id> must open that order). */
-export const returnTo = (loc: { pathname: string; search: string }) => loc.pathname + (loc.search ?? '');
+export const returnTo = (loc: { pathname: string; search: string }) => '/' + loc.pathname.replace(/^[\\/\s]+/, '') + (loc.search ?? '');   // always inside the app: "//other.site" is not a page of ours
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
@@ -25,6 +34,7 @@ export function RequireRole({ roles, children }: { roles: ProfileRole[]; childre
   const { profile, loading } = useAuth();
   if (loading) return <Splash />;
   if (!profile) return <Splash />;
+  if (framedByAnotherSite()) return <Framed />;
   if (profile.status !== 'active') return <Navigate to="/unauthorized" replace />;
   if (!roles.includes(profile.role)) return <Navigate to={profile.role === 'USER' ? '/app' : '/'} replace />;
   return <>{children}</>;

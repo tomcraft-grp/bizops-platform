@@ -6,7 +6,7 @@ import { setLang, useLang } from '../../domain/store';
 import { t } from '../../lib/i18n';
 import {
   FEEDBACK_CATEGORIES, FEEDBACK_PRIORITIES, FeedbackCategory, FeedbackIssue, FeedbackNotification, FeedbackPriority, IssueThread,
-  REPORTER_STATUS_TEXT, REPORTER_STEPS, closingNote, customerMessage, getThread, listFeedback, listNotifications, markNotificationsRead, reporterStep, statusMeta, submitFeedback,
+  REPORTER_STATUS_TEXT, REPORTER_STEPS, closingNote, customerMessage, getThread, listMyFeedback, listNotifications, markNotificationsRead, reporterStep, statusMeta, submitFeedback,
 } from '../../lib/feedbackApi';
 import { Banner, Button, Empty, Field, Input, Select, Textarea } from '../../ui/kit';
 import { AttachmentList, AttachmentPicker, CategoryBadge, StatusBadge } from '../../ui/feedbackParts';
@@ -36,7 +36,7 @@ export default function FeedbackCenter({ fromArea, notes }: { fromArea: string; 
   const [view, setView] = useState<View>({ k: 'list' });
   const [rows, setRows] = useState<FeedbackIssue[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => { listFeedback().then((r) => { setRows(r); setErr(null); }).catch((e) => setErr((e as Error).message)); }, []);
+  const load = useCallback(() => { listMyFeedback().then((r) => { setRows(r); setErr(null); }).catch((e) => setErr((e as Error).message)); }, []);
   useEffect(() => { load(); notes.refresh(); }, [load]); // eslint-disable-line react-hooks/exhaustive-deps -- once per opening of the page
 
   const openThread = (id: string) => {

@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- No plug-ins, no <base> from injected markup, no form that posts to another site. (GitHub Pages cannot send these as headers; scripts are not listed because the LINE sign-in loads its own.) -->
+    <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#2a78d6" />
     <!-- The name, description and icon below are filled in from src/brand.ts at build time (see vite.config.ts), so the name lives in one place -->
     <title>{{brand.name}}</title>
