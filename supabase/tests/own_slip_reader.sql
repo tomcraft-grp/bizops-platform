@@ -48,6 +48,10 @@ begin return public.finance_store_reading(pg_temp.ev(n), pg_temp.ex(n, p), jsonb
 create or replace function pg_temp.codes(n int) returns text language sql as $$ select string_agg(r ->> 'code', ',' order by r ->> 'code') from public.finance_slip_analysis a, jsonb_array_elements(a.reasons) r where a.evidence_id = pg_temp.ev(n) $$;
 create or replace function pg_temp.told(n int) returns jsonb language plpgsql as $$ begin perform pg_temp.as_user(pg_temp.c('A')::uuid); return public.finance_my_slip_check(pg_temp.c('inv' || n)::uuid); end $$;
 create or replace function pg_temp.staff() returns void language sql as $$ select pg_temp.as_user(pg_temp.c('S')::uuid) $$;
+-- only back-office staff can hold a finance role (20261210100000): the owner makes them ADMIN first, as on the members page
+select set_config('request.jwt.claims', json_build_object('sub', (select id from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1), 'role', 'authenticated')::text, true);
+update public.profiles set role = 'ADMIN' where id::text in (select v from t_ctx where k in ('B')) and role = 'USER';
+select set_config('request.jwt.claims', '', true);
 insert into public.finance_staff_roles (user_id, role) values (pg_temp.c('B')::uuid, 'clerk');
 
 -- =========================================================================================== dark, and who may do what

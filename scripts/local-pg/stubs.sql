@@ -89,6 +89,14 @@ create table if not exists auth.identities (
   unique (provider_id, provider)
 );
 
+-- the signed-in sessions of a person (the security migration ends them when an account is switched off)
+create table if not exists auth.sessions (
+  id uuid primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz,
+  updated_at timestamptz
+);
+
 -- PostgREST publishes the verified JWT as the setting request.jwt.claims; the tests set it with set_config('request.jwt.claims', ..., true)
 create or replace function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claim', true), ''), nullif(current_setting('request.jwt.claims', true), ''))::jsonb

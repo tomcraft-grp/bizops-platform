@@ -57,6 +57,10 @@ insert into t_ctx select 'A', id::text from public.profiles where role = 'USER' 
 insert into t_ctx select 'B', id::text from public.profiles where role = 'USER' and status = 'active' order by created_at offset 1 limit 1;
 insert into t_ctx select 'C', id::text from public.profiles where role = 'USER' and status = 'active' order by created_at offset 2 limit 1;
 insert into t_ctx select 'S', id::text from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1;
+-- only back-office staff can hold a finance role (20261210100000): the owner makes them ADMIN first, as on the members page
+select set_config('request.jwt.claims', json_build_object('sub', (select id from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1), 'role', 'authenticated')::text, true);
+update public.profiles set role = 'ADMIN' where id::text in (select v from t_ctx where k in ('C')) and role = 'USER';
+select set_config('request.jwt.claims', '', true);
 insert into public.finance_staff_roles (user_id, role) values (pg_temp.c('C')::uuid, 'verifier');
 insert into t_ctx select 'scb', id::text from public.finance_bank_accounts where code = 'SCB';
 insert into t_ctx select 'bbl', id::text from public.finance_bank_accounts where code = 'BBL';
@@ -247,7 +251,7 @@ end $$;
 insert into t_res (test, ok, detail) select 'S1 RLS: there are analysis rows to look at (owner count)', pg_temp.c('an_n')::int > 0, pg_temp.c('an_n');
 reset role; set local role authenticated; select pg_temp.as_user(pg_temp.c('A')::uuid);                -- the customer whose slip it is
 select pg_temp.q('S1 RLS: customer A sees no analysis rows, not even of their own slip', $$select count(*) = 0 from public.finance_slip_analysis$$);
-select pg_temp.q('S1 RLS: customer A still sees their own evidence row', format($$select count(*) = 1 from public.finance_payment_evidence where id = %L$$, pg_temp.c('ev1')));
+select pg_temp.q('S1 RLS: customer A reads their own slip through finance_my_evidence, not the table with the staff notes', format($$select (select count(*) from public.finance_my_evidence((select %L::uuid)) e where e.id = %L) = 1 and (select count(*) from public.finance_payment_evidence) = 0$$, pg_temp.c('i1id'), pg_temp.c('ev1')));
 select pg_temp.err_like('S1 RLS: a customer cannot add an analysis', format($q$insert into public.finance_slip_analysis (evidence_id, attempt) values (%L, 50)$q$, pg_temp.c('ev1')), '%permission denied%');
 select pg_temp.err_like('S1 RLS: a customer cannot change an analysis', $q$update public.finance_slip_analysis set status = 'queued'$q$, '%permission denied%');
 select pg_temp.err_like('S1 RLS: a customer cannot delete an analysis', $q$delete from public.finance_slip_analysis$q$, '%permission denied%');
@@ -1019,7 +1023,11 @@ begin perform pg_temp.keep(p_key, 'select ' || pg_temp.recx(p_inv, p_method, p_a
 create or replace function pg_temp.jb(p_key text, p_path text) returns text language sql as $$ select (select v::jsonb from t_ctx where k = p_key) ->> p_path $$;
 
 -- ---- fixtures
-insert into t_ctx select 'D', id::text from public.profiles where role = 'USER' and status = 'active' order by created_at offset 3 limit 1;
+insert into t_ctx select 'D', id::text from public.profiles where role = 'USER' and status = 'active' and id::text not in (select v from t_ctx where k in ('A', 'B', 'C')) order by created_at limit 1;
+-- only back-office staff can hold a finance role (20261210100000): the owner makes them ADMIN first, as on the members page
+select set_config('request.jwt.claims', json_build_object('sub', (select id from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1), 'role', 'authenticated')::text, true);
+update public.profiles set role = 'ADMIN' where id::text in (select v from t_ctx where k in ('D')) and role = 'USER';
+select set_config('request.jwt.claims', '', true);
 insert into public.finance_staff_roles (user_id, role) select pg_temp.c('D')::uuid, 'clerk' where pg_temp.c('D') is not null;
 insert into t_res (test, ok, detail) select 'S3 setup: a fourth real user exists and is now a clerk', (select role from public.finance_staff_roles where user_id = pg_temp.c('D')::uuid) = 'clerk', null;
 select pg_temp.runs_ok('S3 setup: the settings start at the dark defaults', $q$update public.finance_settings set ai_review_enabled = false, post_requires_manager = false, ai_min_confidence = 0.80, slip_window_before_min = 120, slip_future_tolerance_min = 10$q$);
@@ -1509,7 +1517,7 @@ select pg_temp.q('S3i reject: the invoice shows rejected (7): nothing paid, noth
   $$select pg_temp.sv('ij', 'status_code')::int = 7 and pg_temp.sv('ij', 'status') = 'rejected' and pg_temp.sv('ij', 'paid')::numeric = 0 and pg_temp.sv('ij', 'pending_evidence')::int = 0 and pg_temp.sv('ij', 'confirmed_pending')::numeric = 0$$);
 select pg_temp.q('S3l reject: the audit log has evidence.reject with the verifier as the actor and the reason', $$select count(*) = 1 from public.finance_events where entity = 'evidence' and entity_id = pg_temp.c('ej')::uuid and action = 'evidence.reject' and actor = pg_temp.c('C')::uuid and detail ->> 'reason' = 'the bank shows no such transfer'$$);
 select pg_temp.asu('A');
-select pg_temp.q('S3i reject: the customer can read the reason on their own slip', format($$select reject_reason = 'the bank shows no such transfer' and status = 'rejected' from public.finance_payment_evidence where id = %L$$, pg_temp.c('ej')));
+select pg_temp.q('S3i reject: the customer can read the reason on their own slip', format($$select reject_reason = 'the bank shows no such transfer' and status = 'rejected' from public.finance_my_evidence(%L) where id = %L$$, pg_temp.c('ij'), pg_temp.c('ej')));
 select pg_temp.mkslip('ej2', 'ij', 120);
 reset role;
 select pg_temp.q('S3i reject: the customer sends a new slip on the SAME invoice (no new invoice), which shows pending verification (3) again',
@@ -1548,7 +1556,7 @@ select pg_temp.q('S3i request: the invoice shows more evidence requested (code 1
 select pg_temp.q('S3l request: the audit log has evidence.request_more with the verifier as the actor', $$select pg_temp.nev('ek', 'evidence.request_more', 'C') = 1$$);
 select pg_temp.asu('A');
 select pg_temp.q('S3i request: the customer reads the message on their own slip and in the state of the invoice (what they see: code 10 and the message)',
-  format($$select request_message = 'Please send a clearer slip of the transfer' and status = 'more_evidence' from public.finance_payment_evidence where id = %L$$, pg_temp.c('ek')));
+  format($$select request_message = 'Please send a clearer slip of the transfer' and status = 'more_evidence' from public.finance_my_evidence(%L) where id = %L$$, pg_temp.c('ik'), pg_temp.c('ek')));
 select pg_temp.q('S3i request: ...through the customer''s own state function too',
   format($$select (public.finance_invoice_state(%L) ->> 'status_code')::int = 10 and public.finance_invoice_state(%L) ->> 'more_evidence_message' = 'Please send a clearer slip of the transfer'$$, pg_temp.c('ik'), pg_temp.c('ik')));
 select pg_temp.mkslip('ek2', 'ik', 120);
@@ -1740,7 +1748,7 @@ select pg_temp.q('S3s resend: a confirmed slip and a rejected slip of the same i
   $$select pg_temp.ev('es3a', 'status') = 'confirmed' and pg_temp.ev('es3a', 'reject_reason') is null and pg_temp.ev('es3b', 'status') = 'rejected' and pg_temp.ev('es3b', 'reject_reason') = 'blurred' and pg_temp.ev('es3c', 'status') = 'submitted'
        and pg_temp.nev('es3a', 'evidence.superseded') = 0 and pg_temp.nev('es3b', 'evidence.superseded') = 0$$);
 select pg_temp.asu('A');
-select pg_temp.q('S3s resend: the customer reads the old slip as rejected with that reason', format($$select status = 'rejected' and reject_reason = 'Replaced by a newer slip' from public.finance_payment_evidence where id = %L$$, pg_temp.c('es1a')));
+select pg_temp.q('S3s resend: the customer reads the old slip as rejected with that reason', format($$select status = 'rejected' and reject_reason = 'Replaced by a newer slip' from public.finance_my_evidence(%L) where id = %L$$, pg_temp.c('is1'), pg_temp.c('es1a')));
 select pg_temp.mkslip('es1d', 'is1', 100);
 reset role;
 select pg_temp.q('S3s resend: idempotent: another slip later closes nothing more (still one audit row for each old slip, none for the newer ones)', $$select pg_temp.nev('es1a', 'evidence.superseded') = 1 and pg_temp.nev('es1b', 'evidence.superseded') = 1 and pg_temp.nev('es1c', 'evidence.superseded') = 0$$);
@@ -1785,11 +1793,11 @@ select pg_temp.q('S3t confirm: 9 minutes ahead is accepted (the limit is 10, the
 
 -- ---- S3x: what the customer can and cannot see
 select pg_temp.asu('A');
-select pg_temp.q('S3x RLS: customer A reads the new columns of their own slip (what was confirmed and posted, source and method)',
-  format($$select count(*) = 1 from public.finance_payment_evidence where id = %L and confirmed_amount = 300 and confirmed_bank_ref = 'S3-REF-C0001' and confirm_note = 'S3 test' and source = 'customer_slip' and method = 'transfer'
-       and posted_at is not null and confirmed_at is not null$$, pg_temp.c('ec')));
+select pg_temp.q('S3x RLS: customer A reads their own confirmed and posted slip, without what staff wrote or recorded about it',
+  format($$select (select count(*) from public.finance_my_evidence(%L) e where e.id = %L and e.source = 'customer_slip' and e.method = 'transfer' and not to_jsonb(e) ?| array['confirm_note', 'review_note', 'confirmed_by', 'confirmed_bank_ref', 'file_path']) = 1
+       and (select count(*) from public.finance_payment_evidence) = 0$$, pg_temp.c('ic'), pg_temp.c('ec')));
 select pg_temp.q('S3x RLS: customer A sees the payments staff recorded on their invoices (both on ih: one cash, one transfer)',
-  format($$select count(*) = 2 and count(*) filter (where method = 'cash') = 1 from public.finance_payment_evidence where invoice_id = %L and source = 'staff_entry'$$, pg_temp.c('ih')));
+  format($$select count(*) = 2 and count(*) filter (where method = 'cash') = 1 from public.finance_my_evidence(%L) where source = 'staff_entry'$$, pg_temp.c('ih')));
 select pg_temp.q('S3x RLS: customer A sees no AI analysis, even of the slip file a staff member recorded, and no audit rows',
   $$select (select count(*) from public.finance_slip_analysis) = 0 and (select count(*) from public.finance_events) = 0$$);
 select pg_temp.err_like('S3x RLS: customer A cannot change a slip directly', format($q$update public.finance_payment_evidence set status = 'verified' where id = %L$q$, pg_temp.c('ef1')), '%permission denied%');

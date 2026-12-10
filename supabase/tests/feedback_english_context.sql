@@ -36,12 +36,14 @@ insert into t_res (test, ok, detail) select 'E1 the status of untouched issues i
 -- =========================================================================================== E2 a new issue keeps the description exactly and starts without an English context
 reset role; set local role authenticated; select pg_temp.as_user(pg_temp.c('A')::uuid);
 insert into t_ctx select 'i1', (public.feedback_submit('bug', 'ปุ่มบันทึกกดไม่ได้', E'ที่หน้า สินค้า กดบันทึก SKU FG-000001 แล้วขึ้น error "permission denied"\nคาดว่าควรบันทึกได้', 'high', '/products', 'Products', 'catalog', 'backoffice', '0.1.0', 'production', 'Chrome', 'Windows NT 10.0', 'desktop', 'ctx-key-00001')).id;
+reset role;                                                                                    -- the stored row: a customer reads it through feedback_my_issues only
 insert into t_res (test, ok, detail) select 'E2 the original description is stored exactly as typed (Thai, identifiers, quotes, new line)',
   description = E'ที่หน้า สินค้า กดบันทึก SKU FG-000001 แล้วขึ้น error "permission denied"\nคาดว่าควรบันทึกได้' and title = 'ปุ่มบันทึกกดไม่ได้', description from public.bizops_feedback_issues where id = pg_temp.c('i1');
 insert into t_res (test, ok, detail) select 'E2 a new issue starts with no English context, status pending, no attempts, no error',
   english_context is null and english_context_status = 'pending' and english_context_attempts = 0 and english_context_error is null and english_context_source is null, null from public.bizops_feedback_issues where id = pg_temp.c('i1');
 
 -- =========================================================================================== E3 who may call what
+set local role authenticated; select pg_temp.as_user(pg_temp.c('A')::uuid);
 select pg_temp.err_like('E3 a customer cannot start a generation directly', format($q$select public.feedback_english_context_begin(%L, %L)$q$, pg_temp.c('i1'), pg_temp.c('A')::uuid), '%permission denied%');
 select pg_temp.err_like('E3 a customer cannot store a generated text directly', format($q$select public.feedback_english_context_finish(%L, 'Faked context', 'x')$q$, pg_temp.c('i1')), '%permission denied%');
 select pg_temp.err_like('E3 a customer cannot write the English context by hand', format($q$select public.feedback_set_english_context(%L, 'Faked context')$q$, pg_temp.c('i1')), '%Only support staff%');
@@ -97,7 +99,7 @@ reset role; set local role authenticated; select pg_temp.as_user(pg_temp.c('B'):
 insert into t_res (test, ok, detail) select 'E6 another customer cannot see this issue at all (so not its English context)', (select count(*) from public.bizops_feedback_issues where id = pg_temp.c('i1')) = 0, null;
 insert into t_res (test, ok, detail) select 'E6 ... nor its history', (select count(*) from public.feedback_events where issue_id = pg_temp.c('i1')) = 0, null;
 reset role; set local role authenticated; select pg_temp.as_user(pg_temp.c('A')::uuid);
-insert into t_res (test, ok, detail) select 'E6 the reporter sees their own issue', (select count(*) from public.bizops_feedback_issues where id = pg_temp.c('i1')) = 1, null;
+insert into t_res (test, ok, detail) select 'E6 the reporter sees their own issue, without the English context', (select count(*) from jsonb_array_elements(public.feedback_my_issues()) e where e ->> 'id' = pg_temp.c('i1') and not e ? 'english_context') = 1, null;
 insert into t_res (test, ok, detail) select 'E6 the reporter does NOT see the English-context history entries (not customer visible)', (select count(*) from public.feedback_events where issue_id = pg_temp.c('i1') and kind = 'english_context') = 0, null;
 reset role; set local role authenticated; select pg_temp.as_user(pg_temp.c('S')::uuid);
 insert into t_res (test, ok, detail) select 'E6 staff see the issue and its English-context history', (select count(*) from public.feedback_events where issue_id = pg_temp.c('i1') and kind = 'english_context') >= 3, null;

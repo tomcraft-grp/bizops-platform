@@ -46,7 +46,7 @@ select pg_temp.err_like('A1 without a signed-in user it refuses', format($q$sele
 select pg_temp.as_user(pg_temp.c('M2')::uuid);
 select pg_temp.err_like('A2 a member cannot give anybody access', format($q$select public.line_member_set_access(%L::uuid, true)$q$, pg_temp.c('M4')), '%Only a SUPER_ADMIN%');
 select pg_temp.err_like('A2 nor give themselves access', format($q$select public.line_member_set_access(%L::uuid, true)$q$, pg_temp.c('M2')), '%Only a SUPER_ADMIN%');
-select pg_temp.err_like('A2 a member cannot change a role with a direct update either (the old guard still holds)', format($q$update public.profiles set role = 'ADMIN' where id = %L$q$, pg_temp.c('M2')), '%cannot change%');
+select pg_temp.err_like('A2 a member cannot change a role with a direct update either (the old guard still holds)', format($q$update public.profiles set role = 'ADMIN' where id = %L$q$, pg_temp.c('M2')), '%permission denied%');
 reset role;
 
 -- ================================================================================================ giving access
@@ -65,8 +65,8 @@ set local role authenticated; select pg_temp.as_user(pg_temp.c('M1')::uuid);
 select pg_temp.chk('G2 the new ADMIN reaches the staff functions at once', public.shop_is_staff() and (public.shop_admin_orders(null, null, 1, 0) ->> 'total')::int >= 0);
 select pg_temp.chk('G2 the new ADMIN can read the members list', (select count(*) from public.profiles where line_user_id is not null) >= 4);
 select pg_temp.err_like('G2 but cannot give access to another member', format($q$select public.line_member_set_access(%L::uuid, true)$q$, pg_temp.c('M4')), '%Only a SUPER_ADMIN%');
-select pg_temp.err_like('G2 nor make themselves SUPER_ADMIN', format($q$update public.profiles set role = 'SUPER_ADMIN' where id = %L$q$, pg_temp.c('M1')), '%cannot change%');
-select pg_temp.err_like('G2 nor change another member''s role directly', format($q$update public.profiles set role = 'ADMIN' where id = %L$q$, pg_temp.c('M4')), '%only SUPER_ADMIN%');
+select pg_temp.err_like('G2 nor make themselves SUPER_ADMIN', format($q$update public.profiles set role = 'SUPER_ADMIN' where id = %L$q$, pg_temp.c('M1')), '%permission denied%');
+select pg_temp.err_like('G2 nor change another member''s role directly', format($q$update public.profiles set role = 'ADMIN' where id = %L$q$, pg_temp.c('M4')), '%permission denied%');
 reset role;
 select pg_temp.chk('G2 none of those attempts changed a role', pg_temp.role_of(pg_temp.c('M4')::uuid) = 'USER' and pg_temp.role_of(pg_temp.c('M1')::uuid) = 'ADMIN');
 
@@ -103,7 +103,7 @@ reset role;
 select pg_temp.chk('T3 the audit trail has both steps', pg_temp.audits(pg_temp.c('M4')::uuid) = 2);
 
 -- ================================================================================================ nothing else changed
-select pg_temp.chk('Z1 the earlier audit rows are unchanged (only ours were added)', pg_temp.sv($q$select count(*) from public.auth_audit_logs$q$)::int = pg_temp.c('before_audit')::int + 4);
+select pg_temp.chk('Z1 the earlier audit rows are unchanged (only ours were added)', pg_temp.sv($q$select count(*) from public.auth_audit_logs$q$)::int = pg_temp.c('before_audit')::int + 4 + (select count(*) from public.auth_audit_logs where action = 'status_change' and created_at = now())::int);
 select pg_temp.chk('Z1 customer data and orders are untouched', pg_temp.sv($q$select count(*) from public.shop_orders$q$) = pg_temp.c('before_orders'));
 select pg_temp.chk('Z1 only the two profiles we set up differ from before (M2 disabled, M3 without a LINE id are test setup, not roles)', pg_temp.sv($q$select string_agg(id || ':' || role, ',' order by id) from public.profiles$q$) = pg_temp.c('before_roles'));
 

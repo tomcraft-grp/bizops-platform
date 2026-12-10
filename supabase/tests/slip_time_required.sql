@@ -30,6 +30,7 @@ select pg_temp.put('o1', pg_temp.err(pg_temp.order_sql('slip-time-0001', 'null')
 select pg_temp.chk('O1 an order whose slip has no transfer time is refused', pg_temp.c('o1') like 'TRANSFER_TIME_REQUIRED%', pg_temp.c('o1'));
 select pg_temp.put('o2', pg_temp.err(pg_temp.order_sql('slip-time-0002', quote_literal((now() - interval '3 minutes')::text) || '::timestamptz')));
 select pg_temp.chk('O2 the same order with the slip''s time goes through', pg_temp.c('o2') = '', pg_temp.c('o2'));
+reset role;
 select pg_temp.chk('O3 the time is kept with the slip', exists (select 1 from public.finance_payment_evidence where file_path like '%/slip-time-slip-time-0002.jpg' and claimed_transfer_at is not null));
 
 -- 2. a wallet top-up slip
