@@ -51,6 +51,36 @@ Home now reads the points (one request to `rw_transfer_overview`, which it alrea
 `tests/shop-e2e/customer-ui.spec.ts`: every screen on 320, 360, 390, 430, 768 and 1280 px (nothing wider than the screen, the menu in view and not on top of the content, no cut-off label), the Home
 shortcuts, the banner area, what is hidden when a function is off, the size of everything to press, and contrast and labels in light and dark. Pictures of every screen: set `SHOP_SHOTS` to a folder.
 
+## Faults fixed (2026-12-11)
+
+Found by reading and trying every customer screen. Except where marked, each has a test that failed before the fix (`customer-bugs.spec.ts`, `delivery.spec.ts`).
+
+**Money and orders**
+1. Cart: another quantity while the price check failed left the old total on the screen and the order button on.
+2. Checkout: the same after changing between delivery and pick-up (the old amount to transfer stayed).
+3. Wallet top-up: many amounts with satang (128.20) were refused without a word.
+4. Wallet payment: the proposed amount could be one satang short.
+5. A slip whose answer was lost (connection dropped) had its picture deleted although the shop may have received the slip. The same for a top-up slip (no test of its own).
+6. Preorder: while another day loaded, a time of the day before could be chosen.
+7. Delivery map: after dragging the pin, a click sent by the browser could move it to another place (about 90 m in the test).
+8. Checkout: a new address fell back to the default one when the address list could not be read again.
+9. Escape or a tap outside closed the question while an order was being placed.
+
+**Finding the way**
+10. Tabs, products and orders opened scrolled down, where the previous screen had been.
+11. Back from a product: the list started again at the top with the first 24 products.
+12. The header's search button and the menu of the open tab did nothing on a product or order page.
+13. The order list forgot its filter after an order was opened.
+
+**Connection and text**
+14. The order list kept old statuses when the customer came back to the app.
+15. When the next page of products failed, the products already shown disappeared.
+16. Home opened without a connection: *try again* did not bring back the categories and the shop's settings.
+17. "Added to cart" also appeared when the limit per order meant that nothing was added.
+18. The reason a top-up slip was refused appeared above the visible part of the screen.
+19. English: the member form stayed Thai, and *Help & feedback* did not follow the chosen language. A failed save showed the database's own words (no test).
+20. Another account on the same phone could see the product groups of the previous one for up to a minute (no test).
+
 ## Undo
 
 Only the app changed: publish the previous build again.
