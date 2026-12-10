@@ -9,16 +9,19 @@ hidden from everybody (`shop_categories.visible`).
 
 ## How to use it
 
-*Back office → LINE members* (`#/members`), button **เลือกสินค้าที่เห็น** on a member's row (SUPER_ADMIN only):
+The groups are **tags on the person**, in two places that share one component: *Back office → LINE members* (`#/members`), column **สินค้าที่เห็น**, and *Customers* → the customer's
+details (only a customer who has signed in to the shop has an account to put a tag on).
 
-* **เห็นสินค้าทั้งหมด**: the default, and what every member has until something is chosen.
-* **เห็นเฉพาะกลุ่มที่เลือก**: tick groups and / or categories. A ticked group covers all of its categories, also the ones added to it later. The dialog says how many products on sale the
-  member will see and warns when it is none.
+* **No tag** = **เห็นทั้งหมด**: the default, and what every member has until a tag is added.
+* **+ แปะแท็ก** adds a group or a category (the number is how many of its products are on sale). With a tag the person sees and orders only the tagged groups. A group covers all of its
+  categories, also the ones added to it later, and takes the place of their tags.
+* **✕** takes a tag off. Taking the *last* tag off shows everything again, so it asks first.
+* A person whose tags have nothing on sale gets a warning (their shop is empty).
 
-The column **สินค้าที่เห็น** shows the choice of each member. Every change is in the activity log (source: access) with who, whom, from and to.
+Only a SUPER_ADMIN can change tags; an ADMIN sees them. Every change is saved at once and is in the activity log (source: access) with who, whom, from and to.
 
 Groups and categories are the ones of *Products → Categories*. Today "drinks" is the category `Kratom drink`; `Finished goods` is in neither group, so a limited member does not see its
-products unless that category is ticked too.
+products unless that category is tagged too.
 
 ## Rules (all in the database; the screens only mirror them)
 
@@ -36,18 +39,18 @@ products unless that category is ticked too.
 | What | Where |
 |---|---|
 | Table `shop_member_categories`, `shop_visible_categories()` (internal), `shop_member_visibility()`, `shop_member_set_categories()` | `supabase/migrations/20261210100000_member_visibility.sql` |
-| Screen | `src/pages/LineMembers.tsx`, `src/pages/MemberVisibilityModal.tsx`, `src/lib/memberVisibility.ts` |
+| Screen | `src/ui/VisibilityTags.tsx` (in `src/pages/LineMembers.tsx` and `src/pages/Customers.tsx`), `src/lib/memberVisibility.ts` |
 | The customer app forgets cached products when another person signs in | `src/auth/AuthProvider.tsx` |
 
-The app works before and after the migration: without it the column and the button are left out.
+The app works before and after the migration: without it the tags are left out.
 
 ## Tests
 
 * `bash scripts/run-member-visibility-sql-tests.sh`: the migration and 48 checks on the real data, always rolled back. After it is applied: the same with `applied`.
 * `bash scripts/run-member-visibility-down-proof.sh` (+ `control`): the rollback restores the public schema exactly (9 of 9). The DEV APP view was checked the same way by hand.
-* `tests/unit/memberVisibility.test.ts`, `tests/shop-e2e/member-visibility.spec.ts` (8 browser tests against the fake backend).
+* `tests/unit/memberVisibility.test.ts`, `tests/shop-e2e/member-visibility.spec.ts` (9 browser tests against the fake backend).
 
 ## Rollback
 
 `supabase/rollbacks/20261210100000_member_visibility_down.sql`, then delete version `20261210100000` from `supabase_migrations.schema_migrations`. Everybody sees everything again and the
-choices are lost. To undo it for one member only, choose "เห็นสินค้าทั้งหมด" for that member.
+choices are lost. To undo it for one member only, take all tags off that member.
