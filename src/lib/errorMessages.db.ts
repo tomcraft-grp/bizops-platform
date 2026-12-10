@@ -18,6 +18,7 @@ export const CODE_MESSAGES: Record<string, Pair> = {
   INVALID_STORE_LOCATION: ['The starting point must be a latitude and longitude inside Thailand.', 'จุดเริ่มต้นต้องเป็นละติจูดและลองจิจูดที่อยู่ในประเทศไทย'],
   INVALID_STORE_URL: ['The Google Maps link must start with https://.', 'ลิงก์ Google Maps ต้องขึ้นต้นด้วย https://'],
   MEMBER_DISABLED: ['A disabled member cannot be given back-office access.', 'สมาชิกที่ปิดบัญชีอยู่ให้สิทธิ์หลังบ้านไม่ได้'],
+  CATEGORY_UNKNOWN: ['One of the product groups no longer exists. Reload the page and choose again.', 'มีกลุ่มสินค้าที่ไม่มีอยู่แล้ว กรุณารีเฟรชหน้าแล้วเลือกใหม่'],
   NOT_LINE_MEMBER: ['Only LINE members can be given access here.', 'ให้สิทธิ์จากหน้านี้ได้เฉพาะสมาชิก LINE'],
   SELF_CHANGE: ['You cannot change your own access.', 'เปลี่ยนสิทธิ์ของตัวเองไม่ได้'],
   SUPER_ADMIN_FIXED: ['A SUPER_ADMIN\x27s access cannot be changed here.', 'เปลี่ยนสิทธิ์ของ SUPER_ADMIN จากหน้านี้ไม่ได้'],
@@ -216,6 +217,7 @@ export const CODE_MESSAGES: Record<string, Pair> = {
 
 export const DB_MESSAGES: Pair[] = [
   ['Only a SUPER_ADMIN can give or take back back-office access', 'เฉพาะ SUPER_ADMIN เท่านั้นที่ให้หรือถอนสิทธิ์หลังบ้านได้'],
+  ['Only a SUPER_ADMIN can choose which products a member sees', 'เฉพาะ SUPER_ADMIN เท่านั้นที่กำหนดสินค้าที่สมาชิกเห็นได้'],
   ['Only a SUPER_ADMIN can change the preorder settings', 'เฉพาะ SUPER_ADMIN เท่านั้นที่แก้ตั้งค่าพรีออเดอร์ได้'],
   // ---- central receivables (store credit sales billed centrally)
   ['A customer link is never deleted (link it to the right customer instead)', 'ลบการเชื่อมลูกค้าไม่ได้ (ให้เชื่อมกับลูกค้าที่ถูกต้องแทน)'],

@@ -201,6 +201,7 @@ button.nav-title svg { flex: none; opacity: .7; transition: transform .15s; }
 .badge.serious { background: var(--serious-soft); color: var(--serious-text); }
 .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 2px 8px; font-size: 12px; background: var(--surface-3); font-weight: 560; }
+.tag-x { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: -2px -6px -2px 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; } .tag-x:hover { background: color-mix(in srgb, currentColor 18%, transparent); } .tag-x:disabled { opacity: .5; cursor: default; }
 .ch-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; display: inline-block; }
 
 /* ============ Tables ============ */

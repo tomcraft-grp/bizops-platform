@@ -11,6 +11,8 @@ import { Badge, Banner, Button, Card, DataTable, PageHead, useConfirm } from '..
 import { dateTimeFmt } from '../lib/util';
 import type { ProfileRole } from '../auth/AuthProvider';
 import { accessAction, accessMissing, ROLE_LABEL } from '../lib/lineMemberAccess';
+import { useVisibility } from '../lib/memberVisibility';
+import { VisibilityTags } from '../ui/VisibilityTags';
 
 interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole }
 
@@ -22,6 +24,7 @@ export default function LineMembers() {
   const [rows, setRows] = useState<Member[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const isSuper = profile?.role === 'SUPER_ADMIN';
+  const { vis, reload: loadVis } = useVisibility();
 
   const load = async () => {
     setErr(null);
@@ -65,7 +68,7 @@ export default function LineMembers() {
   return (
     <>
       <PageHead title="สมาชิก LINE" desc="ลูกค้าที่สมัครผ่าน LINE (ข้อมูลจริงจากฐานข้อมูลกลาง)"
-        actions={<Button onClick={() => void load()}><RefreshCw size={15} /> รีเฟรช</Button>} />
+        actions={<Button onClick={() => { void load(); void loadVis(); }}><RefreshCw size={15} /> รีเฟรช</Button>} />
       {err && <Banner tone="bad">{err}</Banner>}
       {isSuper && <Banner tone="info">ปุ่ม "ให้สิทธิ์หลังบ้าน" ให้บัญชี LINE ของคนนั้นเข้าหลังบ้านได้จากลิงก์เดียวกับที่ลูกค้าใช้ (เฉพาะ SUPER_ADMIN เห็นปุ่มนี้ ทุกครั้งที่ให้หรือถอนสิทธิ์มีบันทึกไว้ในประวัติ)</Banner>}
       <Card title={rows ? `${rows.length} คน · ใช้งาน ${active} · มีสิทธิ์หลังบ้าน ${staff}` : 'กำลังโหลด…'}>
@@ -81,6 +84,7 @@ export default function LineMembers() {
             { key: 'joined', header: 'สมัครเมื่อ', render: (r) => dateTimeFmt(r.created_at), sort: (r) => r.created_at, hideSm: true },
             { key: 'pdpa', header: 'PDPA', render: (r) => (r.pdpa_consent_at ? <Badge tone="good">ยินยอม</Badge> : <Badge tone="warn">ยังไม่กรอกข้อมูล</Badge>), hideSm: true },
             { key: 'role', header: 'สิทธิ์', render: (r) => (r.role === 'USER' ? <span className="muted">{ROLE_LABEL.USER}</span> : <Badge tone={r.role === 'SUPER_ADMIN' ? 'info' : 'good'}>{ROLE_LABEL[r.role]}</Badge>), sort: (r) => r.role },
+            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /> }] : []),
             { key: 'status', header: 'สถานะ', render: (r) => (r.status === 'active' ? <Badge tone="good" dot>ใช้งาน</Badge> : <Badge tone="bad" dot>ปิดบัญชี</Badge>), sort: (r) => r.status },
             ...(isSuper ? [{ key: 'act', header: 'จัดการ', right: true, render: (r: Member) => {
               const a = accessAction(r, profile);

@@ -7,12 +7,13 @@ import { toast } from '../domain/store';
 import { cx } from '../lib/util';
 import type { InvoiceState, StatusCode } from '../finance/api';
 import { CategoryFacet, Facets, OrderStatus, shop, ShopError, ShopItem } from './api';
-import { MAX_QTY, useCart } from './cart';
+import { MAX_LINES, MAX_QTY, useCart } from './cart';
 import { baht, packLabel } from './format';
 import { K, ShopLang, useShopLang, useT } from './i18n';
 import { payNotes } from './pay';
 import { DELIVERY_CODES } from './i18n.delivery';
 import { PREORDER_STEPS } from './preorderView';
+import { readUntilDone } from './hooks';
 
 export function ProductImage({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
   const [bad, setBad] = useState(false);
@@ -80,11 +81,7 @@ export function useFacets(): { facets: Facets | null; error: boolean; reload: ()
   const [facets, setFacets] = useState<Facets | null>(null);
   const [error, setError] = useState(false);
   const [n, setN] = useState(0);
-  useEffect(() => {
-    let on = true;
-    shop.facets().then((f) => { if (on) { setFacets(f); setError(false); } }).catch(() => { if (on) setError(true); });
-    return () => { on = false; };
-  }, [n]);
+  useEffect(() => readUntilDone(() => shop.facets(), (f) => { setFacets(f); setError(false); }, () => setError(true)), [n]);
   return { facets, error, reload: () => setN((x) => x + 1) };
 }
 export const categoryName = (c: Pick<CategoryFacet, 'code' | 'name_th' | 'name_en'>, lang: ShopLang): string =>
@@ -100,8 +97,12 @@ export function useAddToCart() {
   const add = useCart((s) => s.add);
   return (it: ShopItem, qty = 1) => {
     if (!it.available) return;
+    const have = () => useCart.getState().lines.find((l) => l.sku === it.sku_code)?.qty ?? 0;
+    const before = have();
     add({ sku_code: it.sku_code, name: it.name, price: it.price, image_url: it.image_url, max_qty: it.max_qty }, qty);
-    toast('success', t('p.added'));
+    const added = have() - before;                                                  // less than asked: the limit per order (or the size of the cart) is reached, and the customer is told
+    if (added >= qty) toast('success', t('p.added'));
+    else toast(added > 0 ? 'info' : 'error', have() ? t('p.maxPer', { n: Math.min(it.max_qty ?? MAX_QTY, MAX_QTY) }) : t('p.cartFull', { n: MAX_LINES }));
   };
 }
 
@@ -123,14 +124,13 @@ export function ProductCard({ item, onOpen, categoryLabel, orderable = true }: {
         {!item.available && <span className="sp-soldtag">{t('p.soldOut')}</span>}
       </button>
       <div className="sp-body">
-        <div className="sp-sku">{item.sku_code}</div>
-        <button type="button" className="sp-name" onClick={() => onOpen(item.sku_code)}>{item.name}</button>
         <div className="sp-meta">{categoryLabel}{size ? ` · ${size}` : ''}</div>
+        <button type="button" className="sp-name" onClick={() => onOpen(item.sku_code)}>{item.name}</button>
         {desc && <p className="sp-desc">{desc}</p>}
         <div className="sp-price">{baht(item.price)}<small> / {t('p.unit')}</small></div>
-        <div className="sp-avail" data-ok={item.available}>{item.available ? t('p.available') : t('p.soldOut')}</div>
+        <div className="sp-foot"><span className="sp-avail" data-ok={item.available}>{item.available ? t('p.available') : t('p.soldOut')}</span><span className="sp-sku">{item.sku_code}</span></div>
         <div className="sp-actions">
-          <button type="button" className="btn sm" onClick={() => onOpen(item.sku_code)}>{t('p.details')}</button>
+          <button type="button" className="btn sm sp-more-btn" onClick={() => onOpen(item.sku_code)}>{t('p.details')}</button>
           {!orderable ? null : !item.available ? <button type="button" className="btn sm" disabled>{t('p.soldOut')}</button>
             : line ? <Stepper size="sm" value={line.qty} min={0} max={item.max_qty ?? MAX_QTY} onChange={(n) => setQty(item.sku_code, n)} />
               : <button type="button" className="btn primary sm" onClick={() => add(item)}>{t('p.add')}</button>}
@@ -200,9 +200,10 @@ export const focusFold = (id: string) => { setTimeout(() => { const h = document
 export function ConfirmSheet({ title, body, confirmLabel, cancelLabel, danger, busy, busyLabel, onConfirm, onCancel }: {
   title: string; body?: ReactNode; confirmLabel: string; cancelLabel: string; danger?: boolean; busy?: boolean; busyLabel?: string; onConfirm: () => void; onCancel: () => void;
 }) {
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onCancel]);
+  // while the answer is on its way the question stays: closing it would look like "cancelled" although the request was sent
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onCancel(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onCancel, busy]);
   return (
-    <div className="sp-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+    <div className="sp-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
       <div className="sp-sheet-card">
         <h3>{title}</h3>
         {body && <div className="sp-sheet-body">{body}</div>}

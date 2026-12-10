@@ -67,7 +67,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'product.change': 'Changed product data', 'sku.issued': 'Issued a product code', 'sku.migrated': 'Brought a product code over', 'sku.deactivated': 'Switched a product off',
   'sku.reactivated': 'Switched a product on again', 'sku.void': 'Voided a product code',
   'settings.update': 'Changed settings', 'settings.insert': 'Added', 'settings.delete': 'Removed',
-  'access.role_change': 'Changed someone\'s access', 'access.status_change': 'Switched an account on or off', 'access.staff_roles_removed': 'Removed the staff roles of someone who left the back office', 'access.logout': 'Signed out', 'access.login': 'Signed in', 'access.login_failed': 'Sign-in failed',
+  'access.role_change': 'Changed someone\'s access', 'access.status_change': 'Switched an account on or off', 'access.staff_roles_removed': 'Removed the staff roles of someone who left the back office', 'access.visibility_change': 'Chose which products a member sees', 'access.logout': 'Signed out', 'access.login': 'Signed in', 'access.login_failed': 'Sign-in failed',
   'feedback.created': 'Reported an issue', 'feedback.status': 'Changed an issue status', 'feedback.priority': 'Changed an issue priority', 'feedback.category': 'Changed an issue category',
   'feedback.assigned': 'Assigned an issue', 'feedback.root_cause': 'Wrote the cause of an issue', 'feedback.resolution': 'Wrote how an issue was solved',
   'feedback.comment': 'Commented on an issue', 'feedback.attachment': 'Attached a file to an issue', 'feedback.dev_link': 'Linked an issue to development', 'feedback.archived': 'Archived an issue',
@@ -93,7 +93,7 @@ export const FIELD_LABEL: Record<string, string> = {
   vat_registered: 'VAT registered', display_name: 'Name shown', account_no: 'Account number', account_name: 'Account name', show_to_customers: 'Shown to customers',
   amount: 'Amount', note: 'Note', reason: 'Reason', role: 'Role', via: 'Via', by_label: 'By', no: 'Number', holder: 'Account holder', variant: 'Name',
   is_default: 'Default', transfers_enabled: 'Transfers on', min_points: 'Minimum points', max_points: 'Maximum points', daily_max_points: 'Daily maximum points',
-  name: 'Name', frequency: 'How often', covers: 'Covers', hour: 'Time (Bangkok)', weekday: 'Day', month_day: 'Day of the month', sections: 'What it contains',
+  products_seen: 'Products seen', name: 'Name', frequency: 'How often', covers: 'Covers', hour: 'Time (Bangkok)', weekday: 'Day', month_day: 'Day of the month', sections: 'What it contains',
   send_line: 'Send to LINE', send_telegram: 'Send to Telegram',
 };
 export const fieldLabel = (k: string) => FIELD_LABEL[k] ?? k.replace(/_/g, ' ');

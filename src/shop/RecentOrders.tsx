@@ -11,7 +11,8 @@ import { useShopHost, useShopNav } from './nav';
 import { newestFirst, RECENT_COUNT, recentAction, reorderPlan } from './orderAgain';
 import { ErrorBox, errText, OrderBadge, PayBadge, ProductImage } from './ui';
 
-export function RecentOrders({ title = true }: { title?: boolean }) {
+/** `rail` = side by side (Home), otherwise one under the other. */
+export function RecentOrders({ title = true, rail = false }: { title?: boolean; rail?: boolean }) {
   const t = useT();
   const lang = useShopLang();
   const host = useShopHost();
@@ -47,7 +48,7 @@ export function RecentOrders({ title = true }: { title?: boolean }) {
           : !st.orders.length ? <p className="sp-note" data-testid="recent-empty">{t('ro.empty')}</p>
             : (
               <>
-                <ul className="sp-orders">{st.orders.map((o) => {
+                <ul className={rail ? 'sp-orders rail' : 'sp-orders'}>{st.orders.map((o) => {
                   const act = recentAction(o);
                   const qty = o.items.reduce((s, i) => s + i.qty, 0);
                   return (
@@ -61,7 +62,7 @@ export function RecentOrders({ title = true }: { title?: boolean }) {
                           </div>
                           <div className="row between" style={{ gap: 8 }}><PayBadge code={o.invoice.status_code} /><b>{baht(o.total)}</b></div>
                         </button>
-                        <button type="button" className={act === 'view' ? 'btn block' : 'btn primary block'} data-testid={`recent-${act}`} onClick={() => (act === 'again' ? again(o) : open(o))}>
+                        <button type="button" className={act === 'view' ? 'btn sm block' : act === 'pay' ? 'btn sm primary block' : 'btn sm soft block'} data-testid={`recent-${act}`} onClick={() => (act === 'again' ? again(o) : open(o))}>
                           {act === 'again' && <RefreshCw size={14} aria-hidden />} {t(act === 'again' ? 'ro.again' : act === 'pay' ? 'ro.pay' : 'ro.view')}
                         </button>
                       </div>

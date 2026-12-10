@@ -29,6 +29,7 @@ export function MapView({ shop, pin, path, onPin, onTilesFailed, focus, label, s
   const line = useRef<L.Polyline | null>(null);
   const cb = useRef({ onPin, onTilesFailed }); cb.current = { onPin, onTilesFailed };
   const first = useRef({ shop, pin });
+  const dropped = useRef(-1000);                                  // when the pin was last let go
 
   // the map itself, once
   useEffect(() => {
@@ -40,7 +41,8 @@ export function MapView({ shop, pin, path, onPin, onTilesFailed, focus, label, s
     tiles.on('tileload', () => { loaded++; });
     tiles.on('tileerror', () => { failed++; if (!told && loaded === 0 && failed >= 3) { told = true; cb.current.onTilesFailed?.(); } });
     tiles.addTo(m);
-    m.on('click', (e: L.LeafletMouseEvent) => { cb.current.onPin?.(roundPin({ lat: e.latlng.lat, lng: e.latlng.lng }), 'tap'); });
+    // a browser may send a click to the map right after the pin is let go: it belongs to the drag and must not move the pin to another spot
+    m.on('click', (e: L.LeafletMouseEvent) => { if (performance.now() - dropped.current < 300) return; cb.current.onPin?.(roundPin({ lat: e.latlng.lat, lng: e.latlng.lng }), 'tap'); });
     map.current = m;
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => m.invalidateSize()) : null; ro?.observe(el);
     const kick = setTimeout(() => m.invalidateSize(), 60);
@@ -61,7 +63,7 @@ export function MapView({ shop, pin, path, onPin, onTilesFailed, focus, label, s
     if (!pin) { pinMarker.current?.remove(); pinMarker.current = null; return; }
     if (!pinMarker.current) {
       const mk = L.marker([pin.lat, pin.lng], { icon: icon(''), draggable: !!cb.current.onPin, keyboard: true, title: pinLabel, alt: pinLabel }).addTo(m);
-      mk.on('dragend', () => { const p = mk.getLatLng(); cb.current.onPin?.(roundPin({ lat: p.lat, lng: p.lng }), 'drag'); });
+      mk.on('dragend', () => { dropped.current = performance.now(); const p = mk.getLatLng(); cb.current.onPin?.(roundPin({ lat: p.lat, lng: p.lng }), 'drag'); });
       pinMarker.current = mk;
     } else pinMarker.current.setLatLng([pin.lat, pin.lng]);
     setLabel(pinMarker.current, pinLabel);

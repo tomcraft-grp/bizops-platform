@@ -32,7 +32,7 @@ export default function ServerActivity() {
   const bad = periodProblem(qy.from, qy.to);
   // only the system's own words are translated; names and recorded values stay as they were written (a status is a word of the system)
   const who = (s: string) => (s === 'System' ? t(lang, s) : s);
-  const val = (k: string, s: string) => (s === 'On' || s === 'Off' || k === 'Status' ? t(lang, s) : s);
+  const val = (k: string, s: string) => (s === 'On' || s === 'Off' || k === 'Status' || s === 'All products' ? t(lang, s) : s);
 
   const load = useCallback(async (q: ActivityQuery, cursor: ActivityCursor | null) => {
     const mine = ++seq.current;

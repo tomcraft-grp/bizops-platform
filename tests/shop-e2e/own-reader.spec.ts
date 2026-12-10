@@ -172,7 +172,7 @@ test.describe('the slip check before ordering', () => {
   });
 
   test('pressing "place order" while it reads asks to wait; a picture that cannot be read holds nothing up', async ({ page }) => {
-    const fake = on(); await toSlip(page, fake, { total: 430, now: DAY }); await place(page).click(); await expect(page.getByTestId('checkout-error')).toContainText(t('sv.wait')); await expect(page.locator('.sp-sheet')).toHaveCount(0);
+    const fake = on(); await toSlip(page, fake, { total: 430, now: DAY }); await expect(live(page)).toHaveAttribute('data-state', 'reading'); await place(page).click(); await expect(page.getByTestId('checkout-error')).toContainText(t('sv.wait')); await expect(page.locator('.sp-sheet')).toHaveCount(0);
     await page.locator('[data-testid="slip-section"] input[type=file]').setInputFiles({ name: 's.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
     await expect(live(page)).toHaveCount(0, { timeout: 20_000 }); await fillSlipTime(page); await place(page).click(); await expect(page.locator('.sp-sheet')).toBeVisible();
   });

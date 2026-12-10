@@ -117,7 +117,8 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
     setHistory({ ev: ev.status === 'fulfilled' ? ev.value : [], rc: rc.status === 'fulfilled' ? rc.value : [] });
   }, [inv.id]);
   useEffect(() => { if (open) void loadHistory(); }, [open, loadHistory, inv.status_code]);
-  useEffect(() => { setForm((f) => ({ ...f, amount: pv.locked ? String(inv.outstanding) : f.amount || String(inv.outstanding) })); }, [inv.outstanding, pv.locked]);
+  const offered = useRef('');                                                // the amount the form proposed: it follows what is still owed until the customer types another one
+  useEffect(() => { const was = offered.current, now = String(inv.outstanding); offered.current = now; setForm((f) => ({ ...f, amount: pv.locked || !f.amount || f.amount === was ? now : f.amount })); }, [inv.outstanding, pv.locked]);
 
   const makeQr = async () => {
     setBusy('qr'); setQrError(null);
@@ -143,7 +144,7 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
       void review.analyze({ evidenceId });   // best effort and never awaited: the slip is saved, and the shop checks it by hand whatever happens to the reader (analyze never throws)
       toast('success', tl(lang, 'Slip sent. The shop will verify it shortly.'));
       pick(null); setForm((x) => ({ ...x, ref: '' })); setSent((x) => x + 1); onChanged(); void loadHistory();
-    } catch (e) { toast('error', (e as Error).message); } finally { setBusy(''); }   // the toast shows a known message in Thai and English (lib/errorText.ts): duplicate slip, wrong date, …
+    } catch (e) { toast('error', (e as Error).message); onChanged(); } finally { setBusy(''); }   // look again: after a lost answer the shop may have it. The toast shows a known message in Thai and English (lib/errorText.ts): duplicate slip, wrong date, …
   };
   const rejected = history?.ev.find((e) => e.status === 'rejected' && e.reject_reason);
 

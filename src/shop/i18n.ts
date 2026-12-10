@@ -8,6 +8,8 @@ import { PREORDER_D } from './i18n.preorder';
 import { DEPOSITS_D } from './i18n.deposits';
 import { DELIVERY_D } from './i18n.delivery';
 import { CHECKOUT_D } from './i18n.checkout';
+import { HOME_D } from './i18n.home';
+import { ACCOUNT_D } from './i18n.account';
 
 export type ShopLang = 'th' | 'en';
 const KEY = 'tc.shop.lang';
@@ -25,6 +27,8 @@ const D = {
   ...DEPOSITS_D,
   ...DELIVERY_D,
   ...CHECKOUT_D,
+  ...HOME_D,
+  ...ACCOUNT_D,
   // navigation and general
   'nav.home': ['หน้าหลัก', 'Home'], 'nav.shop': ['สินค้า', 'Products'], 'nav.cart': ['ตะกร้า', 'Cart'], 'nav.orders': ['คำสั่งซื้อ', 'Orders'], 'nav.account': ['บัญชีของฉัน', 'Account'],
   'common.back': ['ย้อนกลับ', 'Back'], 'common.retry': ['ลองอีกครั้ง', 'Try again'], 'common.close': ['ปิด', 'Close'], 'common.all': ['ทั้งหมด', 'All'],
@@ -39,7 +43,7 @@ const D = {
   'cat.empty': ['ยังไม่มีสินค้าในร้านออนไลน์', 'There are no products in the online shop yet'],
   'p.add': ['ใส่ตะกร้า', 'Add to cart'], 'p.added': ['เพิ่มลงตะกร้าแล้ว', 'Added to cart'], 'p.details': ['รายละเอียด', 'Details'], 'p.soldOut': ['สินค้าหมด', 'Sold out'],
   'p.available': ['พร้อมสั่งซื้อ', 'Available'], 'p.sku': ['รหัสสินค้า', 'SKU'], 'p.category': ['หมวดหมู่', 'Category'], 'p.brand': ['แบรนด์', 'Brand'], 'p.size': ['ขนาด', 'Size'],
-  'p.unit': ['ชิ้น', 'pc'], 'p.qty': ['จำนวน', 'Quantity'], 'p.maxPer': ['สั่งได้สูงสุด {n} ชิ้นต่อออเดอร์', 'Up to {n} per order'], 'p.buyNow': ['สั่งซื้อทันที', 'Buy now'],
+  'p.unit': ['ชิ้น', 'pc'], 'p.qty': ['จำนวน', 'Quantity'], 'p.maxPer': ['สั่งได้สูงสุด {n} ชิ้นต่อออเดอร์', 'Up to {n} per order'], 'p.cartFull': ['ตะกร้าเต็มแล้ว ใส่ได้สูงสุด {n} รายการ', 'The cart is full: it holds up to {n} products'], 'p.buyNow': ['สั่งซื้อทันที', 'Buy now'],
   'p.options': ['ตัวเลือก', 'Options'], 'p.specs': ['ข้อมูลจำเพาะ', 'Specifications'], 'p.desc': ['รายละเอียดสินค้า', 'Description'], 'p.related': ['สินค้าที่เกี่ยวข้อง', 'Related products'],
   'p.nameTh': ['ชื่อ (ไทย)', 'Name (Thai)'], 'p.nameEn': ['ชื่อ (อังกฤษ)', 'Name (English)'], 'p.gone': ['ไม่พบสินค้านี้ หรือไม่มีจำหน่ายแล้ว', 'This product was not found or is no longer sold'],
   'p.inCart': ['ในตะกร้า {n}', '{n} in cart'], 'p.minus': ['ลดจำนวน', 'Decrease'], 'p.plus': ['เพิ่มจำนวน', 'Increase'],

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Plus, Download, Mail, Phone, ShieldCheck } from 'lucide-react';
 import { useDB } from '../domain/store';
@@ -10,6 +10,9 @@ import { dateFmt, dateTimeFmt, download, money, money0, toCSV, dayKey } from '..
 import type { Customer, ID } from '../domain/types';
 import { OrderDrawer } from './OrderDetail';
 import { CHANNELS } from '../domain/meta';
+import { memberIdOf, useVisibility } from '../lib/memberVisibility';
+import { VisibilityTags } from '../ui/VisibilityTags';
+import { useAuth } from '../auth/AuthProvider';
 
 export default function Customers() {
   const db = useDB();
@@ -110,6 +113,7 @@ export function CustomerDrawer({ id, onClose }: { id: ID; onClose: () => void })
               <div className="grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, textAlign: 'center' }}>{['Current', '1–30', '31–60', '61–90', '90+'].map((l, i) => <div key={l}><div className="muted" style={{ fontSize: 11.5 }}>{l}</div><b className={i > 1 && aging[i] > 0 ? 'bad' : ''}>{money0(aging[i])}</b></div>)}</div>
             </Card>
           )}
+          <ProductsSeen c={c} />
           <Card title="Contact & consent">
             <div className="col gap-6">
               <div className="row gap-6"><Phone size={14} /> {c.phone}</div>
@@ -142,6 +146,25 @@ export function CustomerDrawer({ id, onClose }: { id: ID; onClose: () => void })
       {edit && <CustomerForm c={c} onClose={() => setEdit(false)} />}
       {openOrder && <OrderDrawer id={openOrder} onClose={() => setOpenOrder(null)} />}
     </Drawer>
+  );
+}
+
+/** Which product groups this customer sees in the online shop (tags on their member account). A customer who never signed in has no account to put a tag on. */
+function ProductsSeen({ c }: { c: Customer }) {
+  const { profile } = useAuth();
+  const { vis, reload } = useVisibility(profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN');
+  const [memberId, setMemberId] = useState<string | null | undefined>(undefined);          // undefined = still looking
+  useEffect(() => {
+    let on = true; setMemberId(undefined);
+    if (c.lineUserId) memberIdOf(c.lineUserId).then((x) => { if (on) setMemberId(x); }, () => { if (on) setMemberId(null); }); else setMemberId(null);
+    return () => { on = false; };
+  }, [c.lineUserId]);
+  if (!vis || memberId === undefined) return null;
+  return (
+    <Card title="สินค้าที่เห็นในหน้าร้าน">
+      {memberId ? <VisibilityTags member={{ id: memberId, name: c.name }} data={vis} canEdit={profile?.role === 'SUPER_ADMIN'} onSaved={reload} />
+        : <span className="muted">ลูกค้าคนนี้ยังไม่ได้เข้าร้านผ่าน LINE จึงยังแปะแท็กไม่ได้</span>}
+    </Card>
   );
 }
 export const _u = [dayKey, CHANNELS];

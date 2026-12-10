@@ -12,7 +12,7 @@ import { attemptKey, cartCount, forgetAttempt, MAX_QTY, toQuoteItems, useCart } 
 import { useCheckoutDraft } from './checkoutDraft';
 import { TimeoutError, withTimeout } from './timeout';
 import { baht, digits, packLabel, validPhone } from './format';
-import { useSettings, useQuote } from './hooks';
+import { useOpenAtTop, useSettings, useQuote } from './hooks';
 import { K, useT } from './i18n';
 import { useShopHost, useShopNav } from './nav';
 import { ConfirmSheet, ErrorBox, errText, Fold, ProductImage, Stepper } from './ui';
@@ -43,15 +43,17 @@ export function CartCore() {
   const chosen = useCheckoutDraft((s) => s.text.fulfilment);
   const fulfilment: Fulfilment = chosen ?? (settings && !settings.delivery_enabled && settings.pickup_enabled ? 'pickup' : 'delivery');
   const setFulfilment = (f: Fulfilment) => useCheckoutDraft.getState().patch({ fulfilment: f });
-  const { quote, loading, error, refresh } = useQuote(lines, fulfilment);
+  const { quote: last, loading, error, current, refresh } = useQuote(lines, fulfilment);
+  const failed = error != null && !current;                        // the price of THIS cart is not known: the amounts of the previous one are not shown, paid or ordered
 
   if (!lines.length) {
     return <><Empty icon={<ShoppingCart size={28} />} title={t('cart.empty')} hint={t('cart.emptyHint')} action={<button type="button" className="btn primary" onClick={() => host.goTab('shop')}>{t('cart.browse')}</button>} /><div className="sp-page"><RecentOrders /></div></>;
   }
-  if (step === 'checkout' && quote) {
-    return <Checkout quote={quote} loading={loading} fulfilment={fulfilment} setFulfilment={setFulfilment} onBack={() => setStep('cart')} refresh={refresh} />;
+  if (step === 'checkout' && last) {
+    return <Checkout quote={last} loading={loading} current={current} failed={failed ? error : null} fulfilment={fulfilment} setFulfilment={setFulfilment} onBack={() => setStep('cart')} refresh={refresh} />;
   }
 
+  const quote = failed ? null : last;
   const bad = quote?.lines.filter((l) => !l.ok) ?? [];
   const closed = !!settings && !settings.shop_open;
   const need = quote && fulfilment === 'delivery' && quote.free_shipping_min != null && quote.subtotal < quote.free_shipping_min ? quote.free_shipping_min - quote.subtotal : 0;
@@ -84,7 +86,7 @@ export function CartCore() {
       </ul>
       {bad.length > 0 && <div className="sp-fixbar"><span>{t('cart.fix')}</span><button type="button" className="btn sm" onClick={() => removeMany(bad.map((b) => b.sku_code))}>{t('cart.removeBad')}</button></div>}
       <div className="sp-summary" aria-busy={loading}>
-        {!quote ? <div className="muted">{t('cart.checking')}</div> : (
+        {!quote ? <div className="muted">{failed ? '–' : t('cart.checking')}</div> : (
           <>
             <div className="row between"><span>{t('cart.subtotal')}</span><span>{baht(quote.subtotal)}</span></div>
             {quote.discount > 0 && <div className="row between good"><span>{t('cart.discount')}</span><span>−{baht(quote.discount)}</span></div>}
@@ -117,11 +119,13 @@ function loadContact(uid: string | undefined): Partial<Contact> {
 // The checkout asks only for what an order needs. Two ways to get it: LINE MAN delivery (the shop books a LINE MAN driver to an address chosen from the
 // customer's address book) or pick-up at the shop (no address, no recipient). The customer's name and phone come from their account (a LINE member signs up
 // with both); only an account without them is asked here. The note to the shop is the one optional field both ways have.
-function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }: {
-  quote: Quote; loading: boolean; fulfilment: Fulfilment; setFulfilment: (f: Fulfilment) => void; onBack: () => void; refresh: () => void;
+function Checkout({ quote, loading, current, failed, fulfilment, setFulfilment, onBack, refresh }: {
+  quote: Quote; loading: boolean; current: boolean; failed: unknown; fulfilment: Fulfilment; setFulfilment: (f: Fulfilment) => void; onBack: () => void; refresh: () => void;
 }) {
   const t = useT();
   const host = useShopHost();
+  const box = useRef<HTMLDivElement>(null);
+  useOpenAtTop(box, 'checkout');
   const { session, profile } = useAuth();
   const uid = session?.user.id ?? '';
   const settings = useSettings();
@@ -162,7 +166,8 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
   const route = useDrivingRoute(store, delivery && selected ? pinOf(dl) : null);
   const choose = (a: SavedAddress) => { useCheckoutDraft.getState().setDelivery({ addressId: a.id }); patch({ addrTyped: undefined }); };
   const [editing, setEditing] = useState<{ address?: SavedAddress } | null>(null);
-  const afterSave = (a: SavedAddress) => { setEditing(null); choose(a); void loadBook(); };
+  // the saved address is in the list at once: if the list cannot be read again just now, the order still goes to the address the customer chose, not to the default one
+  const afterSave = (a: SavedAddress) => { setEditing(null); setBook((b) => [...(b ?? []).filter((x) => x.id !== a.id).map((x) => (a.is_default ? { ...x, is_default: false } : x)), a]); choose(a); void loadBook(); };
   // who the order is for: the account; a LINE MAN order whose account has no valid details uses the recipient of the chosen address
   const rec = dl ? recipientOf(dl, contact) : null;
   const orderName = nameOk ? name.trim() : rec?.name.trim() ?? '';
@@ -282,7 +287,7 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
   );
 
   return (
-    <div className="sp-page" data-testid="checkout-form">
+    <div className="sp-page" data-testid="checkout-form" ref={box}>
       <button type="button" className="sp-back" onClick={onBack}><ArrowLeft size={18} /> {t('co.back')}</button>
       <h2 className="sp-h2">{t('co.title')}</h2>
       {closed && <Banner tone="warn">{settings?.closed_message || t('shop.closed')}</Banner>}
@@ -365,7 +370,7 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
 
       {needsSlip && (
         <section ref={slipSec} className="sp-sec sp-paycard" data-testid="slip-section"><h3>{t('co.slipTitle')} <span className="bad" aria-hidden>*</span></h3>
-          {(method?.kind !== 'qr' || slip) && <div className="wl-amount"><span className="wl-k">{t('co.slipAmount')}</span><b data-testid="transfer-amount">{baht(quote.total)}</b></div>}
+          {(method?.kind !== 'qr' || slip) && <div className="wl-amount"><span className="wl-k">{t('co.slipAmount')}</span><b data-testid="transfer-amount">{current ? baht(quote.total) : '…'}</b></div>}
           {/* where to pay: never inside a collapsible section. Hidden only once the slip is attached (the customer has paid), and one tap brings it back. */}
           {slip && method && <button type="button" className="sp-link" aria-expanded={showPay} onClick={() => setShowPay(!showPay)}>{t(showPay ? 'co.payHide' : 'co.payShow')}</button>}
           {(!slip || showPay) && (bank ? <PayToBank bank={bank} />
@@ -392,14 +397,14 @@ function Checkout({ quote, loading, fulfilment, setFulfilment, onBack, refresh }
         </section>
       )}
 
-      <div className="sp-summary" aria-busy={loading}>
+      {failed != null ? <ErrorBox message={errText(t, failed)} onRetry={refresh} /> : <div className="sp-summary" aria-busy={loading}>
         <div className="row between"><span>{t('cart.subtotal')}</span><span>{baht(quote.subtotal)}</span></div>
         {quote.discount > 0 && <div className="row between good"><span>{t('cart.discount')}</span><span>−{baht(quote.discount)}</span></div>}
         <div className="row between"><span>{t('cart.shipping')}</span><span>{quote.shipping_fee > 0 ? baht(quote.shipping_fee) : t('cart.free')}</span></div>
         <div className="row between sp-total"><b>{t('cart.total')}</b><b>{baht(quote.total)}</b></div>
-      </div>
+      </div>}
       {err && <div data-testid="checkout-error"><Banner tone="bad">{err}</Banner></div>}
-      <button type="button" className="btn primary lg block" disabled={busy || loading || !quote.ok || closed || !!unavailable} onClick={ask}>{busy ? t('co.placing') : `${t('co.place')} · ${baht(quote.total)}`}</button>
+      <button type="button" className="btn primary lg block" disabled={busy || loading || !current || !quote.ok || closed || !!unavailable} onClick={ask}>{busy ? t('co.placing') : failed != null ? t('co.place') : `${t('co.place')} · ${baht(quote.total)}`}</button>
 
       {editing && store && <AddressEditor sheet initial={editing.address} contact={contact} store={store} first={!editing.address && !book?.length} onSaved={afterSave} onCancel={() => setEditing(null)} />}
       {asking && <ConfirmSheet title={t(preorder ? 'po.cf.title' : 'co.confirmTitle')} body={preorder

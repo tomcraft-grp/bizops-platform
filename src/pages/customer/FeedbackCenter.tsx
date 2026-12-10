@@ -64,7 +64,7 @@ export default function FeedbackCenter({ fromArea, notes }: { fromArea: string; 
     return (
       <>{header}
         <div className="center col gap-6" style={{ padding: '18px 0' }}>
-          <CheckCircle2 size={44} color="#047a3b" style={{ margin: '0 auto' }} />
+          <CheckCircle2 size={44} color="var(--good)" style={{ margin: '0 auto' }} />
           <h3 style={{ margin: 0 }}>{t(lang, 'Thank you! We received your feedback')}</h3>
           <div className="muted">{t(lang, 'Reference number')}: <b className="mono">{view.id}</b></div>
           <div className="muted" style={{ fontSize: 13 }}>{t(lang, 'You can follow its progress in My feedback.')}</div>
@@ -158,7 +158,7 @@ function NewFeedback({ fromArea, onCancel, onDone }: { fromArea: string; onCance
       <Field label={t(lang, 'What kind of feedback?')}>
         <div className="col gap-4" role="radiogroup">
           {FEEDBACK_CATEGORIES.map((c) => (
-            <label key={c.v} className="row gap-6" style={{ alignItems: 'flex-start', padding: '6px 8px', borderRadius: 8, border: `1px solid ${category === c.v ? '#047a3b' : 'var(--border)'}`, cursor: 'pointer' }}>
+            <label key={c.v} className="row gap-6" style={{ alignItems: 'flex-start', padding: '6px 8px', borderRadius: 8, border: `1px solid ${category === c.v ? 'var(--brand)' : 'var(--border)'}`, cursor: 'pointer' }}>
               <input type="radio" name="fb-cat" checked={category === c.v} onChange={() => setCategory(c.v)} style={{ marginTop: 3 }} />
               <span><b style={{ fontSize: 13.5 }}>{t(lang, c.label)}</b><div className="muted" style={{ fontSize: 12 }}>{t(lang, c.hint)}</div></span>
             </label>
@@ -195,7 +195,7 @@ export function ReporterStatusCard({ issue, events }: { issue: FeedbackIssue; ev
       <ol className="row" aria-label={t(lang, 'Progress')} style={{ listStyle: 'none', margin: 0, padding: 0, gap: 4 }}>
         {REPORTER_STEPS.map((s, i) => (
           <li key={s} className="grow col gap-4" aria-current={i === step ? 'step' : undefined} style={{ fontSize: 11.5, textAlign: 'center' }}>
-            <span style={{ height: 4, borderRadius: 2, background: i <= step ? (issue.status === 'rejected' ? 'var(--muted, #888)' : '#047a3b') : 'var(--border)' }} />
+            <span style={{ height: 4, borderRadius: 2, background: i <= step ? (issue.status === 'rejected' ? 'var(--muted, #888)' : 'var(--good)') : 'var(--border)' }} />
             <span style={{ fontWeight: i === step ? 700 : 400 }} className={i === step ? '' : 'muted'}>{t(lang, i === 3 && issue.status === 'rejected' ? 'Rejected' : s)}</span>
           </li>
         ))}
@@ -243,8 +243,8 @@ function Thread({ issueId, issue, onBack, onChanged }: { issueId: string; issue?
   for (const c of th?.comments ?? []) {
     const mine = c.kind === 'customer';
     items.push({ at: c.created_at, key: 'c' + c.id, node: (
-      <div style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '85%', background: mine ? '#e7f6ec' : 'var(--surface-2)', color: mine ? '#0b3d1f' : 'inherit', borderRadius: 12, padding: '8px 10px' }}>
-        <div className="muted" style={{ fontSize: 11, color: mine ? '#2c6b44' : undefined }}>{mine ? t(lang, 'You') : `${t(lang, 'Support team')} · ${c.author_label}`} · {dateTimeFmt(c.created_at)}</div>
+      <div style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '85%', background: mine ? 'var(--brand-soft)' : 'var(--surface-2)', color: mine ? 'var(--brand-text)' : 'inherit', borderRadius: 12, padding: '8px 10px' }}>
+        <div className="muted" style={{ fontSize: 11, color: mine ? 'var(--brand-text)' : undefined }}>{mine ? t(lang, 'You') : `${t(lang, 'Support team')} · ${c.author_label}`} · {dateTimeFmt(c.created_at)}</div>
         {c.requests_info && <div style={{ fontSize: 12, fontWeight: 700 }}>{t(lang, 'The team needs more information')}</div>}
         <div style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{c.body}</div>
         <AttachmentList items={(th?.attachments ?? []).filter((a) => a.comment_id === c.id)} />

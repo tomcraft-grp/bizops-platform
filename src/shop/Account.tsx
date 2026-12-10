@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Award, ChevronRight, ClipboardList, Coins, Gift, MapPin, ShoppingBag, ShoppingCart, Wallet as WalletIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
+import { setLang as setAppLang } from '../domain/store';
 import { cx } from '../lib/util';
 import { shop } from './api';
 import { wallet } from '../wallet/api';
@@ -17,7 +18,7 @@ import { AddressBook } from './geo/AddressBook';
 import { useSettings } from './hooks';
 import { baht } from './format';
 import { useCartCount } from './cart';
-import { useShopHost, useShopNav } from './nav';
+import { useShopHost, useShopNav, useTabRoot } from './nav';
 import { useShopLangStore, useT } from './i18n';
 
 export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } = {}) {
@@ -25,14 +26,18 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
   const host = useShopHost();
   const { profile, session } = useAuth();
   const lang = useShopLangStore((s) => s.lang);
-  const setLang = useShopLangStore((s) => s.set);
+  const setShopLang = useShopLangStore((s) => s.set);
+  const isStaff = profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN';
+  const setLang = (l: 'th' | 'en') => { setShopLang(l); if (!isStaff) setAppLang(l); };   // a customer has one language: the feedback centre and the messages follow (staff keep the language of the staff app)
   const cartN = useCartCount();
   const [orders, setOrders] = useState<number | null>(null);
   const [toPay, setToPay] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [rewardsOn, setRewardsOn] = useState(false);          // the "Rewards & event" row: only when the server says rewards are on (ships dark; an older database simply has none)
-  const [inRewards, setInRewards] = useState(false);
-  const [inAddresses, setInAddresses] = useState(false);       // "My delivery addresses": only when the database has the delivery-pin migration
+  // the Home quick menu opens these screens directly (peek for the first render, consumed in an effect below: StrictMode-safe)
+  const pendingAccount = useShopNav((s) => s.pendingAccount);
+  const [inRewards, setInRewards] = useState(() => useShopNav.getState().pendingAccount === 'rewards');
+  const [inAddresses, setInAddresses] = useState(() => useShopNav.getState().pendingAccount === 'addresses');       // "My delivery addresses": only when the database has the delivery-pin migration
   const settings = useSettings();
   const rewardsRow = useRef<HTMLButtonElement>(null);
   const wasInRewards = useRef(false);
@@ -42,7 +47,7 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
   const transferRow = useRef<HTMLButtonElement>(null);
   const wasInTransfer = useRef(false);
   const [gr, setGr] = useState<Catalog | null>(null);           // the "Get Reward" row: only when the server says redemption is on (it ships off)
-  const [inGetReward, setInGetReward] = useState(false);
+  const [inGetReward, setInGetReward] = useState(() => useShopNav.getState().pendingAccount === 'getreward');
   const grRow = useRef<HTMLButtonElement>(null);
   const wasInGetReward = useRef(false);
   const picture = (session?.user.user_metadata as { picture?: string } | undefined)?.picture;
@@ -68,10 +73,18 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
     return () => { on = false; };
   }, [inGetReward]);
   useEffect(() => { if (wasInGetReward.current && !inGetReward) grRow.current?.focus(); wasInGetReward.current = inGetReward; }, [inGetReward]);
+  useEffect(() => {
+    if (!pendingAccount || pendingAccount === 'help') return;                    // 'help' = the feedback centre below, handled by the host page
+    setInRewards(pendingAccount === 'rewards'); setInAddresses(pendingAccount === 'addresses'); setInGetReward(pendingAccount === 'getreward');
+    useShopNav.setState({ pendingAccount: null });
+  }, [pendingAccount]);
+  useTabRoot('profile', () => { setInRewards(false); setInAddresses(false); setInGetReward(false); setInTransfer(false); });   // the Account menu while one of its screens is open
   useEffect(() => { if (pendingTransfer) { setInTransfer(true); useShopNav.setState({ pendingTransfer: false }); } }, [pendingTransfer]);
   useEffect(() => { if (wasInTransfer.current && !inTransfer) transferRow.current?.focus(); wasInTransfer.current = inTransfer; }, [inTransfer]);
 
   useEffect(() => { if (wasInRewards.current && !inRewards) rewardsRow.current?.focus(); wasInRewards.current = inRewards; }, [inRewards]);   // Back lands on the row that opened the screen
+
+  const points = tov?.enabled ? tov.balance : gr?.enabled ? gr.balance : null;        // from the answers this page reads anyway; unknown = no card
 
   const row = (icon: JSX.Element, title: string, hint: string, to: 'pay' | 'cart' | 'shop', badge?: number) => (
     <button type="button" className="sp-linkrow" onClick={() => host.goTab(to)}>
@@ -92,13 +105,22 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
         {picture ? <img src={picture} alt="" width={56} height={56} /> : <span className="sp-me-ph" aria-hidden>{(profile?.display_name || '?').slice(0, 1)}</span>}
         <div><b>{profile?.display_name || '—'}</b><small>{profile?.phone || ''}</small></div>
       </div>
+      <div className="sp-money">
       {balance != null && onOpenWallet && (
         <button type="button" className="wl-account-card" onClick={onOpenWallet} data-testid="wallet-card">
           <span className="sp-linkrow-ic"><WalletIcon size={20} /></span>
           <span className="grow"><small>{t('w.balance')}</small><b data-testid="account-wallet-balance">{baht(balance)}</b></span>
-          <span className="btn sm primary" aria-hidden>{t('w.title')}</span>
+          <ChevronRight size={18} aria-hidden />
         </button>
       )}
+      {points != null && (
+        <button type="button" className="wl-account-card" onClick={() => setInRewards(true)} data-testid="points-card">
+          <span className="sp-linkrow-ic"><Coins size={20} /></span>
+          <span className="grow"><small>{t('home.points')}</small><b>{points.toLocaleString('en-US')}</b></span>
+          <ChevronRight size={18} aria-hidden />
+        </button>
+      )}
+      </div>
       <div className="sp-stats">
         <div><b>{orders ?? '–'}</b><span>{t('acc.orders')}</span></div>
         <div><b>{toPay ?? '–'}</b><span>{t('acc.toPay')}</span></div>

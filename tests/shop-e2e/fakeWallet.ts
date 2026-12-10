@@ -158,7 +158,7 @@ export class FakeWallet {
         const amount = Number(a.p_amount);
         const r = this.idem(key, JSON.stringify([a.p_bank, amount]), () => {
           const b = this.banks.find((x) => x.id === a.p_bank && x.active); if (!b) this.err('BANK_NOT_AVAILABLE');
-          if (!(amount >= this.settings.min_deposit && amount <= this.settings.max_deposit) || Math.round(amount * 100) !== amount * 100) this.err('AMOUNT_OUT_OF_RANGE');
+          if (!(amount >= this.settings.min_deposit && amount <= this.settings.max_deposit) || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) this.err('AMOUNT_OUT_OF_RANGE');
           if (this.deposits.filter((d) => ['pending', 'submitted', 'under_review'].includes(d.status)).length >= this.settings.max_open_deposits) this.err('TOO_MANY_OPEN_DEPOSITS');
           const id = `dep-${++this.n}`;
           const d: FDeposit = { id, deposit_no: `DEP-202611-${pad(this.deposits.length + 1)}`, status: 'pending', amount, verified_amount: null, bank_id: b.id, created_at: new Date(Date.now() + this.n * 1000).toISOString(), submitted_at: null, reject_reason: null, file_path: null, customer_ref: (a.p_customer_ref as string) ?? null, key, bank_trans_ref: null };
@@ -186,7 +186,7 @@ export class FakeWallet {
           if (inv.cancelled) this.err('INVOICE_NOT_OPEN');
           const outstanding = inv.amount - inv.paid; if (outstanding <= 0) this.err('NOTHING_OUTSTANDING');
           if (inv.evidence.some((e) => e.status === 'submitted')) this.err('PAYMENT_UNDER_REVIEW');
-          if (!(amount > 0) || Math.round(amount * 100) !== amount * 100) this.err('AMOUNT_OUT_OF_RANGE');
+          if (!(amount > 0) || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) this.err('AMOUNT_OUT_OF_RANGE');
           if (amount > outstanding + 0.004) this.err('AMOUNT_EXCEEDS_OUTSTANDING');
           this.fullPolicyWallet(amount, outstanding);
           const x = this.apply('INVOICE_PAYMENT', 'debit', amount, { ref_no: inv.invoice_no, ref_id: inv.id, payment_method: 'wallet' });   // throws INSUFFICIENT_FUNDS

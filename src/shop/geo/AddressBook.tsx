@@ -1,11 +1,11 @@
 // Delivery pin: "My delivery addresses" (Account tab). The customer's saved addresses with their pin: add, edit (move the pin), choose the default, delete.
 // Changing or deleting a saved address never touches an order: an order keeps its own copy of where it was sent.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { toast } from '../../domain/store';
 import { cx } from '../../lib/util';
 import { SavedAddress, shop } from '../api';
-import { useSettings } from '../hooks';
+import { useOpenAtTop, useSettings } from '../hooks';
 import { useT } from '../i18n';
 import { ConfirmSheet, ErrorBox, errText } from '../ui';
 import { useAuth } from '../../auth/AuthProvider';
@@ -23,6 +23,8 @@ export function AddressBook({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<SavedAddress | null>(null);
   const store = settings?.store;
+  const box = useRef<HTMLDivElement>(null);
+  useOpenAtTop(box, !!edit);
   const contact = { name: profile?.display_name ?? '', phone: profile?.phone ?? '' };
   const load = useCallback(() => { shop.addresses.list().then((l) => { setList(l); setError(null); }).catch((e) => setError(e)); }, []);
   useEffect(load, [load]);
@@ -37,7 +39,7 @@ export function AddressBook({ onBack }: { onBack: () => void }) {
   const back = <button type="button" className="sp-back" onClick={edit ? () => setEdit(null) : onBack}><ArrowLeft size={18} /> {t('common.back')}</button>;
   if (edit && store) {
     return (
-      <div className="sp-page">
+      <div className="sp-page" ref={box}>
         {back}
         <h2 className="sp-h2">{edit.address ? t('ab.editTitle') : t('ab.newTitle')}</h2>
         <AddressEditor initial={edit.address} contact={contact} store={store} first={!edit.address && !list?.length} onSaved={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />
@@ -45,7 +47,7 @@ export function AddressBook({ onBack }: { onBack: () => void }) {
     );
   }
   return (
-    <div className="sp-page" data-testid="address-book">
+    <div className="sp-page" data-testid="address-book" ref={box}>
       {back}
       <h2 className="sp-h2">{t('ab.title')}</h2>
       <div className="sp-note">{t('ab.rowHint')}</div>
