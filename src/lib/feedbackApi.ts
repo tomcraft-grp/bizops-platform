@@ -291,7 +291,7 @@ export async function attachmentsForCopy(items: FeedbackAttachment[]): Promise<C
 
 /**
  * The caller's own feedback, for the customer app: a function that leaves out what staff write for each other (the cause of an issue, notes, the English context).
- * A database without it (before 20261210110000) answers "no such function": then the table is read as before, where row security returns the caller's own rows.
+ * A database without it (before 20261211110000) answers "no such function": then the table is read as before, where row security returns the caller's own rows.
  */
 export async function listMyFeedback(): Promise<FeedbackIssue[]> {
   const { data, error } = await supabase.rpc('feedback_my_issues');

@@ -1,4 +1,4 @@
--- Undoes 20261210110000_private_staff_notes.sql: customers read their own slips and feedback rows directly again (with every column).
+-- Undoes 20261211110000_private_staff_notes.sql: customers read their own slips and feedback rows directly again (with every column).
 -- The three new functions stay away too; the published app falls back to reading the tables when they are missing.
 drop policy if exists "finance evidence: staff" on public.finance_payment_evidence;
 create policy "finance evidence: staff or own" on public.finance_payment_evidence for select to authenticated

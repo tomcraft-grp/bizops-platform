@@ -7,7 +7,7 @@
 --   5 The sign-in lockout                a stranger could lock the owner out by reporting failures for the owner's address. Now counted per connection.
 --   6 Small ones                         a staff e-mail address on a customer's deposit, the length of a name.
 -- No business rule, amount or row of data changes. Both the app before and after this release work with it.
--- Rollback: supabase/rollbacks/20261210100000_security_hardening_down.sql.
+-- Rollback: supabase/rollbacks/20261211100000_security_hardening_down.sql.
 
 -- ------------------------------------------------------------------------------------------------------------- 1 + 2 who somebody is
 create or replace function public.current_profile_role() returns text language sql stable security definer set search_path = public as $$

@@ -1,4 +1,4 @@
--- Undoes 20261210100000_security_hardening.sql. It opens again what that release closed, so use it only if the release itself causes trouble.
+-- Undoes 20261211100000_security_hardening.sql. It opens again what that release closed, so use it only if the release itself causes trouble.
 -- Not brought back: staff roles removed and sessions ended while it was live (they are in auth_audit_logs: staff_roles_removed, status_change), and the
 -- connection mark of sign-in attempts. Table rights: the writes of the app stay as they are, a guest does not get the six helper functions back, and the old "everything for everybody" grants, which nothing used
 -- and row security blocked, are NOT given back (nothing in the app or the functions needs them).

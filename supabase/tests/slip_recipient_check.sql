@@ -28,7 +28,7 @@ update public.finance_payment_accounts set is_default = false where is_default;
 create or replace function pg_temp.qr_base() returns text language sql as $$
   select b || public.finance_crc16(b) from (select '000201' || '010211' || '2939' || '0016A000000677010111' || '0315' || '004999000000001' || '5303764' || '5802TH' || '6304' as b) x $$;
 insert into public.finance_payment_accounts (label, qr_payload, kind, target, target_type, merchant_name, is_default) values ('KASIKORN BANK', pg_temp.qr_base(), 'promptpay', '004999000000001', 'e_wallet', 'ณัฐพร อยู่ยิ้ม', true);
--- only back-office staff can hold a finance role (20261210100000): the owner makes them ADMIN first, as on the members page
+-- only back-office staff can hold a finance role (20261211100000): the owner makes them ADMIN first, as on the members page
 select set_config('request.jwt.claims', json_build_object('sub', (select id from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1), 'role', 'authenticated')::text, true);
 update public.profiles set role = 'ADMIN' where id::text in (select v from t_ctx where k in ('B', 'V')) and role = 'USER';
 select set_config('request.jwt.claims', '', true);

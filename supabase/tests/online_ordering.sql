@@ -27,7 +27,7 @@ insert into t_ctx select 'A', id::text from public.profiles where role = 'USER' 
 insert into t_ctx select 'B', id::text from public.profiles where role = 'USER' and status = 'active' order by created_at offset 1 limit 1;
 insert into t_ctx select 'C', id::text from public.profiles where role = 'USER' and status = 'active' order by created_at offset 2 limit 1;
 insert into t_ctx select 'S', id::text from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1;
--- only back-office staff can hold a finance role (20261210100000): the owner makes them ADMIN first, as on the members page
+-- only back-office staff can hold a finance role (20261211100000): the owner makes them ADMIN first, as on the members page
 select set_config('request.jwt.claims', json_build_object('sub', (select id from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1), 'role', 'authenticated')::text, true);
 update public.profiles set role = 'ADMIN' where id::text in (select v from t_ctx where k in ('C')) and role = 'USER';
 select set_config('request.jwt.claims', '', true);
@@ -102,7 +102,7 @@ select pg_temp.err_like('O3 the customer cannot cancel an order that has a slip 
 -- =========================================================================================== O4 staff verification and accounting
 reset role; set local role authenticated; select pg_temp.as_user(pg_temp.c('C')::uuid);                -- a verifier
 insert into t_res (test, ok, detail) select 'O4 a verifier sees the incoming slip with the bank the customer chose', exists (select 1 from public.finance_payment_evidence e where e.id = pg_temp.c('ev1')::uuid and e.status = 'submitted' and e.bank_account_id = pg_temp.c('scb')::uuid), null;
--- (a verifier is always back-office staff since 20261210100000, so the question is asked as a customer)
+-- (a verifier is always back-office staff since 20261211100000, so the question is asked as a customer)
 select pg_temp.as_user(pg_temp.c('B')::uuid);
 select pg_temp.err_like('O4 somebody who is not staff cannot confirm or move an order', format($q$select public.shop_admin_set_status(%L, 'confirmed')$q$, pg_temp.c('o1id')), '%not allowed%');
 select pg_temp.as_user(pg_temp.c('C')::uuid);

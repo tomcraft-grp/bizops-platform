@@ -21,7 +21,7 @@ const BASE = ALLOWED.filter((c) => !['request_message', 'source', 'method'].incl
 const colsOf = (call: number) => String(m.select.mock.calls[call][0]).split(',').map((c) => c.trim());
 beforeEach(() => {
   m.select.mockReset(); m.from.mockReset(); m.rpc.mockReset(); m.answers = [OK];
-  // the function of 20261210110000 is not there unless a test says so: the reads of the table below are what an older database gets
+  // the function of 20261211110000 is not there unless a test says so: the reads of the table below are what an older database gets
   m.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.finance_my_evidence(p_invoice) in the schema cache' } });
   // each read gets the next prepared answer (the last one repeats)
   m.from.mockImplementation(() => ({ select: (cols: string) => { m.select(cols); const a = m.answers.length > 1 ? m.answers.shift()! : m.answers[0]; return { eq: () => ({ order: () => Promise.resolve(a) }) }; } }));

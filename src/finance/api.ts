@@ -109,7 +109,7 @@ export const finance = {
     return must(await supabase.from('finance_receipts').select('*').eq('invoice_id', invoiceId).order('created_at', { ascending: false }), 'Load receipts');
   },
   async myEvidence(invoiceId: string): Promise<CustomerEvidence[]> {
-    // the function returns only what a customer may see; the table itself is for staff (20261210110000). Before that migration there is no such function: read the table.
+    // the function returns only what a customer may see; the table itself is for staff (20261211110000). Before that migration there is no such function: read the table.
     const f = await supabase.rpc('finance_my_evidence', { p_invoice: invoiceId });
     if (!isMissingFunction(f.error)) return must(f, 'Load slips') as unknown as CustomerEvidence[];
     const read = (cols: string) => supabase.from('finance_payment_evidence').select(cols).eq('invoice_id', invoiceId).order('created_at', { ascending: false });

@@ -25,7 +25,7 @@ insert into t_ctx select 'D', id::text from public.profiles where role = 'USER' 
 insert into t_ctx select 'S', id::text from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1;
 -- these suites place orders without a slip (the slip rule has its own tests in online_ordering.sql, section O11)
 update public.shop_settings set require_payment_slip = false;
--- only back-office staff can hold a finance role (20261210100000): the owner makes them ADMIN first, as on the members page
+-- only back-office staff can hold a finance role (20261211100000): the owner makes them ADMIN first, as on the members page
 select set_config('request.jwt.claims', json_build_object('sub', (select id from public.profiles where role = 'SUPER_ADMIN' and status = 'active' order by created_at limit 1), 'role', 'authenticated')::text, true);
 update public.profiles set role = 'ADMIN' where id::text in (select v from t_ctx where k in ('C', 'D')) and role = 'USER';
 select set_config('request.jwt.claims', '', true);

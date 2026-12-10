@@ -4,7 +4,7 @@
 --   feedback_my_issues    the customer's own feedback, only the columns their screen shows
 --   the two tables        read directly by staff only
 -- APPLY AFTER the app that calls the two functions is published: an older app still reads the tables and would show a customer an empty list.
--- Rollback: supabase/rollbacks/20261210110000_private_staff_notes_down.sql.
+-- Rollback: supabase/rollbacks/20261211110000_private_staff_notes_down.sql.
 
 create function public.finance_my_evidence(p_invoice uuid) returns table (
   id uuid, invoice_id uuid, status text, created_at timestamptz, claimed_amount numeric, claimed_transfer_at timestamptz, claimed_bank text, claimed_ref text, file_type text,

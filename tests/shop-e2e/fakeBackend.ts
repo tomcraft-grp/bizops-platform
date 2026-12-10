@@ -102,7 +102,7 @@ export class FakeShop {
   restReads: { table: string; select: string | null }[] = [];
   /** true = a database WITHOUT the slip-review migration: the payment events table has no request_message / source / method column (selecting one is an error, like PostgREST) */
   noReviewColumns = false;
-  /** false = a database without the function finance_my_evidence (before 20261210110000): the browser reads the table, with its explicit list of columns */
+  /** false = a database without the function finance_my_evidence (before 20261211110000): the browser reads the table, with its explicit list of columns */
   evidenceFn = true;
   /** true = every read of the payment events fails with a server error that has nothing to do with columns */
   failEvidenceReads = false;
@@ -462,7 +462,7 @@ export class FakeShop {
         if (this.invokeMode === 'hang') await this.gate;                               // never answers (until the test opens the gate)
         try { return await (this.invokeMode === 'fail' ? json(route, { error: 'the reader is down' }, 500) : json(route, answer)); } catch { return; }   // the page may be gone by now
       }
-      if (p === '/rest/v1/rpc/finance_my_evidence') {                                  // 20261210110000: the customer's own slips, only these columns; evidenceFn = false: a database without it
+      if (p === '/rest/v1/rpc/finance_my_evidence') {                                  // 20261211110000: the customer's own slips, only these columns; evidenceFn = false: a database without it
         if (!this.evidenceFn) return json(route, { code: 'PGRST202', message: 'Could not find the function public.finance_my_evidence(p_invoice) in the schema cache', details: null, hint: null }, 404);
         if (this.failEvidenceReads) return json(route, { code: 'XX000', message: 'boom', details: null, hint: null }, 500);
         const id = (JSON.parse(req.postData() || '{}') as { p_invoice?: string }).p_invoice ?? ''; const inv = this.orders.find((o) => o.invoice.id === id)?.invoice;
