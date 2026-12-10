@@ -5,6 +5,7 @@ import { createContext, ReactNode, useContext, useEffect, useState } from 'react
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { noteLogout } from '../lib/activityApi';
+import { clearShopCache } from '../shop/api';
 
 export type ProfileRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
 export interface Profile {
@@ -57,7 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Arrived from a password-reset email (see main.tsx): open the reset form instead of the app.
     const openReset = () => { try { sessionStorage.removeItem('bizops.recovery'); } catch { /* ignore */ } window.location.hash = '#/reset-password'; };
     try { if (sessionStorage.getItem('bizops.recovery')) openReset(); } catch { /* ignore */ }
+    let lastUid: string | null = null;
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // what the shop shows depends on the person (the product groups they may see): never reuse what was read for somebody else
+      const uid = newSession?.user.id ?? null;
+      if (uid !== lastUid) { clearShopCache(); lastUid = uid; }
       if (event === 'PASSWORD_RECOVERY') openReset();
       setSession(newSession);
       if (newSession) void loadProfile(newSession.user.id);

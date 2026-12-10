@@ -94,6 +94,11 @@ export class FakeShop {
   /** the LINE members page (profiles that have a LINE id) and the calls to line_member_set_access */
   members: { id: string; display_name: string; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: 'USER' | 'ADMIN' | 'SUPER_ADMIN' }[] = [];
   accessCalls: Record<string, unknown>[] = [];
+  /** member visibility (migration 20261210100000): the categories the signed-in person sees (null = everything), the staff page's answer (null = a database WITHOUT the migration) and the saves */
+  sees: string[] | null = null;
+  visibility: { total: number; choices: { id: string; code: string; name_th: string; name_en: string | null; is_group: boolean; parent_id: string | null; on_sale: number }[]; members: Record<string, string[]> } | null = null;
+  visibilityCalls: { p_profile: string; p_categories: string[] }[] = [];
+  private seen() { return this.sees ? this.items.filter((i) => this.sees!.includes(i.category)) : this.items; }
   /** true = a database WITHOUT the back-office access migration */
   noAccessFunction = false;
   /** every direct table read the browser made (the table and the columns it asked for), so a test can see what a customer screen reads */
@@ -170,7 +175,7 @@ export class FakeShop {
     for (const e of items as { sku_code?: string; qty?: unknown }[]) { const q = typeof e.qty === 'number' && Number.isInteger(e.qty) && e.qty >= 0 ? e.qty : 0; merged.set(e.sku_code ?? '', (merged.get(e.sku_code ?? '') ?? 0) + q); }
     const lines: Record<string, unknown>[] = []; const problems: Record<string, unknown>[] = []; let subtotal = 0;
     for (const [sku, qty] of [...merged].sort((a, b) => a[0].localeCompare(b[0]))) {
-      const v = this.items.find((i) => i.sku_code === sku);
+      const v = this.seen().find((i) => i.sku_code === sku);
       const bad = (problem: string, extra: Record<string, unknown> = {}) => { lines.push({ sku_code: sku, qty, ok: false, problem, name: v?.name, unit_price: v?.price, image_url: v?.image_urls[0] ?? null, ...extra }); problems.push({ sku_code: sku, problem, ...extra }); };
       if (qty < 1 || qty > 99) bad('bad_qty'); else if (!v) bad('not_found'); else if (!v.available) bad('sold_out'); else if (v.max_qty && qty > v.max_qty) bad('over_limit', { max_qty: v.max_qty });
       else { subtotal += v.price * qty; lines.push({ sku_code: sku, qty, ok: true, name: v.name, unit: v.unit, pack_qty: v.pack_qty, unit_price: v.price, line_total: v.price * qty, max_qty: v.max_qty, image_url: v.image_urls[0] ?? null }); }
@@ -190,16 +195,16 @@ export class FakeShop {
       case 'customer_app_query': return { columns: [{ key: 'sku_code', label: 'SKU', type: 'text' }, { key: 'name_full', label: 'Name', type: 'text' }, { key: 'price', label: 'Price', type: 'money' }], rows: this.items.slice(0, 3).map((i) => ({ sku_code: i.sku_code, name_full: i.name, price: i.price })) };
       case 'shop_settings_public': return { ...this.settings, shop_open: this.settings.shop_open, ...this.po.publicSetting(), ...this.dl.publicSetting() };
       case 'shop_facets': {
-        const cats = new Map<string, FItem[]>(); for (const i of this.items) cats.set(i.category, [...(cats.get(i.category) ?? []), i]);
-        const brands = new Map<string, number>(); for (const i of this.items) if (i.brand) brands.set(i.brand, (brands.get(i.brand) ?? 0) + 1);
+        const cats = new Map<string, FItem[]>(); for (const i of this.seen()) cats.set(i.category, [...(cats.get(i.category) ?? []), i]);
+        const brands = new Map<string, number>(); for (const i of this.seen()) if (i.brand) brands.set(i.brand, (brands.get(i.brand) ?? 0) + 1);
         return { categories: [...cats].map(([code, xs]) => ({ code, name_th: code === 'Puff' ? 'พอตใช้แล้วทิ้ง' : null, name_en: null, count: xs.length, image_url: xs.find((x) => x.image_urls[0])?.image_urls[0] ?? null })),
           brands: [...brands].map(([brand, count]) => ({ brand, count })).sort((x, y) => y.count - x.count),
           // migration 20261119100000 (the "no brand" filter); an older database leaves the key out
-          ...(this.noBrandFilter ? { no_brand_count: this.items.filter((i) => !i.brand).length } : {}) };
+          ...(this.noBrandFilter ? { no_brand_count: this.seen().filter((i) => !i.brand).length } : {}) };
       }
       case 'shop_catalog': {
         const q = String(a.p_search ?? '').trim().toLowerCase();
-        let xs = this.items.filter((i) => (!q || [i.sku_code, i.name, i.name_th, i.name_en, i.brand].some((f) => f?.toLowerCase().includes(q))) && (!a.p_category || i.category === a.p_category) && (!a.p_brand || (this.noBrandFilter && a.p_brand === '__none__' ? !i.brand : i.brand === a.p_brand)) && (!a.p_featured || i.featured));
+        let xs = this.seen().filter((i) => (!q || [i.sku_code, i.name, i.name_th, i.name_en, i.brand].some((f) => f?.toLowerCase().includes(q))) && (!a.p_category || i.category === a.p_category) && (!a.p_brand || (this.noBrandFilter && a.p_brand === '__none__' ? !i.brand : i.brand === a.p_brand)) && (!a.p_featured || i.featured));
         const sort = String(a.p_sort ?? 'recommended');
         xs = [...xs].sort((p, r) => sort === 'price_asc' ? p.price - r.price : sort === 'price_desc' ? r.price - p.price : sort === 'newest' ? r.sku_seq - p.sku_seq : sort === 'name' ? p.name.localeCompare(r.name)
           : (Number(r.featured) - Number(p.featured)) || (Number(r.available) - Number(p.available)) || (p.sku_seq - r.sku_seq));
@@ -207,13 +212,13 @@ export class FakeShop {
         return { total: xs.length, items: xs.slice(off, off + lim).map((i) => this.itemJson(i)) };
       }
       case 'shop_product': {
-        const v = this.items.find((i) => i.sku_code === a.p_sku); if (!v) return null;
-        return { ...this.itemJson(v), siblings: v.family ? this.items.filter((i) => i.family === v.family && i !== v).map((i) => this.itemJson(i)) : [], related: this.items.filter((i) => i.category === v.category && i !== v).slice(0, 6).map((i) => this.itemJson(i)) };
+        const v = this.seen().find((i) => i.sku_code === a.p_sku); if (!v) return null;
+        return { ...this.itemJson(v), siblings: v.family ? this.seen().filter((i) => i.family === v.family && i !== v).map((i) => this.itemJson(i)) : [], related: this.seen().filter((i) => i.category === v.category && i !== v).slice(0, 6).map((i) => this.itemJson(i)) };
       }
       case 'shop_home': {
         const sold = new Map<string, number>(); for (const o of this.orders) if (o.status !== 'cancelled') for (const l of o.items) sold.set(l.sku_code, (sold.get(l.sku_code) ?? 0) + l.qty);
-        return { featured: this.items.filter((i) => i.featured).slice(0, 8).map((i) => this.itemJson(i)), newest: [...this.items].sort((x, y) => y.sku_seq - x.sku_seq).slice(0, 8).map((i) => this.itemJson(i)),
-          popular: [...sold].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([s]) => this.itemJson(this.item(s))) };
+        return { featured: this.seen().filter((i) => i.featured).slice(0, 8).map((i) => this.itemJson(i)), newest: [...this.seen()].sort((x, y) => y.sku_seq - x.sku_seq).slice(0, 8).map((i) => this.itemJson(i)),
+          popular: [...sold].sort((x, y) => y[1] - x[1]).filter(([s]) => this.seen().some((i) => i.sku_code === s)).slice(0, 8).map(([s]) => this.itemJson(this.item(s))) };
       }
       case 'shop_quote': return this.quote(a.p_items, String(a.p_fulfilment));
       case 'shop_checkout_qr': {       // migration 20261123100000: the same pricing as the order, the shop's own account, nothing written
@@ -316,6 +321,17 @@ export class FakeShop {
         const role = a.p_grant ? 'ADMIN' : 'USER'; if (m.role === role) return { changed: false, role };
         if (a.p_grant && m.status !== 'active') this.err('MEMBER_DISABLED');
         m.role = role; return { changed: true, role };
+      }
+      case 'shop_member_visibility': {
+        if (!this.visibility) this.err('Could not find the function public.shop_member_visibility without parameters in the schema cache');
+        this.staff(); return this.visibility;
+      }
+      case 'shop_member_set_categories': {   // migration 20261210100000: a SUPER_ADMIN chooses the product groups a member sees; an empty list = everything
+        const c = { p_profile: String(a.p_profile), p_categories: a.p_categories as string[] }; this.visibilityCalls.push(c);
+        if (this.profile.role !== 'SUPER_ADMIN') this.err('Only a SUPER_ADMIN can choose which products a member sees');
+        if (c.p_categories.some((x) => !this.visibility!.choices.some((y) => y.id === x))) this.err('CATEGORY_UNKNOWN');
+        if (c.p_categories.length) this.visibility!.members[c.p_profile] = c.p_categories; else delete this.visibility!.members[c.p_profile];
+        return { changed: true, categories: c.p_categories };
       }
       case 'shop_admin_settings': return this.adminSettings();
       case 'shop_admin_save_settings': { this.staff(); Object.assign(this.settings, this.dl.consume(a.p_patch as Record<string, unknown>)); return this.adminSettings(); }
