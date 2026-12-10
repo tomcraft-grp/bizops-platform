@@ -635,3 +635,6 @@ div.wl-card .wl-no { user-select: all; }
 
 /* filter chips run to the edge of the screen, so a cut-off chip reads as "there is more" */
 .sp-page > .sp-chips:not(.wrap), .sp-sticky > .sp-chips { margin-inline: calc(var(--ca-pad, 14px) * -1); padding-inline: var(--ca-pad, 14px); scroll-padding-inline: var(--ca-pad, 14px); }
+
+/* a new search is on its way: the products of the old one step back until the answer is here */
+.sp-grid.sp-old { opacity: .45; pointer-events: none; transition: opacity .15s; }

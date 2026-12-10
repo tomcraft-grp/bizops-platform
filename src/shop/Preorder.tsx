@@ -92,7 +92,7 @@ export function PickupPicker({ units, value, onChange, reloadKey = 0 }: { units:
           );
         })}
       </div>
-      {day && <Slots data={slots.data} loading={slots.loading} error={slots.error} value={value} onChange={onChange} onRetry={() => setTick((x) => x + 1)} />}
+      {day && <Slots data={slots.data?.day === day ? slots.data : null /* never the times of the day before while the new ones load */} loading={slots.loading} error={slots.error} value={value} onChange={onChange} onRetry={() => setTick((x) => x + 1)} />}
       {value && <div className="sp-po-chosen" role="status" data-testid="pickup-chosen"><Check size={16} aria-hidden /> {t('po.chosen', { when: pickupLong(value, lang) })}</div>}
     </div>
   );
@@ -243,7 +243,7 @@ function ChangeSheet({ o, onClose, onSaved }: { o: ShopOrder; onClose: () => voi
     } finally { setBusy(false); }
   };
   return (
-    <div className="sp-sheet" role="dialog" aria-modal="true" aria-label={t('po.od.changeTitle')} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="sp-sheet" role="dialog" aria-modal="true" aria-label={t('po.od.changeTitle')} onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="sp-sheet-card sp-sheet-tall">
         <h3>{t('po.od.changeTitle')}</h3>
         <div className="sp-sheet-body">
@@ -272,7 +272,7 @@ function AskSheet({ o, onClose }: { o: ShopOrder; onClose: () => void }) {
     catch (e) { setErr(errText(t, e)); } finally { setBusy(false); }
   };
   return (
-    <div className="sp-sheet" role="dialog" aria-modal="true" aria-label={t('po.od.request')} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="sp-sheet" role="dialog" aria-modal="true" aria-label={t('po.od.request')} onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="sp-sheet-card">
         <h3>{t('po.od.request')}</h3>
         <div className="sp-sheet-body">

@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BrandHeader, LayoutPage, OnboardingModal, themeVars, useDeviceOf, useLayoutFont } from '../devapp/render';
 import { CUSTOMER_APP_ID, useCustomerLayout } from '../devapp/useCustomerLayout';
@@ -26,7 +26,8 @@ import { ShopHeader } from '../shop/Header';
 import { useCart, useCartCount } from '../shop/cart';
 import { useCheckoutDraft } from '../shop/checkoutDraft';
 import { useT } from '../shop/i18n';
-import { ShopHost, useShopNav } from '../shop/nav';
+import { ShopHost, useShopNav, useTabRoot } from '../shop/nav';
+import { clearShopCache } from '../shop/api';
 
 type Tab = TabKey;
 /** One size and one line weight for every tab icon (shop.css thickens and fills the open tab's). */
@@ -54,7 +55,9 @@ export default function CustomerApp() {
   const lineId = lineMeta?.line_user_id;
   const isStaff = profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN';
   const needsSignup = !!lineId && !!profile && (!profile.phone || !profile.pdpa_consent_at);
-  useEffect(() => { useCart.getState().hydrate(uid); useCheckoutDraft.getState().hydrate(uid); }, [uid]);
+  // a person's own cart, draft and product answers (which groups they may see): nothing of the previous account on this phone is kept
+  const wasUid = useRef(uid);
+  useEffect(() => { useCart.getState().hydrate(uid); useCheckoutDraft.getState().hydrate(uid); if (wasUid.current !== uid) { wasUid.current = uid; clearShopCache(); } }, [uid]);
   useEffect(() => { document.body.classList.add('customer-app'); return () => document.body.classList.remove('customer-app'); }, []);   // lets the shell put toasts where they do not cover the menu
   const [cid, setCid] = useState<ID | null>(null);
   const memberKey = lineId ?? (uid ? `account:${uid}` : null);
@@ -98,6 +101,9 @@ export default function CustomerApp() {
     goTab(target);
   };
   const host = useMemo(() => ({ goTab: (x: string) => goTab(x) }), [goTab]);
+  // another tab or page starts at its top (the content area is one scrolling box shared by all of them)
+  useLayoutEffect(() => { if (bodyEl) bodyEl.scrollTop = 0; }, [tab, custom, bodyEl]);
+  const tapTab = (k: Tab) => { if (k === tab && !custom) { useShopNav.getState().toRoot(k); bodyEl?.scrollTo({ top: 0 }); } setCustom(null); setTab(k); };
   const customPage = custom && cfg ? cfg.customPages.find((p) => p.id === custom.id) : undefined;
   /** The tabs' built-in features, placed by the layout's core blocks. Same components as without a layout. */
   const core = (id: ID) => (c: CoreType) => {
@@ -144,7 +150,7 @@ export default function CustomerApp() {
                 </div>
                 <nav className={cx('phone-nav', cfg?.theme.navStyle === 'floating' && 'floating')} style={{ gridTemplateColumns: `repeat(${navTabs.length}, 1fr)` }} aria-label="Main">
                   {navTabs.map(([k, label]) => (
-                    <button key={k} className={cx(tab === k && !customPage && 'on')} onClick={() => { setCustom(null); setTab(k); }} style={{ position: 'relative' }} aria-current={tab === k && !customPage ? 'page' : undefined}>
+                    <button key={k} className={cx(tab === k && !customPage && 'on')} onClick={() => tapTab(k)} style={{ position: 'relative' }} aria-current={tab === k && !customPage ? 'page' : undefined}>
                       {ICON[k]}<span className="sp-nav-l">{label}</span>
                       {k === 'cart' && cartN > 0 && <span className="sp-nav-badge" aria-label={`${cartN}`}>{cartN > 99 ? '99+' : cartN}</span>}
                       {k === 'profile' && fbNotes.unread > 0 && <span className="sp-nav-badge" aria-label={`${fbNotes.unread} new feedback updates`}>{fbNotes.unread}</span>}
@@ -167,6 +173,7 @@ function ProfileCore({ showFeedback, lastArea, notes }: { showFeedback: boolean;
   const [inWallet, setInWallet] = useState(() => useShopNav.getState().pendingWallet);
   const pending = useShopNav((s) => s.pendingWallet);
   useEffect(() => { if (pending) { setInWallet(true); useShopNav.setState({ pendingWallet: false }); } }, [pending]);
+  useTabRoot('profile', () => setInWallet(false));                 // the Account menu while the wallet is open
   // "Help" in the Home quick menu: bring the feedback centre into view
   const help = useRef<HTMLDivElement>(null);
   const wantHelp = useShopNav((s) => s.pendingAccount === 'help');
@@ -184,6 +191,7 @@ function ProfileCore({ showFeedback, lastArea, notes }: { showFeedback: boolean;
 // First visit (mode "signup") and the profile tab (mode "edit"). Saved to Supabase profiles under RLS (a member can only
 // update their own row); line_user_id/role are protected server-side.
 function MemberForm({ mode }: { mode: 'signup' | 'edit' }) {
+  const t = useT();
   const { session, profile, refreshProfile } = useAuth();
   const picture = (session?.user.user_metadata as { picture?: string } | undefined)?.picture;
   const [name, setName] = useState(profile?.display_name ?? '');
@@ -197,36 +205,38 @@ function MemberForm({ mode }: { mode: 'signup' | 'edit' }) {
     e.preventDefault();
     if (busy || !profile) return;
     const digits = phone.replace(/\D/g, '');
-    if (!name.trim()) return setErr('กรุณากรอกชื่อ');
-    if (!/^0\d{8,9}$/.test(digits)) return setErr('กรุณากรอกเบอร์โทรให้ถูกต้อง เช่น 0812345678');
-    if (!consent) return setErr('กรุณายอมรับนโยบายข้อมูลส่วนบุคคล');
+    if (!name.trim()) return setErr(t('mf.noName'));
+    if (!/^0\d{8,9}$/.test(digits)) return setErr(t('mf.badPhone'));
+    if (!consent) return setErr(t('mf.noConsent'));
     setBusy(true); setErr(null); setSaved(false);
     const patch: Record<string, string> = { display_name: name.trim(), phone: digits };
     if (!profile.pdpa_consent_at) patch.pdpa_consent_at = new Date().toISOString();
-    const { error } = await supabase.from('profiles').update(patch).eq('id', profile.id);
-    if (error) { setBusy(false); return setErr(error.message); }
-    await refreshProfile();
-    setBusy(false); setSaved(true);
+    try {
+      const { error } = await supabase.from('profiles').update(patch).eq('id', profile.id);
+      if (error) return setErr(t('mf.failed'));                      // never the database's own words
+      await refreshProfile();
+      setSaved(true);
+    } catch { setErr(t('mf.failed')); } finally { setBusy(false); }
   };
 
   return (
     <form onSubmit={submit} className="col gap-12">
       <div className="center" style={{ padding: '8px 0 4px' }}>
         {mode === 'signup' && (picture ? <img src={picture} alt="" width={72} height={72} style={{ borderRadius: '50%', objectFit: 'cover' }} /> : <div style={{ fontSize: 40 }}>☕</div>)}
-        <h2 style={{ marginTop: 8 }}>{mode === 'signup' ? 'ยินดีต้อนรับสมาชิกใหม่' : 'ข้อมูลของฉัน'}</h2>
-        {mode === 'signup' && <div className="muted" style={{ fontSize: 13 }}>กรอกข้อมูลครั้งเดียว แล้วสั่งซื้อและติดตามคำสั่งซื้อได้เลย</div>}
+        <h2 style={{ marginTop: 8 }}>{t(mode === 'signup' ? 'mf.welcome' : 'mf.mine')}</h2>
+        {mode === 'signup' && <div className="muted" style={{ fontSize: 13 }}>{t('mf.once')}</div>}
       </div>
       {err && <Banner tone="bad">{err}</Banner>}
-      {saved && mode === 'edit' && <Banner tone="good">บันทึกแล้ว</Banner>}
-      <Field label="ชื่อ"><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={60} required /></Field>
-      <Field label="เบอร์โทร" hint="ใช้ติดต่อเรื่องคำสั่งซื้อและค้นหาสมาชิกที่ร้าน"><Input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="numeric" autoComplete="tel" placeholder="08xxxxxxxx" maxLength={12} required /></Field>
+      {saved && mode === 'edit' && <Banner tone="good">{t('mf.saved')}</Banner>}
+      <Field label={t('mf.name')}><Input value={name} onChange={(e) => { setName(e.target.value); setSaved(false); }} autoComplete="name" maxLength={60} required /></Field>
+      <Field label={t('mf.phone')} hint={t('mf.phoneHint')}><Input value={phone} onChange={(e) => { setPhone(e.target.value); setSaved(false); }} type="tel" inputMode="numeric" autoComplete="tel" placeholder="08xxxxxxxx" maxLength={12} required /></Field>
       {!profile?.pdpa_consent_at && (
         <label className="row gap-6" style={{ alignItems: 'flex-start', fontSize: 13 }}>
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
-          <span>ยินยอมให้ร้านเก็บชื่อ เบอร์โทร และบัญชี LINE เพื่อใช้ในการสั่งซื้อ จัดส่ง และระบบสมาชิก ตามนโยบายคุ้มครองข้อมูลส่วนบุคคล (PDPA)</span>
+          <span>{t('mf.consent')}</span>
         </label>
       )}
-      <Button type="submit" variant="primary" className="block" loading={busy} disabled={busy}>{mode === 'signup' ? 'สมัครสมาชิก' : 'บันทึก'}</Button>
+      <Button type="submit" variant="primary" className="block" loading={busy} disabled={busy}>{t(mode === 'signup' ? 'mf.join' : 'mf.save')}</Button>
     </form>
   );
 }

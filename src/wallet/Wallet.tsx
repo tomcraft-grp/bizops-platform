@@ -9,6 +9,7 @@ import { attemptKey, forgetAttempt } from '../shop/cart';
 import { baht, shopDate, shopDateTime } from '../shop/format';
 import { K, useShopLang, useT } from '../shop/i18n';
 import { useShopHost } from '../shop/nav';
+import { useOpenAtTop } from '../shop/hooks';
 import { ConfirmSheet, ErrorBox } from '../shop/ui';
 import { Banner, Empty } from '../ui/kit';
 import { Deposit, DepositQrBank, DepositStatus, newKey, wallet, WalletSummary, WalletTxn } from './api';
@@ -50,6 +51,8 @@ export function WalletView({ onBack }: { onBack: () => void }) {
   const [more, setMore] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const box = useRef<HTMLDivElement>(null);
+  useOpenAtTop(box, adding == null);
 
   const load = useCallback(async () => {
     try {
@@ -74,7 +77,7 @@ export function WalletView({ onBack }: { onBack: () => void }) {
   if (adding) return <DepositFlow resume={adding === 'new' ? null : adding} onClose={() => { setAdding(null); changed(); }} onChanged={changed} />;
   const open = (deposits ?? []).filter((d) => ['pending', 'submitted', 'under_review'].includes(d.status));
   return (
-    <div className="sp-page wl-page">
+    <div className="sp-page wl-page" ref={box}>
       <button type="button" className="sp-back" onClick={onBack}><ArrowLeft size={18} /> {t('w.back')}</button>
       <h2 className="sp-h2">{t('w.title')}</h2>
       {error != null && !sum && <ErrorBox message={walletErrText(t, error)} onRetry={() => void load()} />}
@@ -153,6 +156,10 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
   const [viaQr, setViaQr] = useState(false);
   useEffect(() => { let on = true; void wallet.depositQrBank().then((q) => { if (on) setQrBank(q); }); return () => { on = false; }; }, []);
   const inflight = useRef(false);
+  const errBox = useRef<HTMLDivElement>(null);                                    // the message stands above the form and the button far below it: bring it into view
+  useEffect(() => { if (err) errBox.current?.scrollIntoView({ block: 'center' }); }, [err]);
+  const box = useRef<HTMLDivElement>(null);
+  useOpenAtTop(box, dep ? 'transfer' : 'amount');
   const file = useRef<HTMLInputElement>(null);
   const urlRef = useRef<string | null>(null);
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
@@ -160,7 +167,7 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
 
   const min = methods?.wallet.min_deposit ?? 1, max = methods?.wallet.max_deposit ?? 500000;
   const n = Number(amount);
-  const amountOk = amount.trim() !== '' && isFinite(n) && n >= min && n <= max && Math.round(n * 100) === n * 100;
+  const amountOk = amount.trim() !== '' && isFinite(n) && n >= min && n <= max && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;   // whole satang (128.20 * 100 is 12819.999… in a browser)
   const bank = methods?.banks.find((b) => b.id === (dep?.bank?.id ?? bankId));
 
   const create = async () => {
@@ -202,10 +209,10 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
   if (dep) {
     const active = dep.status === 'pending';
     return (
-      <div className="sp-page wl-page">
+      <div className="sp-page wl-page" ref={box}>
         {back}
         <div className="row between"><h2 className="sp-h2">{t('dep.title')}</h2><DepositPill status={dep.status} /></div>
-        {err && <Banner tone="bad">{err}</Banner>}
+        {err && <div ref={errBox}><Banner tone="bad">{err}</Banner></div>}
         {dep.status === 'rejected' && <Banner tone="bad">{t('dep.reason')}: {dep.reject_reason}</Banner>}
         {dep.status === 'verified' && <Banner tone="good">{t('dep.verified')} · {baht(dep.verified_amount ?? dep.amount)}</Banner>}
         <div className="wl-transfer">
@@ -248,7 +255,7 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
   }
   // ---- step 1: bank + amount
   return (
-    <div className="sp-page wl-page">
+    <div className="sp-page wl-page" ref={box}>
       {back}
       <h2 className="sp-h2">{t('dep.title')}</h2>
       {err && <Banner tone="bad">{err}</Banner>}

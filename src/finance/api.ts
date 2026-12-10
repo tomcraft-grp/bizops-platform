@@ -129,7 +129,11 @@ export const finance = {
       p_invoice: p.invoiceId, p_file_path: path, p_sha256: sum, p_file_type: type, p_claimed_amount: p.claimedAmount,
       p_transfer_at: p.transferAt, p_bank: p.bank || null, p_ref: p.ref || null, p_bank_account: p.bankAccountId || null,
     });
-    if (r.error) { void supabase.storage.from('payment-evidence').remove([path]); throw new Error(r.error.message); }
+    if (r.error) {
+      // refused by the database (it gives a code): the picture is not needed. No code = the answer was lost: the shop may have received the slip, so its picture stays.
+      if (r.error.code) void supabase.storage.from('payment-evidence').remove([path]);
+      throw new Error(r.error.message);
+    }
     return r.data as string;
   },
   async slipUrl(path: string): Promise<string> {

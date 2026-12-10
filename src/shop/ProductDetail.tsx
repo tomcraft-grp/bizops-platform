@@ -1,6 +1,6 @@
 // One product: pictures, names (Thai / English), price, size, availability, options (same family), quantity and Add to cart.
 // Everything shown comes from shop_product; nothing is invented (no description or spec appears unless staff entered it).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Empty } from '../ui/kit';
 import { cx } from '../lib/util';
@@ -9,7 +9,7 @@ import { MAX_QTY, useCart } from './cart';
 import { baht, packLabel } from './format';
 import { useShopLang, useT } from './i18n';
 import { useShopHost } from './nav';
-import { useFreshOnReturn, useSettings } from './hooks';
+import { useFreshOnReturn, useOpenAtTop, useSettings } from './hooks';
 import { ErrorBox, errText, itemDescription, ProductCard, ProductImage, Stepper, useAddToCart, useCategoryLabel, useFacets } from './ui';
 
 export function ProductDetail({ sku, onBack, onOpen }: { sku: string; onBack: () => void; onOpen: (sku: string) => void }) {
@@ -35,11 +35,14 @@ export function ProductDetail({ sku, onBack, onOpen }: { sku: string; onBack: ()
   }, [sku, n]);
 
   // an open product page is checked again when the customer comes back: switched off meanwhile -> "no longer available" (the order would be refused anyway)
-  useFreshOnReturn(() => { shop.product(sku).then((r) => setP((cur) => (cur === undefined ? cur : r))).catch(() => undefined); });
+  const now = useRef(sku); now.current = sku;                       // an answer for the product that was open before must not replace this one
+  useFreshOnReturn(() => { shop.product(sku).then((r) => { if (now.current === sku) setP((cur) => (cur === undefined ? cur : r)); }).catch(() => undefined); });
+  const box = useRef<HTMLDivElement>(null);
+  useOpenAtTop(box, sku);
 
   const back = <button type="button" className="sp-back" onClick={onBack}><ArrowLeft size={18} /> {t('common.back')}</button>;
-  if (error) return <div className="sp-page">{back}<ErrorBox message={`${t('common.loadError')} · ${errText(t, error)}`} onRetry={() => setN((x) => x + 1)} /></div>;
-  if (p === undefined) return <div className="sp-page">{back}<div className="sp-detail-skel" aria-busy="true"><div className="sp-pic" /><i /><i /><i style={{ width: '50%' }} /></div></div>;
+  if (error) return <div className="sp-page" ref={box}>{back}<ErrorBox message={`${t('common.loadError')} · ${errText(t, error)}`} onRetry={() => setN((x) => x + 1)} /></div>;
+  if (p === undefined) return <div className="sp-page" ref={box}>{back}<div className="sp-detail-skel" aria-busy="true"><div className="sp-pic" /><i /><i /><i style={{ width: '50%' }} /></div></div>;
   if (p === null) return <div className="sp-page">{back}<Empty title={t('p.gone')} /></div>;
 
   const closed = !!settings && !settings.shop_open;

@@ -150,7 +150,7 @@ export class FakeShop {
     const code = inv.forceCode ?? (inv.cancelled ? 8 : inv.paid >= inv.amount ? 5 : pending > 0 ? 3 : last?.status === 'more_evidence' ? 10 : inv.paid > 0 ? 4 : last?.status === 'rejected' && !reqLive ? 7 : reqLive ? 1 : inv.req ? 9 : 0);
     const names = ['unpaid', 'awaiting_payment', 'payment_submitted', 'pending_verification', 'partially_paid', 'fully_paid', 'overpaid', 'rejected', 'cancelled', 'expired', 'more_evidence'];
     const confirmedPending = Math.round(inv.evidence.filter((e) => e.status === 'confirmed').reduce((s, e) => s + (e.confirmed_amount ?? 0), 0) * 100) / 100;
-    return { invoice_id: inv.id, amount: inv.amount, paid: inv.paid, outstanding: Math.max(inv.amount - inv.paid, 0), unapplied: 0, refunded: inv.refunded ?? 0, status_code: code, status: names[code], pending_evidence: pending,
+    return { invoice_id: inv.id, amount: inv.amount, paid: inv.paid, outstanding: Math.round(Math.max(inv.amount - inv.paid, 0) * 100) / 100, unapplied: 0, refunded: inv.refunded ?? 0, status_code: code, status: names[code], pending_evidence: pending,
       request: inv.req && !inv.cancelled ? { ...inv.req, expired: !reqLive } : null, confirmed_pending: confirmedPending, more_evidence_message: last?.status === 'more_evidence' ? last.request_message ?? null : null };
   }
   private invoiceRow(inv: FInvoice) { return { id: inv.id, invoice_no: inv.invoice_no, issue_date: inv.created_at.slice(0, 10), due_date: inv.created_at.slice(0, 10), description: `Online order ${inv.source_ref}`, customer_name: this.profile.display_name, source_ref: inv.source_ref, ...this.state(inv) }; }

@@ -286,7 +286,7 @@ test.describe('choosing among saved addresses', () => {
 
   test('edit the chosen address from the checkout: the change is saved to the account, the order placed before keeps its own copy', async ({ page }) => {
     const fake = shop(); seed(fake, 'บ้าน', 13.7702, 100.3301); await open(page, fake); await addAndCheckout(page);
-    await placeOrder(page); await expect(page.locator('.sp-order-detail')).toBeVisible();
+    await expect(shipTo(page).getByTestId('ship-card')).toBeVisible(); await placeOrder(page); await expect(page.locator('.sp-order-detail')).toBeVisible();
     const orderPin = JSON.stringify(lastDelivery(fake));
     await addAndCheckout(page);
     await shipTo(page).getByTestId('ship-edit').click(); await expect(editor(page)).toContainText(t('ab.editTitle'));
@@ -477,4 +477,12 @@ test.describe('on a small phone and for accessibility', () => {
       await expect(page.locator('.sp-sheet')).toBeVisible(); await noOverflow(page);
     });
   }
+});
+
+test('a new address saved at checkout is the one chosen, also when the address list cannot be read again', async ({ page }) => {
+  const fake = shop(); seed(fake, 'บ้าน', 13.75, 100.3); await open(page, fake); await addAndCheckout(page);
+  await expect(shipTo(page).getByTestId('ship-address')).toContainText('บ้าน');
+  await openAdd(page); await pinBySearch(page); await editor(page).getByTestId('ab-label').fill('ที่ทำงาน');
+  fake.failNext('shop_address_list', 5); await saveAddr(page);
+  await expect(shipTo(page).getByTestId('ship-card')).toContainText('ที่ทำงาน');
 });

@@ -12,11 +12,11 @@ import { baht } from './format';
 import { cartCount, useCart } from './cart';
 import { shopDate, shopDateTime } from './format';
 import { K, useShopLang, useT } from './i18n';
-import { useShopHost, useShopNav } from './nav';
+import { useShopHost, useShopNav, useTabRoot } from './nav';
 import { CANCEL_CODES, OPEN_CODES } from './pay';
 import { recentAction, reorderPlan } from './orderAgain';
 import { ConfirmSheet, ErrorBox, errText, Fold, OrderBadge, orderSteps, PayBadge, PayNotes, ProductImage } from './ui';
-import { useSettings } from './hooks';
+import { useFreshOnReturn, useOpenAtTop, useSettings } from './hooks';
 import { PreorderPanel } from './Preorder';
 import { pickupLabel } from './preorderView';
 import { DeliveryBlock } from './geo/DeliveryBlock';
@@ -30,25 +30,35 @@ export function OrdersCore() {
   // peek (a pure read) for the first render, then consume in an effect: an initializer must not have side effects (StrictMode runs it twice)
   const [openId, setOpenId] = useState<string | null>(() => useShopNav.getState().pendingOrder);
   useEffect(() => { if (nav.pendingOrder) { const id = useShopNav.getState().takeOrder(); if (id) setOpenId(id); } }, [nav.pendingOrder]);
-  return openId ? <OrderDetail id={openId} onBack={() => setOpenId(null)} /> : <OrderList onOpen={setOpenId} />;
+  useTabRoot('pay', () => setOpenId(null));                        // the Orders menu while an order is open: back to the list
+  const [filter, setFilter] = useState<OrderFilter>('all');        // kept while an order is open
+  return openId ? <OrderDetail key={openId} id={openId} onBack={() => setOpenId(null)} /> : <OrderList onOpen={setOpenId} filter={filter} setFilter={setFilter} />;
 }
 
-function OrderList({ onOpen }: { onOpen: (id: string) => void }) {
+function OrderList({ onOpen, filter, setFilter }: { onOpen: (id: string) => void; filter: OrderFilter; setFilter: (f: OrderFilter) => void }) {
   const t = useT();
   const lang = useShopLang();
   const host = useShopHost();
   const settings = useSettings();
-  const [filter, setFilter] = useState<OrderFilter>('all');
   const [st, setSt] = useState<{ orders: ShopOrder[]; total: number; loading: boolean; error: unknown }>({ orders: [], total: 0, loading: true, error: null });
   const req = useRef(0);
   const load = useCallback((offset: number) => {
     const id = ++req.current;
     setSt((s) => ({ ...s, loading: true, error: null }));
     shop.myOrders(filter, PAGE, offset)
-      .then((r: OrdersPage) => { if (id === req.current) setSt((s) => ({ orders: offset === 0 ? r.orders : [...s.orders, ...r.orders], total: r.total, loading: false, error: null })); })
+      .then((r: OrdersPage) => { if (id === req.current) setSt((s) => ({ orders: offset === 0 ? r.orders : [...s.orders, ...r.orders.filter((o) => !s.orders.some((x) => x.id === o.id))], total: r.total, loading: false, error: null })); })
       .catch((error) => { if (id === req.current) setSt((s) => ({ ...s, loading: false, error })); });
   }, [filter]);
   useEffect(() => { load(0); }, [load]);
+  // the shop checks slips and moves orders along while the customer is away: look again on return, without a loading state; a failed look keeps the list
+  const shown = useRef(0); shown.current = st.orders.length;
+  const refresh = useCallback(() => {
+    if (!shown.current) { load(0); return; }
+    const id = ++req.current;
+    shop.myOrders(filter, Math.min(Math.max(PAGE, shown.current), 50), 0).then((r) => { if (id === req.current) setSt({ orders: r.orders, total: r.total, loading: false, error: null }); })
+      .catch(() => { if (id === req.current) setSt((s) => ({ ...s, loading: false })); });
+  }, [filter, load]);
+  useFreshOnReturn(refresh, 1000);
 
   return (
     <div className="sp-page">
@@ -110,9 +120,11 @@ function OrderDetail({ id, onBack }: { id: string; onBack: () => void }) {
     return () => { document.removeEventListener('visibilitychange', vis); clearInterval(h); };
   }, [load]);
 
+  const box = useRef<HTMLDivElement>(null);
+  useOpenAtTop(box, id);
   const back = <button type="button" className="sp-back" onClick={onBack}><ArrowLeft size={18} /> {t('common.back')}</button>;
   if (error && !o) return <div className="sp-page">{back}<ErrorBox message={`${t('common.loadError')} · ${errText(t, error)}`} onRetry={() => void load()} /></div>;
-  if (o === undefined) return <div className="sp-page">{back}<div className="sp-list-skel" aria-busy="true"><i /><i /><i /></div></div>;
+  if (o === undefined) return <div className="sp-page" ref={box}>{back}<div className="sp-list-skel" aria-busy="true"><i /><i /><i /></div></div>;
   if (o === null) return <div className="sp-page">{back}<Empty title={t('od.notFound')} /></div>;
 
   const code = o.invoice.status_code;

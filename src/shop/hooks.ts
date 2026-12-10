@@ -1,28 +1,47 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Fulfilment, Quote, shop, ShopSettings } from './api';
 import { CartLine, toQuoteItems } from './cart';
+
+/** Reads something a screen cannot do without (settings, categories): a failed read is tried again after 3 s, 6 s, 12 s… (at most every 30 s) until it works. Returns a stop function. */
+export function readUntilDone<T>(read: () => Promise<T>, done: (v: T) => void, failed?: () => void): () => void {
+  let on = true, wait = 3000; let h: ReturnType<typeof setTimeout> | undefined;
+  const go = () => { read().then((v) => { if (on) done(v); }).catch(() => { if (!on) return; failed?.(); h = setTimeout(go, wait); wait = Math.min(wait * 2, 30_000); }); };
+  go();
+  return () => { on = false; if (h) clearTimeout(h); };
+}
+
+/** Puts a screen that takes the place of another one (a product, an order, the checkout) at the top: the scroll position of the previous screen means nothing there. */
+export function useOpenAtTop(box: RefObject<HTMLElement>, key: unknown) {
+  useLayoutEffect(() => {
+    const el = box.current, body = el?.closest('.phone-body');
+    if (el && body) body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingTop || '0');
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 
 /** The shop's public settings (open / delivery / shipping fee), cached for a short time. */
 export function useSettings(): ShopSettings | null {
   const [s, setS] = useState<ShopSettings | null>(null);
-  useEffect(() => { let on = true; shop.settings().then((v) => { if (on) setS(v); }).catch(() => undefined); return () => { on = false; }; }, []);
+  useEffect(() => readUntilDone(() => shop.settings(), setS), []);
   return s;
 }
 
-/** The server's price check of the cart: lines, shipping, total and any item that cannot be ordered. Debounced; a late answer never overwrites a newer one. */
+/**
+ * The server's price check of the cart: lines, shipping, total and any item that cannot be ordered. Debounced; a late answer never overwrites a newer one.
+ * `current` = the quote is for exactly this cart. While a new check runs, or when it failed, `quote` is still the previous one: its amounts must not be paid or ordered.
+ */
 export function useQuote(lines: CartLine[], fulfilment: Fulfilment) {
-  const [st, setSt] = useState<{ quote: Quote | null; loading: boolean; error: unknown }>({ quote: null, loading: false, error: null });
+  const [st, setSt] = useState<{ quote: Quote | null; of: string; loading: boolean; error: unknown }>({ quote: null, of: '', loading: false, error: null });
   const [tick, setTick] = useState(0);
   const req = useRef(0);
   const sig = JSON.stringify(toQuoteItems(lines)) + '|' + fulfilment;
   useEffect(() => {
-    if (!lines.length) { req.current++; setSt({ quote: null, loading: false, error: null }); return; }
+    if (!lines.length) { req.current++; setSt({ quote: null, of: '', loading: false, error: null }); return; }
     const id = ++req.current;
     setSt((s) => ({ ...s, loading: true, error: null }));
     const h = setTimeout(() => {
       shop.quote(toQuoteItems(lines), fulfilment)
-        .then((quote) => { if (id === req.current) setSt({ quote, loading: false, error: null }); })
-        .catch((error) => { if (id === req.current) setSt((s) => ({ quote: s.quote, loading: false, error })); });
+        .then((quote) => { if (id === req.current) setSt({ quote, of: sig, loading: false, error: null }); })
+        .catch((error) => { if (id === req.current) setSt((s) => ({ ...s, loading: false, error })); });
     }, 200);
     return () => clearTimeout(h);
   }, [sig, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,7 +53,7 @@ export function useQuote(lines: CartLine[], fulfilment: Fulfilment) {
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, []);
-  return { ...st, refresh };
+  return { quote: st.quote, loading: st.loading, error: st.error, current: st.quote != null && st.of === sig, refresh };
 }
 
 /** How old a product list on screen may get before it is read again. */

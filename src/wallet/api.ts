@@ -121,7 +121,11 @@ export const wallet = {
     if (up.error) throw new ShopError(up.error.message, 'UPLOAD_FAILED');
     try {
       return await rpc<Deposit>('finance_deposit_submit_slip', { p_deposit: p.depositId, p_file_path: path, p_sha256: sum, p_file_type: type, p_transfer_at: p.transferAt, p_customer_ref: p.ref || null });
-    } catch (e) { void supabase.storage.from('payment-evidence').remove([path]); throw e; }
+    } catch (e) {
+      // refused by the database: the picture is not needed. A lost answer is not a refusal: the shop may have received the slip, so its picture stays.
+      if (!(e instanceof ShopError && (e.code === 'NETWORK' || e.code === 'ERROR'))) void supabase.storage.from('payment-evidence').remove([path]);
+      throw e;
+    }
   },
   payInvoice: (invoice: string, amount: number, key: string) => rpc<PayWalletResult>('finance_pay_invoice_with_wallet', { p_invoice: invoice, p_amount: amount, p_key: key }),
 };

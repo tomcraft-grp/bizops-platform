@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Award, ChevronRight, ClipboardList, Coins, Gift, MapPin, ShoppingBag, ShoppingCart, Wallet as WalletIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
+import { setLang as setAppLang } from '../domain/store';
 import { cx } from '../lib/util';
 import { shop } from './api';
 import { wallet } from '../wallet/api';
@@ -17,7 +18,7 @@ import { AddressBook } from './geo/AddressBook';
 import { useSettings } from './hooks';
 import { baht } from './format';
 import { useCartCount } from './cart';
-import { useShopHost, useShopNav } from './nav';
+import { useShopHost, useShopNav, useTabRoot } from './nav';
 import { useShopLangStore, useT } from './i18n';
 
 export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } = {}) {
@@ -25,7 +26,9 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
   const host = useShopHost();
   const { profile, session } = useAuth();
   const lang = useShopLangStore((s) => s.lang);
-  const setLang = useShopLangStore((s) => s.set);
+  const setShopLang = useShopLangStore((s) => s.set);
+  const isStaff = profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN';
+  const setLang = (l: 'th' | 'en') => { setShopLang(l); if (!isStaff) setAppLang(l); };   // a customer has one language: the feedback centre and the messages follow (staff keep the language of the staff app)
   const cartN = useCartCount();
   const [orders, setOrders] = useState<number | null>(null);
   const [toPay, setToPay] = useState<number | null>(null);
@@ -75,6 +78,7 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
     setInRewards(pendingAccount === 'rewards'); setInAddresses(pendingAccount === 'addresses'); setInGetReward(pendingAccount === 'getreward');
     useShopNav.setState({ pendingAccount: null });
   }, [pendingAccount]);
+  useTabRoot('profile', () => { setInRewards(false); setInAddresses(false); setInGetReward(false); setInTransfer(false); });   // the Account menu while one of its screens is open
   useEffect(() => { if (pendingTransfer) { setInTransfer(true); useShopNav.setState({ pendingTransfer: false }); } }, [pendingTransfer]);
   useEffect(() => { if (wasInTransfer.current && !inTransfer) transferRow.current?.focus(); wasInTransfer.current = inTransfer; }, [inTransfer]);
 

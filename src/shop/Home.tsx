@@ -123,7 +123,7 @@ export function ShopHome() {
         {settings?.store && quick('addresses', <MapPin size={24} strokeWidth={1.6} aria-hidden />, t('home.q.address'), () => account('addresses'))}
         {meta?.line_user_id && quick('help', <LifeBuoy size={24} strokeWidth={1.6} aria-hidden />, t('home.q.help'), () => account('help'))}
       </nav>
-      {error != null && !data && <ErrorBox message={`${t('common.loadError')} · ${errText(t, error)}`} onRetry={() => setN((x) => x + 1)} />}
+      {error != null && !data && <ErrorBox message={`${t('common.loadError')} · ${errText(t, error)}`} onRetry={() => { setN((x) => x + 1); reloadFacets(); }} />}
       {!data && error == null && <div className="sp-hscroll" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="sp-hitem"><div className="sp-card sp-skel"><div className="sp-pic" /><div className="sp-body"><i /><i /></div></div></div>)}</div>}
 
       {data && rail(t('home.new'), data.newest, 'newest', true)}
