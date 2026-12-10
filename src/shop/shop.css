@@ -68,6 +68,7 @@ body.customer-app .toast { max-width: 440px; border-radius: 12px; }
 .shop-phone .phone-nav button:focus-visible { outline-offset: -3px; }
 .sp-nav-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-nav-badge { top: 4px; left: 50%; margin-left: 5px; border: 2px solid var(--surface); height: 20px; min-width: 20px; padding: 0 4px; line-height: 16px; border-radius: 10px; }
+@media (max-width: 350px) { .shop-phone .phone-nav button { font-size: 10.5px; padding-inline: 0; } }
 @media (min-width: 561px) { .roomy .phone-nav { padding-inline: max(0px, calc((100% - 620px) / 2)); } }
 
 /* ---- controls: one height, one radius, one weight everywhere in the app ---- */
@@ -291,6 +292,8 @@ div.sp-order:hover { border-color: var(--border); }
 .hb-track::-webkit-scrollbar { display: none; }
 .hb-slide { flex: 0 0 calc(100% - 22px); max-width: 420px; min-height: 148px; scroll-snap-align: start; display: grid; grid-template-columns: minmax(0, 1fr) 112px; align-items: center; gap: 12px; padding: 16px; border: 0; border-radius: var(--r-l); text-align: left; font: inherit; cursor: pointer; overflow: hidden; }
 .hb-slide:only-child { flex-basis: 100%; }
+.hb-wait { height: 148px; border-radius: var(--r-l); background: var(--surface-3); animation: sp-pulse 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hb-wait { animation: none; } }
 .hb-slide:focus-visible { outline-offset: -4px; }
 .hb-slide.blue { background: #e4eefb; color: #12304f; } .hb-slide.peach { background: #fdebdc; color: #4c2710; } .hb-slide.mint { background: #dff3e8; color: #103c29; } .hb-slide.lilac { background: #ece7fb; color: #2f2160; } .hb-slide.sand { background: #faf0d2; color: #463609; }
 .hb-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }

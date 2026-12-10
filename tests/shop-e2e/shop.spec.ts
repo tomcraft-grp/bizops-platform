@@ -440,7 +440,7 @@ test.describe('responsive and accessible', () => {
       await tab(page, t('nav.shop')).click(); await expect(cards(page).first()).toBeVisible();
       await page.screenshot({ path: `${SHOTS}/catalog-${vp.n}.png` });
       const box = await page.locator('.phone').boundingBox();
-      if (vp.w <= 560) expect(box!.width).toBeLessThanOrEqual(vp.w); else expect(box!.width).toBeLessThanOrEqual(481);
+      if (vp.w <= 560) expect(box!.width).toBeLessThanOrEqual(vp.w); else expect(box!.width).toBeLessThanOrEqual(1081);   // a computer shows more products in a row (docs/customer-app-redesign.md)
     });
   }
   test('axe: no critical or serious violations on the main screens', async ({ page }) => {

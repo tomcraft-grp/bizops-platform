@@ -88,7 +88,7 @@ async function boot(page: Page, o: { installed?: boolean } = {}) {
   shop.profile.role = 'SUPER_ADMIN'; shop.profile.display_name = 'Owner';
   const fc = new FakeCentral(); fc.installed = o.installed ?? true;
   await shop.install(page); await fc.install(page);
-  await page.addInitScript(() => { try { localStorage.setItem('bizops.lang', 'en'); } catch { /* ignore */ } });
+  await page.addInitScript(() => { performance.setResourceTimingBufferSize(2000); try { localStorage.setItem('bizops.lang', 'en'); } catch { /* ignore */ } });
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
   return { fc, errors };
 }
@@ -97,9 +97,13 @@ const money = (s: string) => Number(s.replace(/[^0-9.]/g, ''));
  *  one from yesterday (before central receivables began here) and one new. */
 async function seedCreditSales(page: Page) {
   await page.evaluate(async () => {
-    const st = await import('/src/domain/store.ts');
-    const ord = await import('/src/domain/orders.ts');
-    const inv = await import('/src/domain/inventory.ts');
+    // The dev server gives a module another address ("/@fs/C:/…") when it was started from a folder written "c:\\…" instead of "C:\\…".
+    // Importing "/src/…" would then be a second, empty copy of the store: use the address the app itself loaded.
+    const loaded = performance.getEntriesByType('resource').map((e) => e.name);
+    const own = (path: string) => loaded.find((u) => new URL(u).pathname.endsWith(path)) ?? path;
+    const st: typeof import('../../src/domain/store') = await import(own('/src/domain/store.ts'));
+    const ord: typeof import('../../src/domain/orders') = await import(own('/src/domain/orders.ts'));
+    const inv: typeof import('../../src/domain/inventory') = await import(own('/src/domain/inventory.ts'));
     st.act((d, c) => {
       const cust = (id: string, name: string, phone: string) => ({ id, code: id, name, phone, group: 'retail' as const, creditLimit: 100000, creditDays: 30, consent: { pdpa: true, marketing: false, at: c.now }, createdAt: c.now });
       d.customers.push(cust('CUS-E2E-1', 'Somchai Local', '0812345678'), cust('CUS-E2E-2', 'Other Local', '0899999999'));

@@ -48,6 +48,7 @@ async function navInView(page: Page, where: string) {
   const nav = (await page.locator('.phone-nav').boundingBox())!, b = (await body(page).boundingBox())!, vh = page.viewportSize()!.height;
   expect(nav.y + nav.height, where).toBeLessThanOrEqual(vh + 1);
   expect(b.y + b.height, where).toBeLessThanOrEqual(nav.y + 1);
+  expect(await page.locator('.sp-nav-l').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent)), `${where}: a label is cut off`).toEqual([]);
 }
 const whole = async (page: Page) => page.evaluate(() => { const b = document.querySelector('.phone-body') as HTMLElement; return b.scrollHeight - b.clientHeight; });
 /** one tall picture of a screen: the frame grows to its content */
@@ -105,6 +106,7 @@ test.describe('home', () => {
     await open(page);
     await expect(page.locator('[data-slide]')).toHaveCount(5);
     const count = page.locator('.hb-count'); await expect(count).toHaveText('1 / 5');
+    await expect(page.locator('[data-slide]').first()).toBeInViewport({ ratio: 0.9 });                    // opens on the first one, whatever order the answers came in
     await page.locator('.hb-track').evaluate((el) => el.scrollTo({ left: el.scrollWidth })); await expect(count).toHaveText('5 / 5');
     await page.locator('[data-slide="rewards"]').click(); await expect(page.locator('.gr-page')).toBeVisible();
   });

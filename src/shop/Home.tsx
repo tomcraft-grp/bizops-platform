@@ -98,7 +98,7 @@ export function ShopHome() {
         </form>
       </div>
       {closed && <Banner tone="warn">{settings?.closed_message || t('shop.closed')}</Banner>}
-      <HomeBanners slides={slides} />
+      <HomeBanners slides={slides} loading={!data && error == null} />
 
       <section className="hm" aria-label={t('acc.title')}>
         <header className="hm-me">

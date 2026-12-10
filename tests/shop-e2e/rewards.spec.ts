@@ -54,7 +54,8 @@ test.describe('the Account entry', () => {
     await expect(page.getByTestId('rewards-row')).toHaveCount(0);
   });
   test('an old database (the call fails) shows no entry either', async ({ page }) => {
-    const fake = shopWith(); fake.failNext('rw_settings_public', 3); await open(page, fake);
+    const fake = shopWith(); fake.failNext('rw_settings_public', 99); await open(page, fake);                  // an old database fails every time (Home asks too)
+    await expect(page.getByTestId('home-points')).toHaveCount(0);
     await tab(page, t('nav.account')).click();
     await expect(page.locator('.sp-links')).toBeVisible();
     await expect(page.getByTestId('rewards-row')).toHaveCount(0);
@@ -482,7 +483,7 @@ test.describe('when something is wrong', () => {
     await expect(page.getByTestId('rw-grid')).toHaveCount(0);
   });
   test('the first load fails: an error with a retry that works (the dev build loads twice, so two failures)', async ({ page }) => {
-    const fake = shopWith(900); fake.failNext('rw_my_rewards', 2); await open(page, fake);
+    const fake = shopWith(900); await open(page, fake); await expect(page.getByTestId('home-points')).toBeVisible(); fake.failNext('rw_my_rewards', 2);   // after Home has read the points
     await tab(page, t('nav.account')).click(); await page.getByTestId('rewards-row').click();
     await expect(page.locator('.sp-error')).toBeVisible();
     await page.getByRole('button', { name: t('common.retry') }).click();
