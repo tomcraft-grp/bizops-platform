@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choiceTree, onSaleCount, seenNames, toggleChoice, type VisibilityChoice } from '../../src/lib/memberVisibility';
+import { choiceTree, onSaleCount, toggleChoice, type VisibilityChoice } from '../../src/lib/memberVisibility';
 import { detailLines, actionLabel, itemText, type ActivityItem } from '../../src/lib/activityApi';
 
 const c = (id: string, on_sale: number, parent_id: string | null = null, is_group = false): VisibilityChoice => ({ id, code: id, name_th: `ชื่อ ${id}`, name_en: null, is_group, parent_id, on_sale });
@@ -20,11 +20,6 @@ describe('which products a member sees', () => {
     expect(onSaleCount(['POD', 'Kratom drink'], all)).toBe(8);
     expect(onSaleCount(['POD', 'Puff'], all)).toBe(5);
     expect(onSaleCount([], all)).toBe(0);
-  });
-  it('a member without a choice sees everything (null), others get the names in list order', () => {
-    const v = { total: 9, choices: all, members: { a: ['Kratom drink', 'POD'], b: [] } };
-    expect(seenNames(v, 'a')).toEqual(['ชื่อ POD', 'ชื่อ Kratom drink']);
-    expect(seenNames(v, 'b')).toBeNull(); expect(seenNames(v, 'nobody')).toBeNull();
   });
 });
 

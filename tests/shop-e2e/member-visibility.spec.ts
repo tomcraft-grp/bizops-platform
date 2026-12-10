@@ -1,4 +1,4 @@
-// Which product groups a member sees: the staff screen (LINE members → เลือกสินค้าที่เห็น) and what a limited customer gets. Against the fake backend, which mirrors
+// Which product groups a member sees: the staff screen (LINE members and Customers: tags) and what a limited customer gets. Against the fake backend, which mirrors
 // supabase/migrations/20261210100000_member_visibility.sql (tested for real by supabase/tests/member_visibility.sql): this proves the SCREENS, not the database.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -27,68 +27,82 @@ test.describe('staff', () => {
     await expect(row(page, 'ลูกค้า ทั่วไป')).toBeVisible();
   }
 
-  test('the table shows what each member sees', async ({ page }) => {
+  const tags = (page: Page, name: string) => row(page, name).getByTestId('visibility-tags');
+
+  test('the table shows the tags of each member', async ({ page }) => {
     await open(page, shop());
-    await expect(row(page, 'ออย ทดสอบ')).toContainText('POD / บุหรี่ไฟฟ้า'); await expect(row(page, 'ออย ทดสอบ')).toContainText('น้ำกระท่อม');
-    await expect(row(page, 'Bosston Test')).toContainText('ทั้งหมด');
+    await expect(tags(page, 'ออย ทดสอบ')).toContainText('POD / บุหรี่ไฟฟ้า'); await expect(tags(page, 'ออย ทดสอบ')).toContainText('น้ำกระท่อม');
+    await expect(tags(page, 'Bosston Test')).toContainText('เห็นทั้งหมด');
     await page.screenshot({ path: `${shots}/member-visibility-table.png` });
   });
 
-  test('limit a member to one group, then give everything back', async ({ page }) => {
+  test('put a tag on a member, add a second one, take one off', async ({ page }) => {
     const fake = shop(); await open(page, fake);
-    await row(page, 'Bosston Test').getByTestId('choose-products').click();
-    await expect(dialog(page)).toContainText('สินค้าที่ Bosston Test เห็น');
-    await expect(page.getByTestId('visibility-save')).toBeDisabled();                       // nothing changed yet
-    await dialog(page).getByLabel('เห็นเฉพาะกลุ่มที่เลือก').check();
-    await expect(page.getByTestId('visibility-save')).toBeDisabled();                       // a limit needs at least one group
-    await dialog(page).getByLabel('น้ำกระท่อม (3)').check();
-    await expect(dialog(page)).toContainText('จะเห็น 3 จาก 9 สินค้า');
+    await tags(page, 'Bosston Test').getByTestId('add-tag').click();
+    await expect(dialog(page)).toContainText('แปะแท็กให้ Bosston Test');
     await page.screenshot({ path: `${shots}/member-visibility-dialog.png` });
-    await page.getByTestId('visibility-save').click();
-    await expect(row(page, 'Bosston Test')).toContainText('น้ำกระท่อม');
-    expect(fake.visibilityCalls).toEqual([{ p_profile: 'm-2', p_categories: ['drink'] }]);
-    await row(page, 'Bosston Test').getByTestId('choose-products').click();
-    await dialog(page).getByLabel('เห็นสินค้าทั้งหมด (9)').check();
-    await page.getByTestId('visibility-save').click();
-    await expect(row(page, 'Bosston Test')).toContainText('ทั้งหมด');
-    expect(fake.visibilityCalls[1]).toEqual({ p_profile: 'm-2', p_categories: [] });
+    await dialog(page).getByRole('button', { name: 'น้ำกระท่อม (3)' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(tags(page, 'Bosston Test')).toContainText('น้ำกระท่อม'); await expect(tags(page, 'Bosston Test')).not.toContainText('เห็นทั้งหมด');
+    await tags(page, 'Bosston Test').getByTestId('add-tag').click();
+    await expect(dialog(page).getByRole('button', { name: 'น้ำกระท่อม (3)' })).toBeDisabled();       // already on the member
+    await dialog(page).getByRole('button', { name: 'POD / บุหรี่ไฟฟ้า (5)' }).click();
+    await expect(tags(page, 'Bosston Test')).toContainText('POD / บุหรี่ไฟฟ้า');
+    await page.getByRole('button', { name: 'เอาแท็ก น้ำกระท่อม ของ Bosston Test ออก' }).click();
+    await expect(tags(page, 'Bosston Test')).not.toContainText('น้ำกระท่อม');
+    expect(fake.visibilityCalls).toEqual([{ p_profile: 'm-2', p_categories: ['drink'] }, { p_profile: 'm-2', p_categories: ['drink', 'pod'] }, { p_profile: 'm-2', p_categories: ['pod'] }]);
   });
 
-  test('a whole group covers its categories; an empty choice warns; cancel saves nothing', async ({ page }) => {
-    const fake = shop(); await open(page, fake);
-    await row(page, 'ลูกค้า ทั่วไป').getByTestId('choose-products').click();
-    const d = dialog(page);
-    await d.getByLabel('เห็นเฉพาะกลุ่มที่เลือก').check();
-    await d.getByLabel('Puff (5)').check();
-    await d.getByLabel('POD / บุหรี่ไฟฟ้า (5)').check();
-    await expect(d.getByLabel('Puff (5)')).toBeChecked(); await expect(d.getByLabel('Puff (5)')).toBeDisabled(); await expect(d.getByLabel('Coil (0)')).toBeChecked();
-    await expect(d).toContainText('จะเห็น 5 จาก 9');
-    await d.getByLabel('POD / บุหรี่ไฟฟ้า (5)').uncheck();
-    await d.getByLabel('หมวดว่าง (0)').check();
-    await expect(d).toContainText('หน้าร้านของคนนี้จะว่าง');
-    await d.getByRole('button', { name: 'ยกเลิก' }).click();
-    await expect(d).toHaveCount(0); expect(fake.visibilityCalls).toEqual([]);
+  test('taking the last tag off shows everything again, so it asks first', async ({ page }) => {
+    const fake = shop(); fake.visibility!.members['m-2'] = ['drink']; await open(page, fake);
+    const x = page.getByRole('button', { name: 'เอาแท็ก น้ำกระท่อม ของ Bosston Test ออก' });
+    await x.click(); await expect(dialog(page)).toContainText('จะกลับมาเห็นสินค้าทั้งหมด');
+    await dialog(page).getByRole('button', { name: 'ยกเลิก' }).click();
+    expect(fake.visibilityCalls).toEqual([]); await expect(tags(page, 'Bosston Test')).toContainText('น้ำกระท่อม');
+    await x.click(); await dialog(page).getByRole('button', { name: 'เอาออก ให้เห็นทั้งหมด' }).click();
+    await expect(tags(page, 'Bosston Test')).toContainText('เห็นทั้งหมด');
+    expect(fake.visibilityCalls).toEqual([{ p_profile: 'm-2', p_categories: [] }]);
   });
 
-  test('a member with back-office access: the dialog says the back office is not limited', async ({ page }) => {
-    await open(page, shop());
-    await row(page, 'ออย ทดสอบ').getByTestId('choose-products').click();
-    await expect(dialog(page).getByLabel('POD / บุหรี่ไฟฟ้า (5)')).toBeChecked(); await expect(dialog(page)).toContainText('ในหลังบ้านยังเห็นสินค้าทุกตัว');
+  test('a group takes the place of its categories; a tag without products on sale warns', async ({ page }) => {
+    const fake = shop(); fake.visibility!.members['m-2'] = ['puff']; await open(page, fake);
+    await tags(page, 'Bosston Test').getByTestId('add-tag').click();
+    await dialog(page).getByRole('button', { name: 'POD / บุหรี่ไฟฟ้า (5)' }).click();
+    await expect(tags(page, 'Bosston Test')).not.toContainText('Puff');
+    expect(fake.visibilityCalls).toEqual([{ p_profile: 'm-2', p_categories: ['pod'] }]);
+    await tags(page, 'ลูกค้า ทั่วไป').getByTestId('add-tag').click();
+    await dialog(page).getByRole('button', { name: 'หมวดว่าง (0)' }).click();
+    await expect(tags(page, 'ลูกค้า ทั่วไป')).toContainText('หน้าร้านจะว่าง');
   });
 
-  test('an ADMIN sees the column but no button', async ({ page }) => {
+  test('the same tags in the customer\'s details (Customers page)', async ({ page }) => {
+    const fake = shop(); await fake.install(page);
+    await page.addInitScript(() => { try { localStorage.setItem('bizops.lang', 'th'); } catch { /* ignore */ } });
+    await page.goto('/#/app'); await expect(page.locator('.phone-nav')).toBeVisible();          // opening the shop makes the customer record of this account
+    await page.waitForTimeout(1000); await page.goto('/#/customers');
+    await page.getByRole('row', { name: /Owner/ }).click();
+    const t1 = page.locator('.drawer').getByTestId('visibility-tags');
+    await expect(t1).toContainText('เห็นทั้งหมด');
+    await t1.getByTestId('add-tag').click();
+    await dialog(page).filter({ hasText: 'แปะแท็กให้' }).getByRole('button', { name: 'น้ำกระท่อม (3)' }).click();
+    await expect(t1).toContainText('น้ำกระท่อม');
+    expect(fake.visibilityCalls).toEqual([{ p_profile: fake.profile.id, p_categories: ['drink'] }]);
+    await page.screenshot({ path: `${shots}/member-visibility-customer-drawer.png` });
+  });
+
+  test('an ADMIN sees the tags but cannot change them', async ({ page }) => {
     await open(page, shop('ADMIN'));
-    await expect(row(page, 'ออย ทดสอบ')).toContainText('น้ำกระท่อม'); await expect(page.getByTestId('choose-products')).toHaveCount(0);
+    await expect(tags(page, 'ออย ทดสอบ')).toContainText('น้ำกระท่อม'); await expect(page.getByTestId('add-tag')).toHaveCount(0); await expect(page.locator('.tag-x')).toHaveCount(0);
   });
   test('a database without the migration: the page works as before, without an error', async ({ page }) => {
     const fake = shop(); fake.visibility = null; await open(page, fake);
-    await expect(page.getByRole('columnheader', { name: 'สินค้าที่เห็น' })).toHaveCount(0); await expect(page.getByTestId('choose-products')).toHaveCount(0);
+    await expect(page.getByTestId('visibility-tags')).toHaveCount(0);
     await expect(row(page, 'ลูกค้า ทั่วไป').getByTestId('grant-access')).toBeVisible(); await expect(page.locator('.toast')).toHaveCount(0);
   });
-  test('the dialog has no serious accessibility problem', async ({ page }) => {
-    await open(page, shop()); await row(page, 'ออย ทดสอบ').getByTestId('choose-products').click(); await expect(dialog(page)).toBeVisible();
-    const r = await new AxeBuilder({ page }).include('div[role="dialog"]').analyze();
-    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+  test('no serious accessibility problem in the tags and the picker', async ({ page }) => {
+    await open(page, shop()); await tags(page, 'ออย ทดสอบ').getByTestId('add-tag').click(); await expect(dialog(page)).toBeVisible();
+    const r = await new AxeBuilder({ page }).analyze();
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(' | '))).toEqual([]);
   });
 });
 

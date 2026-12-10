@@ -11,8 +11,8 @@ import { Badge, Banner, Button, Card, DataTable, PageHead, useConfirm } from '..
 import { dateTimeFmt } from '../lib/util';
 import type { ProfileRole } from '../auth/AuthProvider';
 import { accessAction, accessMissing, ROLE_LABEL } from '../lib/lineMemberAccess';
-import { seenNames, visibilityApi, type Visibility } from '../lib/memberVisibility';
-import { MemberVisibilityModal } from './MemberVisibilityModal';
+import { useVisibility } from '../lib/memberVisibility';
+import { VisibilityTags } from '../ui/VisibilityTags';
 
 interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole }
 
@@ -24,10 +24,7 @@ export default function LineMembers() {
   const [rows, setRows] = useState<Member[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const isSuper = profile?.role === 'SUPER_ADMIN';
-  // which products each member sees; null = not read, or a database without that migration (the column and the button are then left out)
-  const [vis, setVis] = useState<Visibility | null>(null);
-  const [choosing, setChoosing] = useState<Member | null>(null);
-  const loadVis = () => visibilityApi.load().then(setVis).catch((e: Error) => { if (!accessMissing(e.message)) toast('error', e.message); });
+  const { vis, reload: loadVis } = useVisibility();
 
   const load = async () => {
     setErr(null);
@@ -37,7 +34,7 @@ export default function LineMembers() {
       .order('created_at', { ascending: false });
     if (error) setErr(error.message); else setRows((data ?? []) as Member[]);
   };
-  useEffect(() => { void load(); void loadVis(); }, []);
+  useEffect(() => { void load(); }, []);
 
   const setStatus = async (m: Member, status: Member['status']) => {
     if (status === 'disabled') {
@@ -87,16 +84,12 @@ export default function LineMembers() {
             { key: 'joined', header: 'สมัครเมื่อ', render: (r) => dateTimeFmt(r.created_at), sort: (r) => r.created_at, hideSm: true },
             { key: 'pdpa', header: 'PDPA', render: (r) => (r.pdpa_consent_at ? <Badge tone="good">ยินยอม</Badge> : <Badge tone="warn">ยังไม่กรอกข้อมูล</Badge>), hideSm: true },
             { key: 'role', header: 'สิทธิ์', render: (r) => (r.role === 'USER' ? <span className="muted">{ROLE_LABEL.USER}</span> : <Badge tone={r.role === 'SUPER_ADMIN' ? 'info' : 'good'}>{ROLE_LABEL[r.role]}</Badge>), sort: (r) => r.role },
-            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => {
-              const names = seenNames(vis, r.id);
-              return names ? <span className="row gap-6" style={{ flexWrap: 'wrap' }}>{names.map((n) => <Badge key={n} tone="info">{n}</Badge>)}</span> : <span className="muted">ทั้งหมด</span>;
-            } }] : []),
+            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /> }] : []),
             { key: 'status', header: 'สถานะ', render: (r) => (r.status === 'active' ? <Badge tone="good" dot>ใช้งาน</Badge> : <Badge tone="bad" dot>ปิดบัญชี</Badge>), sort: (r) => r.status },
             ...(isSuper ? [{ key: 'act', header: 'จัดการ', right: true, render: (r: Member) => {
               const a = accessAction(r, profile);
               return (
                 <span className="row gap-6" style={{ justifyContent: 'flex-end' }}>
-                  {vis && <Button size="sm" data-testid="choose-products" onClick={() => setChoosing(r)}>เลือกสินค้าที่เห็น</Button>}
                   {a === 'grant' && <Button size="sm" variant="primary" data-testid="grant-access" onClick={() => void setAccess(r, true)}>ให้สิทธิ์หลังบ้าน</Button>}
                   {a === 'revoke' && <Button size="sm" variant="danger" data-testid="revoke-access" onClick={() => void setAccess(r, false)}>ถอนสิทธิ์หลังบ้าน</Button>}
                   {r.role !== 'SUPER_ADMIN' && (r.status === 'active'
@@ -108,8 +101,6 @@ export default function LineMembers() {
           ]}
         />
       </Card>
-      {choosing && vis && <MemberVisibilityModal member={{ id: choosing.id, name: choosing.display_name ?? 'สมาชิกคนนี้', staff: choosing.role !== 'USER' }} data={vis}
-        onClose={() => setChoosing(null)} onSaved={() => { setChoosing(null); void loadVis(); }} />}
     </>
   );
 }
