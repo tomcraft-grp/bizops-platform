@@ -1,10 +1,10 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BrandHeader, LayoutPage, OnboardingModal, themeVars, useDeviceOf, useLayoutFont } from '../devapp/render';
 import { CUSTOMER_APP_ID, useCustomerLayout } from '../devapp/useCustomerLayout';
 import { ALWAYS_VISIBLE, CoreType, customId, pageSections, TabKey } from '../devapp/schema';
 import type { Row } from '../devapp/datasources';
-import { ArrowLeft, Gift, Hash, Home, ShoppingBag, ShoppingCart, UserRound, Wallet, X } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Gift, Hash, Home, ShoppingBag, ShoppingCart, UserRound, X } from 'lucide-react';
 import { useDB, useStore, toast, act } from '../domain/store';
 import { pointsBalance, redeemReward } from '../domain/loyalty';
 import { availableEntitlements, claimNumber, confirmSelection, occupancy, pad2, releaseSelection } from '../domain/events';
@@ -29,8 +29,10 @@ import { useT } from '../shop/i18n';
 import { ShopHost, useShopNav } from '../shop/nav';
 
 type Tab = TabKey;
+/** One size and one line weight for every tab icon (shop.css thickens and fills the open tab's). */
+const NAV_IC = { size: 24, strokeWidth: 1.6, 'aria-hidden': true } as const;
 const ICON: Record<Tab, JSX.Element> = {
-  home: <Home size={18} />, shop: <ShoppingBag size={18} />, cart: <ShoppingCart size={18} />, pay: <Wallet size={18} />, rewards: <Gift size={18} />, events: <Hash size={18} />, profile: <UserRound size={18} />,
+  home: <Home {...NAV_IC} />, shop: <ShoppingBag {...NAV_IC} />, cart: <ShoppingCart {...NAV_IC} />, pay: <ClipboardList {...NAV_IC} />, rewards: <Gift {...NAV_IC} />, events: <Hash {...NAV_IC} />, profile: <UserRound {...NAV_IC} />,
 };
 /** The tabs of the built-in app (no published layout). Rewards and events are loyalty features of the staff-side prototype: a layout can still add them. */
 const BUILT_IN: Tab[] = ['home', 'shop', 'cart', 'pay', 'profile'];
@@ -69,6 +71,7 @@ export default function CustomerApp() {
   const [params] = useSearchParams();
   const { layout } = useCustomerLayout(CUSTOMER_APP_ID, params.get('layout'));
   const cfg = layout?.config ?? null;
+  const roomy = !cfg && !isStaff;                                        // tablets and computers: the built-in app uses the whole width
   useLayoutFont(cfg);
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
   const device = useDeviceOf(bodyEl);
@@ -110,8 +113,8 @@ export default function CustomerApp() {
 
   return (
     <ShopHost.Provider value={host}>
-      <div className="standalone">
-        <div className={cx('cust-wrap', isStaff && 'with-side')}>
+      <div className={cx('standalone', roomy && 'roomy-page')}>
+        <div className={cx('cust-wrap', isStaff && 'with-side', roomy && 'roomy')}>
           {isStaff && (
             <div className="col gap-16 hide-sm" style={{ maxWidth: 340 }}>
               <Link to="/" className="row gap-6"><ArrowLeft size={15} /> Back to the staff app</Link>
@@ -142,7 +145,7 @@ export default function CustomerApp() {
                 <nav className={cx('phone-nav', cfg?.theme.navStyle === 'floating' && 'floating')} style={{ gridTemplateColumns: `repeat(${navTabs.length}, 1fr)` }} aria-label="Main">
                   {navTabs.map(([k, label]) => (
                     <button key={k} className={cx(tab === k && !customPage && 'on')} onClick={() => { setCustom(null); setTab(k); }} style={{ position: 'relative' }} aria-current={tab === k && !customPage ? 'page' : undefined}>
-                      {ICON[k]}{label}
+                      {ICON[k]}<span className="sp-nav-l">{label}</span>
                       {k === 'cart' && cartN > 0 && <span className="sp-nav-badge" aria-label={`${cartN}`}>{cartN > 99 ? '99+' : cartN}</span>}
                       {k === 'profile' && fbNotes.unread > 0 && <span className="sp-nav-badge" aria-label={`${fbNotes.unread} new feedback updates`}>{fbNotes.unread}</span>}
                     </button>
@@ -164,12 +167,16 @@ function ProfileCore({ showFeedback, lastArea, notes }: { showFeedback: boolean;
   const [inWallet, setInWallet] = useState(() => useShopNav.getState().pendingWallet);
   const pending = useShopNav((s) => s.pendingWallet);
   useEffect(() => { if (pending) { setInWallet(true); useShopNav.setState({ pendingWallet: false }); } }, [pending]);
+  // "Help" in the Home quick menu: bring the feedback centre into view
+  const help = useRef<HTMLDivElement>(null);
+  const wantHelp = useShopNav((s) => s.pendingAccount === 'help');
+  useEffect(() => { if (wantHelp && showFeedback) { help.current?.scrollIntoView({ block: 'start' }); useShopNav.setState({ pendingAccount: null }); } }, [wantHelp, showFeedback]);
   if (inWallet) return <WalletView onBack={() => setInWallet(false)} />;
   return (
     <>
       <AccountSummary onOpenWallet={() => setInWallet(true)} />
-      <MemberForm mode="edit" />
-      {showFeedback && <><hr style={{ border: 0, borderTop: '1px solid var(--border)', width: '100%' }} /><FeedbackCenter fromArea={lastArea} notes={notes} /></>}
+      <div className="sp-panel"><MemberForm mode="edit" /></div>
+      {showFeedback && <div className="sp-panel" ref={help} data-testid="help-center"><FeedbackCenter fromArea={lastArea} notes={notes} /></div>}
     </>
   );
 }

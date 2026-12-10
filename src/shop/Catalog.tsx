@@ -62,12 +62,13 @@ function CatalogList({ onOpen, preview }: { onOpen: (sku: string) => void; previ
   const closed = settings && !settings.shop_open;
 
   return (
-    <div className="sp-page">
+    <div className="sp-page sp-catalog">
       {closed && !preview && <Banner tone="warn">{settings?.closed_message || t('shop.closed')}</Banner>}
+      <div className="sp-sticky">
       <div className="sp-search">
-        <Search size={17} aria-hidden />
         <input type="search" inputMode="search" value={filter.q} placeholder={t('cat.search')} aria-label={t('cat.search')} maxLength={80} onChange={(e) => setFilter({ q: e.target.value })} />
         {filter.q && <button type="button" aria-label={t('cat.clear')} onClick={() => setFilter({ q: '' })}><X size={16} /></button>}
+        <Search size={18} aria-hidden />
       </div>
       {facets && facets.categories.length > 0 && (
         <div className="sp-chips" role="tablist" aria-label={t('p.category')}>
@@ -75,6 +76,7 @@ function CatalogList({ onOpen, preview }: { onOpen: (sku: string) => void; previ
           {facets.categories.map((c) => <button key={c.code} type="button" role="tab" aria-selected={filter.category === c.code} className={cx(filter.category === c.code && 'on')} onClick={() => setFilter({ category: c.code })}>{categoryName(c, lang)}</button>)}
         </div>
       )}
+      </div>
       <div className="sp-filters">
         {facets && (facets.brands.length > 1 || (noBrand > 0 && facets.brands.length > 0)) && (
           <select aria-label={t('cat.brand')} value={filter.brand} onChange={(e) => setFilter({ brand: e.target.value })}>

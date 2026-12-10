@@ -123,14 +123,13 @@ export function ProductCard({ item, onOpen, categoryLabel, orderable = true }: {
         {!item.available && <span className="sp-soldtag">{t('p.soldOut')}</span>}
       </button>
       <div className="sp-body">
-        <div className="sp-sku">{item.sku_code}</div>
-        <button type="button" className="sp-name" onClick={() => onOpen(item.sku_code)}>{item.name}</button>
         <div className="sp-meta">{categoryLabel}{size ? ` · ${size}` : ''}</div>
+        <button type="button" className="sp-name" onClick={() => onOpen(item.sku_code)}>{item.name}</button>
         {desc && <p className="sp-desc">{desc}</p>}
         <div className="sp-price">{baht(item.price)}<small> / {t('p.unit')}</small></div>
-        <div className="sp-avail" data-ok={item.available}>{item.available ? t('p.available') : t('p.soldOut')}</div>
+        <div className="sp-foot"><span className="sp-avail" data-ok={item.available}>{item.available ? t('p.available') : t('p.soldOut')}</span><span className="sp-sku">{item.sku_code}</span></div>
         <div className="sp-actions">
-          <button type="button" className="btn sm" onClick={() => onOpen(item.sku_code)}>{t('p.details')}</button>
+          <button type="button" className="btn sm sp-more-btn" onClick={() => onOpen(item.sku_code)}>{t('p.details')}</button>
           {!orderable ? null : !item.available ? <button type="button" className="btn sm" disabled>{t('p.soldOut')}</button>
             : line ? <Stepper size="sm" value={line.qty} min={0} max={item.max_qty ?? MAX_QTY} onChange={(n) => setQty(item.sku_code, n)} />
               : <button type="button" className="btn primary sm" onClick={() => add(item)}>{t('p.add')}</button>}

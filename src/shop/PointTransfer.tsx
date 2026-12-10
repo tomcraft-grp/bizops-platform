@@ -4,7 +4,7 @@
 // requests; it never decides a balance. No primary button is ever greyed out: a wrong entry is explained when the button is pressed, and while a request is
 // on its way the button keeps its colour and says so (aria-busy).
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle2, Clock, Coins, Copy, Gift, RefreshCw, Send, Share2, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Check, CheckCircle2, ChevronRight, Clock, Coins, Copy, Gift, RefreshCw, Send, Share2, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { cx } from '../lib/util';
 import { transfers, type Transfer, type TransferOverview } from '../rewards/transferApi';
@@ -385,19 +385,15 @@ export function PointTransferView({ onBack }: { onBack: () => void }) {
 }
 
 /** Home: one line when somebody has sent points that wait for this customer's answer. Quiet (nothing at all) when transfers are off, the call fails, or nothing waits. */
-export function TransferHomeBanner() {
+/** `overview` = the answer the Home screen already read (one request instead of two). */
+export function TransferHomeBanner({ overview }: { overview: TransferOverview | null }) {
   const t = useT();
   const host = useShopHost();
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let on = true;
-    transfers.overview().then((o) => { if (on && o.enabled) setN(V.waitingForMe(o)); }).catch(() => undefined);
-    return () => { on = false; };
-  }, []);
+  const n = overview?.enabled ? V.waitingForMe(overview) : 0;
   if (n <= 0) return null;
   return (
     <button type="button" className="sp-topay pt-homecard" onClick={() => { useShopNav.setState({ pendingTransfer: true }); host.goTab('profile'); }} data-testid="home-transfer">
-      <Coins size={18} aria-hidden /><span>{t('pt.homeBanner', { n })}</span>
+      <Coins size={18} aria-hidden /><span>{t('pt.homeBanner', { n })}</span><ChevronRight size={16} aria-hidden />
     </button>
   );
 }

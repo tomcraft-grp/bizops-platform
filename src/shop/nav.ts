@@ -7,13 +7,16 @@ import type { SortKey } from './api';
 export interface CatalogFilter { q: string; category: string; brand: string; sort: SortKey }
 export const EMPTY_FILTER: CatalogFilter = { q: '', category: '', brand: '', sort: 'recommended' };
 
+/** A part of the Account tab another screen opens directly (the Home quick menu). */
+export type AccountPage = 'rewards' | 'getreward' | 'addresses' | 'help';
+
 interface NavState {
-  pendingSku: string | null; pendingOrder: string | null; pendingWallet: boolean; pendingTransfer: boolean; catalog: CatalogFilter;
+  pendingSku: string | null; pendingOrder: string | null; pendingWallet: boolean; pendingTransfer: boolean; pendingAccount: AccountPage | null; catalog: CatalogFilter;
   openProduct: (sku: string) => void; openOrder: (id: string) => void; takeSku: () => string | null; takeOrder: () => string | null;
   setCatalog: (patch: Partial<CatalogFilter>) => void; resetCatalog: () => void;
 }
 export const useShopNav = create<NavState>((set, get) => ({
-  pendingSku: null, pendingOrder: null, pendingWallet: false, pendingTransfer: false, catalog: EMPTY_FILTER,
+  pendingSku: null, pendingOrder: null, pendingWallet: false, pendingTransfer: false, pendingAccount: null, catalog: EMPTY_FILTER,
   openProduct: (sku) => set({ pendingSku: sku }), openOrder: (id) => set({ pendingOrder: id }),
   takeSku: () => { const v = get().pendingSku; if (v) set({ pendingSku: null }); return v; },
   takeOrder: () => { const v = get().pendingOrder; if (v) set({ pendingOrder: null }); return v; },
