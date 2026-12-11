@@ -126,6 +126,7 @@ select pg_temp.chk('S3 a used picture cannot be deleted, a free one can', pg_tem
   and pg_temp.n('delete from storage.objects where bucket_id = ''customer-app-assets'' and name = ''library/bbbbbbbb-free.webp''') = 1);
 select pg_temp.act('M');
 select pg_temp.chk('S4 a customer cannot list them or delete one', (select count(*) from storage.objects where bucket_id = 'customer-app-assets') = 0 and pg_temp.n('delete from storage.objects where bucket_id = ''customer-app-assets''') = 0);
+select pg_temp.chk('S5 a customer cannot use the "is it used" check to read an unpublished page', not public.customer_app_asset_used('library/aaaaaaaa-used.webp') and not public.customer_app_asset_used('"kind": "storefront"'));
 
 -- ================================================================================================ chosen products
 reset role;

@@ -235,8 +235,9 @@ end $function$;
 
 -- 4. Pictures ----------------------------------------------------------------------------------------------------------------------------------------------
 -- Is this file on a page (a draft, the live one or an earlier version that can be put back) or in a template?
+-- Runs with the caller's rights (not security definer): staff read every page and template, anybody else reads none, so nobody can use it to see what an unpublished page says.
 create function public.customer_app_asset_used(p_name text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security invoker set search_path = public as $$
   select coalesce(length(p_name), 0) < 8
     or exists (select 1 from public.customer_app_layouts l where position(p_name in l.config::text) > 0)
     or exists (select 1 from public.customer_app_templates t where position(p_name in t.config::text) > 0)
