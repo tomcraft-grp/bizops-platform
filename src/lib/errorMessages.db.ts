@@ -671,7 +671,7 @@ export const DB_MESSAGES: Pair[] = [
   ['Unknown source', 'ไม่รู้จักแหล่งที่มา'],
   ['Upload the file before attaching it', 'ต้องอัปโหลดไฟล์ก่อนแนบ'],
 
-  // ---- customer app design (20261212100000_storefront_builder)
+  // ---- customer app design (20261212120000_storefront_builder)
   ['Only a publisher or administrator can publish', 'เผยแพร่ได้เฉพาะคนที่ได้รับสิทธิ์เผยแพร่'],
   ['CHANGED_MEANWHILE: this draft does not exist any more', 'ฉบับร่างนี้ถูกทิ้งหรือเผยแพร่ไปแล้ว กรุณาเปิดหน้านี้ใหม่'],
   ['CHANGED_MEANWHILE: this version is already {1}', 'มีคนเผยแพร่ฉบับร่างนี้ไปแล้ว กรุณาเปิดหน้านี้ใหม่'],

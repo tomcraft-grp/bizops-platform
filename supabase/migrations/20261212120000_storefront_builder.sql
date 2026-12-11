@@ -7,7 +7,7 @@
 --   3. customer_app_layouts.updated_by  who changed a draft last
 --   4. customer-app-assets (storage)    staff may list their pictures and delete one that no page, earlier version or template uses
 --   5. shop_items                       chosen products, in the chosen order, limited to what the customer may see
--- Rollback: supabase/rollbacks/20261212100000_storefront_builder_down.sql
+-- Rollback: supabase/rollbacks/20261212120000_storefront_builder_down.sql
 
 -- 1. The rules of a page made in the builder ---------------------------------------------------------------------------------------------------------------
 create function public.customer_app_validate_storefront(p_config jsonb) returns text

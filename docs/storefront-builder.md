@@ -1,6 +1,6 @@
 # Customer app design: staff arrange the Home page themselves
 
-**Status (2026-12-12): BUILT, not released.** Migration `20261212100000_storefront_builder` is not applied and the app is not published. Both need the owner's OK, the migration first.
+**Status (2026-12-12): BUILT, not released.** Migration `20261212120000_storefront_builder` is not applied and the app is not published. Both need the owner's OK, the migration first.
 
 ## Why
 
@@ -71,7 +71,7 @@ Nobody but a SUPER_ADMIN has a level at the start: the owner gives it under **Wh
 | Drawing it (customer app and preview) | `src/storefront/StorefrontHome.tsx`, `Slides.tsx`, `Picture.tsx`, `storefront.css` |
 | The builder | `src/storefront/builder/` (`Builder`, `Frame` = the preview, `Panels` = left, `Settings` = right, `draft` = undo and saving, `ImagePicker`, `Dialogs`, `sort` = dragging) |
 | Thai | `src/lib/i18n.storefront.ts` |
-| Database | `supabase/migrations/20261212100000_storefront_builder.sql`, rollback `supabase/rollbacks/20261212100000_storefront_builder_down.sql` |
+| Database | `supabase/migrations/20261212120000_storefront_builder.sql`, rollback `supabase/rollbacks/20261212120000_storefront_builder_down.sql` |
 
 ## Good to know
 
@@ -90,7 +90,7 @@ Nobody but a SUPER_ADMIN has a level at the start: the owner gives it under **Wh
 
 ## Release
 
-1. `20261212100000_storefront_builder.sql` (nothing changes for customers: no page is published). 2. The app. The old app works with the new database, and the new app without the migration
+1. `20261212120000_storefront_builder.sql` (nothing changes for customers: no page is published). 2. The app. The old app works with the new database, and the new app without the migration
 shows the normal Home; only publishing and deleting pictures then fail.
 
 Taking it back: for the page only, *Earlier pages → The original page*. For everything: publish the app of before, then run the down file (it takes a live builder page off the app first;

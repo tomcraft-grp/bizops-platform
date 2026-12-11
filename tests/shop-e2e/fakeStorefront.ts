@@ -1,5 +1,5 @@
 // The "Customer app design" part of the fake backend: layouts (draft → published → history), templates, who may do what, and the picture bucket. It mirrors the CONTRACT of
-// supabase/migrations/*_customer_app_designer.sql and 20261212100000_storefront_builder.sql, which are tested for real by supabase/tests/storefront_builder.sql.
+// supabase/migrations/*_customer_app_designer.sql and 20261212120000_storefront_builder.sql, which are tested for real by supabase/tests/storefront_builder.sql.
 // This file proves the SCREENS only. Kept the way the database does it: the role decides (viewer < designer < approver < publisher < admin, a SUPER_ADMIN is always admin),
 // only drafts can be changed, a save names the moment it was read, a publish of a draft somebody changed is refused.
 // (no parameter properties: Playwright loads this file with Node's strip-only TypeScript)

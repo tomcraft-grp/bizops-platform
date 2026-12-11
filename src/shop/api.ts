@@ -168,7 +168,7 @@ export const shop = {
   }),
   product: (sku: string) => rpc<ShopProduct | null>('shop_product', { p_sku: sku }),
   home: () => memo('home', 30_000, () => rpc<HomeData>('shop_home')),
-  /** Products staff chose for a storefront block, in their order. Only what this customer may see comes back (migration 20261212100000). */
+  /** Products staff chose for a storefront block, in their order. Only what this customer may see comes back (migration 20261212120000). */
   items: (skus: string[]) => memo(`items:${skus.join(',')}`, 30_000, () => rpc<ShopItem[]>('shop_items', { p_skus: skus })),
   /** The first products of one category, for a storefront block. */
   ofCategory: (category: string, limit: number) => memo(`cat:${category}:${limit}`, 30_000, () => shop.catalog({ category, limit }).then((r) => r.items)),

@@ -1,7 +1,7 @@
--- Rolls back 20261212100000_storefront_builder.sql: the checks and triggers exactly as before, then the new functions, columns and storage rules are dropped.
+-- Rolls back 20261212120000_storefront_builder.sql: the checks and triggers exactly as before, then the new functions, columns and storage rules are dropped.
 -- FIRST take a page made in the builder off the app (in the builder: History > original page, or the two updates below), and publish the app version from before the builder.
 -- Pages and drafts made in the builder stay in customer_app_layouts (nothing is deleted); who changed a draft last is lost.
--- Afterwards delete version 20261212100000 from supabase_migrations.schema_migrations.
+-- Afterwards delete version 20261212120000 from supabase_migrations.schema_migrations.
 do $$ begin
   perform set_config('app.customer_app_workflow', 'on', true);
   update public.customer_app_layouts l set status = 'superseded' from public.customer_apps a where a.published_version_id = l.id and l.config ->> 'kind' = 'storefront';

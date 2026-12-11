@@ -1,4 +1,4 @@
--- Second half of the proof that supabase/rollbacks/20261212100000_storefront_builder_down.sql undoes the page builder migration. The first half is the generic fingerprint of the public schema,
+-- Second half of the proof that supabase/rollbacks/20261212120000_storefront_builder_down.sql undoes the page builder migration. The first half is the generic fingerprint of the public schema,
 -- supabase/tests/slip_review_down_pre.sql. Run through scripts/run-storefront-down-proof.sh inside ONE transaction that always rolls back.
 create temp table d_funcs_now as
   select p.oid::regprocedure::text as sig, md5(replace(pg_get_functiondef(p.oid), chr(13), '')) as h, coalesce(p.proacl::text, '') as acl

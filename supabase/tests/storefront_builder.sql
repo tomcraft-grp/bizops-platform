@@ -1,4 +1,4 @@
--- Tests for 20261212100000_storefront_builder.sql, run after the migration in ONE transaction that always rolls back (scripts/run-storefront-sql-tests.sh).
+-- Tests for 20261212120000_storefront_builder.sql, run after the migration in ONE transaction that always rolls back (scripts/run-storefront-sql-tests.sh).
 -- S = a real SUPER_ADMIN, A = a real ADMIN whose access level the tests set, M = a real customer. Everything disappears with the rollback.
 create temp table t_res (n serial, test text, ok boolean, detail text);
 create temp table t_ctx (k text primary key, v text);

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Proves the rollback of the page builder migration inside ONE transaction that always rolls back (nothing persists):
-#   fingerprint of the whole public schema -> migration 20261212100000 -> rollback -> comparison.
+#   fingerprint of the whole public schema -> migration 20261212120000 -> rollback -> comparison.
 #   scripts/run-storefront-down-proof.sh            # clean: the rollback must restore the schema exactly (expects "STOREFRONT_DOWN_PROOF n of n passed")
 #   scripts/run-storefront-down-proof.sh control    # sanity check of the comparison: WITHOUT the rollback it must report differences
 # Exit code: 0 = proven, 1 = not proven, 3 = refused to run (the migration is already live).
@@ -9,8 +9,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; cd "$HERE/.."
 MODE="${1:-clean}"
 PRE=supabase/tests/slip_review_down_pre.sql
-MIG=supabase/migrations/20261212100000_storefront_builder.sql
-DOWN=supabase/rollbacks/20261212100000_storefront_builder_down.sql
+MIG=supabase/migrations/20261212120000_storefront_builder.sql
+DOWN=supabase/rollbacks/20261212120000_storefront_builder_down.sql
 POST=supabase/tests/storefront_builder_down_post.sql
 # Only meaningful while the live database does not have the migration (otherwise the "before" snapshot already contains it).
 APPLIED=$(bash "$HERE/db-readonly.sh" "select exists (select 1 from information_schema.routines where routine_schema = 'public' and routine_name = 'customer_app_publish') as applied")

@@ -3,7 +3,7 @@
 //
 // Stored in customer_app_layouts.config (the DEV APP tables: draft → published, history, rollback) with kind = 'storefront'. Only Home and the colours can be
 // changed here; the bottom menu, the cart, orders, payments and the account are never part of a storefront. The database checks the same rules again
-// (customer_app_validate_storefront, migration 20261212100000). Text is text: nothing in a storefront is ever used as markup or code.
+// (customer_app_validate_storefront, migration 20261212120000). Text is text: nothing in a storefront is ever used as markup or code.
 import { defaultLayout, type Device } from '../devapp/schema';
 
 export const KIND = 'storefront' as const;
