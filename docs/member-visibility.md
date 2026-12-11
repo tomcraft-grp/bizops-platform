@@ -1,6 +1,6 @@
 # Which products a member sees
 
-**Status (2026-12-10): built and tested, NOT live.** Migration `20261210100000_member_visibility` is not applied and the app is not published.
+**Status (2026-12-11): LIVE.** Migration `20261210100000_member_visibility` is applied and the app is published. No member has a tag yet, so everybody sees everything.
 
 ## Why
 
