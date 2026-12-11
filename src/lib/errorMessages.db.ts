@@ -673,6 +673,9 @@ export const DB_MESSAGES: Pair[] = [
 
   // ---- customer app design (20261212100000_storefront_builder)
   ['Only a publisher or administrator can publish', 'เผยแพร่ได้เฉพาะคนที่ได้รับสิทธิ์เผยแพร่'],
+  ['CHANGED_MEANWHILE: this draft does not exist any more', 'ฉบับร่างนี้ถูกทิ้งหรือเผยแพร่ไปแล้ว กรุณาเปิดหน้านี้ใหม่'],
+  ['CHANGED_MEANWHILE: this version is already {1}', 'มีคนเผยแพร่ฉบับร่างนี้ไปแล้ว กรุณาเปิดหน้านี้ใหม่'],
+  ['CHANGED_MEANWHILE: somebody changed this draft', 'มีคนอื่นแก้ฉบับร่างนี้ กรุณาเปิดหน้านี้ใหม่'],
   ['The original page is already live', 'ลูกค้าเห็นหน้าเดิมของแอปอยู่แล้ว'],
   ['This version is published in the advanced mode', 'รุ่นนี้ต้องเผยแพร่จากโหมดขั้นสูง'],
   // ---- DEV APP (customer app designer)

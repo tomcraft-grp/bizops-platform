@@ -5,7 +5,7 @@ import { toast } from '../../domain/store';
 import { Banner, Button, Empty, ErrText, Modal, Skeleton, Tabs, useConfirm } from '../../ui/kit';
 import { cx } from '../../lib/util';
 import { type Asset, assets, PAGE } from './api';
-import { advised, cropRect, cut, loadImage, optimise, PictureError } from './images';
+import { advised, cropRect, cut, loadImage, optimise, BadPicture } from './images';
 import { useSay } from './words';
 
 export interface Pic { image: string; src: string }
@@ -49,7 +49,7 @@ function ImageDialog({ ratio, big, start, given, onClose, onDone }: { ratio: num
   const take = async (f: File | undefined) => {
     if (!f || busy) return;
     setBusy(true); setError(null);
-    try { use(await assets.put('library', await optimise(f))); } catch (e) { setError(e instanceof PictureError ? w(WHY[e.why]) : (e as Error).message); } finally { setBusy(false); }
+    try { use(await assets.put('library', await optimise(f))); } catch (e) { setError(e instanceof BadPicture ? w(WHY[e.why]) : (e as Error).message); } finally { setBusy(false); }
   };
   const first = useRef(given);
   useEffect(() => { const f = first.current; first.current = null; if (f) void take(f); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,7 +103,7 @@ function CropDialog({ url, ratio, big, onBack, onClose, onDone }: { url: string;
   };
   const done = async () => {
     if (!img || busy) return; setBusy(true); setError(null);
-    try { onDone({ image: await assets.put('crop', await cut(img, r, big ? 1600 : 1200)), src: url }); } catch (e) { setError(e instanceof PictureError ? w(WHY[e.why]) : (e as Error).message); setBusy(false); }
+    try { onDone({ image: await assets.put('crop', await cut(img, r, big ? 1600 : 1200)), src: url }); } catch (e) { setError(e instanceof BadPicture ? w(WHY[e.why]) : (e as Error).message); setBusy(false); }
   };
   return (
     <Modal size="lg" title={w('Place the picture in its frame')} desc={w('Drag the picture. What is inside the frame is what customers see.')} onClose={onClose}

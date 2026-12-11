@@ -10,10 +10,10 @@ export const ratioOf = (b: { type: 'banners'; props: BannerProps } | { type: 'ca
 export const advised = (ratio: number, big: boolean): [number, number] => { const w = big ? 1500 : 1000; return [w, Math.round(w / ratio / 10) * 10]; };
 
 export type BadFile = 'type' | 'size' | 'broken';
-export class PictureError extends Error { constructor(public why: BadFile) { super(why); } }
+export class BadPicture extends Error { constructor(public why: BadFile) { super(why); } }
 
 export function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((ok, no) => { const i = new Image(); if (!url.startsWith('blob:')) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new PictureError('broken')); i.src = url; });
+  return new Promise((ok, no) => { const i = new Image(); if (!url.startsWith('blob:')) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new BadPicture('broken')); i.src = url; });
 }
 const toBlob = (c: HTMLCanvasElement, type: string, q: number) => new Promise<Blob | null>((ok) => c.toBlob(ok, type, q));
 /** Draws a part of the picture into `w` × `h` and packs it (WebP, or JPEG where a browser cannot write WebP), smaller and smaller until it fits the storage limit. */
@@ -21,7 +21,7 @@ async function pack(img: HTMLImageElement, from: Rect, w: number, h: number): Pr
   let scale = 1;
   for (let n = 0; n < 6; n++) {
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
-    const x = c.getContext('2d'); if (!x) throw new PictureError('broken');
+    const x = c.getContext('2d'); if (!x) throw new BadPicture('broken');
     x.imageSmoothingQuality = 'high'; x.drawImage(img, from.x, from.y, from.w, from.h, 0, 0, c.width, c.height);
     const q = 0.86 - n * 0.08;
     let b = await toBlob(c, 'image/webp', q);
@@ -29,18 +29,18 @@ async function pack(img: HTMLImageElement, from: Rect, w: number, h: number): Pr
     if (b && b.size <= MAX_OUT) return b;
     scale *= 0.85;
   }
-  throw new PictureError('size');
+  throw new BadPicture('size');
 }
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** The file staff chose, as a picture of at most MAX_SIDE points that is ready to upload. */
 export async function optimise(file: File): Promise<Blob> {
-  if (!/^image\//.test(file.type) || /svg/.test(file.type)) throw new PictureError('type');
-  if (file.size > MAX_INPUT) throw new PictureError('size');
+  if (!/^image\//.test(file.type) || /svg/.test(file.type)) throw new BadPicture('type');
+  if (file.size > MAX_INPUT) throw new BadPicture('size');
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url), k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    if (!img.naturalWidth || !img.naturalHeight) throw new PictureError('broken');
+    if (!img.naturalWidth || !img.naturalHeight) throw new BadPicture('broken');
     return await pack(img, { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }, img.naturalWidth * k, img.naturalHeight * k);
   } finally { URL.revokeObjectURL(url); }
 }
