@@ -91,6 +91,9 @@ test('a supplier paid from BBL is written to the bank book once (a lost connecti
   const first = book.calls.find((c) => c.fn === 'finance_bank_device_move')!;
   expect(first.args).toMatchObject({ p_bank: 'bank-bbl', p_kind: 'SUPPLIER_PAYMENT', p_amount: 1070, p_note: 'Alpha Supplies' });
   expect(String(first.args.p_key)).toMatch(/^sp-.{8,}/);
+  // opening Payables sends it again by itself: let that try fail first, or it may write the payment before the button is pressed
+  await expect.poll(() => book.calls.filter((c) => c.fn === 'finance_bank_device_move').length).toBeGreaterThanOrEqual(2);
+  await expect(payRow.getByText('not in the bank book yet')).toBeVisible();
   // back online: Send again writes it, with the SAME key (the database cannot move the money twice)
   book.st.fail = false;
   await payRow.getByTestId('bank-send-again').click();
