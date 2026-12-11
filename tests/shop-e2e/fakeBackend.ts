@@ -14,6 +14,7 @@ import { FakeTransfers } from './fakeTransfers';
 import { FakeTelegram } from './fakeTelegram';
 import { FakeActivity } from './fakeActivity';
 import { FakeReports } from './fakeReports';
+import { FakeStorefront } from './fakeStorefront';
 import { FakeGetReward } from './fakeGetReward';
 import { FakePreorders } from './fakePreorders';
 import { FakeDelivery } from './fakeDelivery';
@@ -61,6 +62,8 @@ export class FakeShop {
   tg = new FakeTelegram(this);
   act = new FakeActivity(this);
   rep = new FakeReports(this);
+  /** "Customer app design": layouts, templates, roles and the picture bucket (fakeStorefront.ts) */
+  sf = new FakeStorefront(this);
   /** Get Reward: the reward catalogue, redemptions, refunds and the staff page (fakeGetReward.ts) */
   gr = new FakeGetReward(this);
   /** preorders: the slot calendar, capacity, the change window, the checklist, notices and the staff screens (fakePreorders.ts) */
@@ -197,7 +200,6 @@ export class FakeShop {
 
   rpc(fn: string, a: Record<string, unknown>, viaHttp = false): unknown {
     switch (fn) {
-      case 'get_published_customer_layout': return this.layout;
       case 'customer_app_query': return { columns: [{ key: 'sku_code', label: 'SKU', type: 'text' }, { key: 'name_full', label: 'Name', type: 'text' }, { key: 'price', label: 'Price', type: 'money' }], rows: this.items.slice(0, 3).map((i) => ({ sku_code: i.sku_code, name_full: i.name, price: i.price })) };
       case 'shop_settings_public': return { ...this.settings, shop_open: this.settings.shop_open, ...this.po.publicSetting(), ...this.dl.publicSetting() };
       case 'shop_facets': {
@@ -217,6 +219,7 @@ export class FakeShop {
         const off = Number(a.p_offset ?? 0), lim = Math.min(Number(a.p_limit ?? 24), 60);
         return { total: xs.length, items: xs.slice(off, off + lim).map((i) => this.itemJson(i)) };
       }
+      case 'shop_items': { const want = (a.p_skus as string[]) ?? []; return want.flatMap((k) => this.seen().filter((i) => i.sku_code === k).map((i) => this.itemJson(i))); }
       case 'shop_product': {
         const v = this.seen().find((i) => i.sku_code === a.p_sku); if (!v) return null;
         return { ...this.itemJson(v), siblings: v.family ? this.seen().filter((i) => i.family === v.family && i !== v).map((i) => this.itemJson(i)) : [], related: this.seen().filter((i) => i.category === v.category && i !== v).slice(0, 6).map((i) => this.itemJson(i)) };
@@ -281,7 +284,7 @@ export class FakeShop {
       }
       case 'finance_role': return this.w.role;
       case 'finance_staff': return null;
-      default: { const rp = this.rep.rpc(fn, a); if (rp !== NOT_HANDLED) return rp; const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
+      default: { const sf = this.sf.rpc(fn, a); if (sf !== NOT_HANDLED) return sf; const rp = this.rep.rpc(fn, a); if (rp !== NOT_HANDLED) return rp; const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
     }
   }
 
@@ -501,6 +504,7 @@ export class FakeShop {
           return json(route, out);
         } catch (e) { const er = e as Error & { details?: string }; return json(route, { code: 'P0001', message: er.message, details: er.details ?? null, hint: null }, 400); }
       }
+      if (await this.sf.handle(route, req, url, json, cors)) return;
       if (p.startsWith('/rest/v1/') && !p.startsWith('/rest/v1/rpc/')) this.restReads.push({ table: p.slice('/rest/v1/'.length), select: url.searchParams.get('select') });
       if (p === '/rest/v1/finance_payment_evidence') {
         if (this.failEvidenceReads) return json(route, { code: 'XX000', message: 'boom', details: null, hint: null }, 500);

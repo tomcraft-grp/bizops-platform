@@ -671,6 +671,10 @@ export const DB_MESSAGES: Pair[] = [
   ['Unknown source', 'ไม่รู้จักแหล่งที่มา'],
   ['Upload the file before attaching it', 'ต้องอัปโหลดไฟล์ก่อนแนบ'],
 
+  // ---- customer app design (20261212100000_storefront_builder)
+  ['Only a publisher or administrator can publish', 'เผยแพร่ได้เฉพาะคนที่ได้รับสิทธิ์เผยแพร่'],
+  ['The original page is already live', 'ลูกค้าเห็นหน้าเดิมของแอปอยู่แล้ว'],
+  ['This version is published in the advanced mode', 'รุ่นนี้ต้องเผยแพร่จากโหมดขั้นสูง'],
   // ---- DEV APP (customer app designer)
   ['A label is required (max 80 characters)', 'ต้องมีชื่อแสดง (ไม่เกิน 80 ตัวอักษร)'],
   ['Calculation {1} needs a number field', 'การคำนวณ {1} ต้องใช้ช่องตัวเลข'],

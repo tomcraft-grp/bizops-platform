@@ -60,7 +60,7 @@ export function Slides({ block, p, items, onOpen }: { block: string; p: BannerPr
   const many = items.length > 1 && !fits;
   return (
     <section className={cx('sf-slides', p.width, `size-${p.size}`, p.wide === 'one' && 'one', items.length === 1 && 'single')} aria-label={t('home.banners')} aria-roledescription="carousel" data-testid="sf-banners">
-      <div className="sf-track" ref={box} onScroll={measure} onPointerDown={stop} onTouchStart={stop} onWheel={(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) stop(); }} onFocus={stop}>
+      <div className="sf-track" ref={box} tabIndex={many && (edit || !items.some((x) => x.link)) ? 0 : undefined} onScroll={measure} onPointerDown={stop} onTouchStart={stop} onWheel={(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) stop(); }} onFocus={stop}>
         {items.map((x, i) => <Picture key={x.id} block={block} x={x} look="over" eager={i === 0} className="sf-slide" onOpen={onOpen} />)}
       </div>
       {many && p.arrows && <>

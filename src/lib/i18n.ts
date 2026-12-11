@@ -26,6 +26,7 @@ import { TH_DELIVERY } from './i18n.delivery';
 import { TH_CENTRAL_AR } from './i18n.centralAr';
 import { TH_SLIPCHECK } from './i18n.slipcheck';
 import { TH_INVENTORY } from './i18n.inventory';
+import { TH_STOREFRONT } from './i18n.storefront';
 
 export type Lang = 'en' | 'th';
 
@@ -175,6 +176,7 @@ for (const [k, v] of Object.entries(TH_TELEGRAM)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_REPORTS)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_ACTIVITY)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_SCHEDULE)) if (!(k in TH)) TH[k] = v;
+for (const [k, v] of Object.entries(TH_STOREFRONT)) if (!(k in TH)) TH[k] = v;   // the builder looks in its own list first (storefront/builder/words.ts)
 
 /** Translate an English source string. `{name}` placeholders are filled from `vars` AFTER lookup, so the
  *  dictionary key is the template (e.g. 'Type {word} to confirm') and dynamic values are never translated. */

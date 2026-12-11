@@ -71,6 +71,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     { to: '/get-reward', label: 'Get Reward', icon: <Gift />, perm: 'promotions:view' },
     { to: '/promotions', label: 'Promotions', icon: <Percent />, perm: 'promotions:view' },
     { to: '/events', label: 'Events', icon: <Hash />, perm: 'events:view' },
+    { to: '/dev-app', label: 'Customer app design', icon: <Palette />, perm: '' },   // open to every back-office user: the database decides who may look, edit and publish
   ] },
   { title: 'Products & stock', items: [
     { to: '/products', label: 'Products', icon: <Tag />, perm: 'catalog:view' },
@@ -101,7 +102,6 @@ const NAV: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'Testing & preview', items: [
     { to: '/app', label: 'Customer app (LIFF)', icon: <Smartphone />, perm: '', hint: 'Customer app (LINE LIFF simulator)' },
-    { to: '/dev-app', label: 'DEV APP Customer', icon: <Palette />, perm: 'devapp:view' },
   ] },
 ];
 /** Groups folded by the person (their choice is kept on this device); the group of the page on screen is always open. */

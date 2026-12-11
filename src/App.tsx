@@ -32,6 +32,7 @@ import Blueprint from './pages/Blueprint';
 import CustomerApp from './pages/CustomerApp';
 import FeedbackIssues from './pages/FeedbackIssues';
 import DevApp from './pages/DevApp';
+import StorefrontBuilder from './storefront/builder/Builder';
 import Finance from './pages/Finance';
 import ExpensesPage from './expenses/ExpensesPage';
 import ShopAdmin from './shop/ShopAdmin';
@@ -141,7 +142,8 @@ export default function App() {
             <Route path="health" element={<Health />} />
             <Route path="blueprint" element={<Blueprint />} />
             <Route path="feedback" element={<G perm="feedback:view"><FeedbackIssues /></G>} />
-            <Route path="dev-app" element={<G perm="devapp:view"><DevApp /></G>} />
+            <Route path="dev-app" element={<StorefrontBuilder />} />{/* who may look, edit and publish: customer_app_role() in the database */}
+            <Route path="dev-app/advanced" element={<G perm="devapp:view"><DevApp /></G>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

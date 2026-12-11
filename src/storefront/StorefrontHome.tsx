@@ -214,7 +214,7 @@ export function StorefrontHome({ sf, device = 'mobile' }: { sf: Storefront; devi
         return (
           <section className="sp-sec">
             {(b.props.title || edit?.selected === b.id) && heading(b, b.props.title, '')}
-            <div className={cx('sf-cards', b.props.layout, `size-${b.props.size}`, b.props.look)} data-testid="sf-cards">{items.map((x) => <Picture key={x.id} block={b.id} x={x} look={b.props.look} onOpen={open} />)}</div>
+            <div className={cx('sf-cards', b.props.layout, `size-${b.props.size}`, b.props.look)} data-testid="sf-cards" tabIndex={b.props.layout === 'slide' && !items.some((x) => x.link && !edit) ? 0 : undefined}>{items.map((x) => <Picture key={x.id} block={b.id} x={x} look={b.props.look} onOpen={open} />)}</div>
           </section>
         );
       }

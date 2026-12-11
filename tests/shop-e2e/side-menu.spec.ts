@@ -24,7 +24,7 @@ test('groups in order, one subject each: money pages together, preparing apart f
     ['Overview', 'Sales & orders', 'Prepare & hand over', 'Customers & marketing', 'Products & stock', 'Money', 'Reports & analysis', 'Settings & system', 'Testing & preview'].map((s) => s.toLowerCase()));
   const links = async (title: string) => (await group(page, title).getByRole('link').allInnerTexts()).map((s) => s.trim());
   expect(await links('Money')).toEqual(['Payment review', 'Receivables', 'Payments & wallet', 'Daily expenses', 'Accounting']);
-  expect(await links('Customers & marketing')).toEqual(['Customers', 'LINE members', 'Loyalty & rewards', 'Get Reward', 'Promotions', 'Events']);
+  expect(await links('Customers & marketing')).toEqual(['Customers', 'LINE members', 'Loyalty & rewards', 'Get Reward', 'Promotions', 'Events', 'Customer app design']);
   expect(await links('Prepare & hand over')).toEqual(['Preorders', 'Pickup prep', 'Goods deposits', 'Kitchen display', 'Printing']);
   expect(await links('Reports & analysis')).toEqual(['Reports', 'Profit engine', 'Activity log']);
 });

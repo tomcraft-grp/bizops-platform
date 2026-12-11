@@ -17,6 +17,8 @@ import {
 import { checkBinding, ColumnDef, CONNECTIONS, LOCAL_SOURCES, SourceDef } from '../devapp/datasources';
 import { formatValue, useData } from '../devapp/dataViews';
 import { cx, dateTimeFmt } from '../lib/util';
+import { Link } from 'react-router-dom';
+import { isStorefront } from '../storefront/model';
 
 /** Data sources the editor can bind to (app data + registered database views). */
 const SourcesCtx = createContext<SourceDef[]>(LOCAL_SOURCES);
@@ -38,6 +40,8 @@ const ROLES: { v: AppRole; label: string; desc: string }[] = [
   { v: 'admin', label: 'Administrator', desc: 'Full access' },
 ];
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+/** Only the layouts of this designer: pages of the simple builder (storefront/builder) are another kind, edited and put back there. */
+const wholeApp = <T extends { config: unknown }>(xs: T[]) => xs.filter((x) => !isStorefront(x.config));
 
 // ------------------------------------------------------------------------------------------- editor state with undo/redo
 function useHistory(initial: LayoutConfig) {
@@ -90,6 +94,7 @@ export default function DevApp() {
 
   const app = apps.find((a) => a.id === appId);
   const live = versions.find((v) => v.id === app?.published_version_id) ?? null;
+  const [simpleLive, setSimpleLive] = useState(false);
   const editable = !open || open.status === 'draft';
   const canEdit = canDo(role ?? null, 'edit') && editable;
   const dirty = JSON.stringify(cfg) !== saved;
@@ -113,9 +118,10 @@ export default function DevApp() {
 
   // --------------------------------------------------------------------------------------- loading
   const loadApp = useCallback(async (id: string, keepOpen?: string) => {
-    const [vs, ds] = await Promise.all([devapp.versions(id), devapp.deployments(id)]);
+    const [all, ds] = await Promise.all([devapp.versions(id), devapp.deployments(id)]);
+    const vs = wholeApp(all);
     setVersions(vs); setDeploys(ds);
-    const as = await devapp.apps(); setApps(as);
+    const as = await devapp.apps(); setApps(as); setSimpleLive(all.some((v) => isStorefront(v.config) && v.id === as.find((a) => a.id === id)?.published_version_id));
     const target = (keepOpen && vs.find((v) => v.id === keepOpen))
       || vs.find((v) => v.status === 'draft') || vs.find((v) => v.id === as.find((a) => a.id === id)?.published_version_id) || null;
     loadInto(target);
@@ -132,7 +138,7 @@ export default function DevApp() {
         const r = await devapp.myRole(); setRole(r);
         if (!r) return;
         const [as, ts] = await Promise.all([devapp.apps(), devapp.templates()]);
-        setApps(as); setTemplates(ts);
+        setApps(as); setTemplates(wholeApp(ts));
         void loadSources();
         if (as[0]) { setAppId(as[0].id); await loadApp(as[0].id); }
       } catch (e) { const m = (e as Error).message;
@@ -317,6 +323,8 @@ export default function DevApp() {
           <Badge tone="info"><Tx>{'Your role'}</Tx>: <Tx>{ROLES.find((r) => r.v === role)?.label ?? role}</Tx></Badge>
         </>} />
 
+      <Banner tone={simpleLive ? 'warn' : undefined}><Tx>{simpleLive ? 'A page made in “Customer app design” is live now. Deploying a layout here replaces it.' : 'This is the advanced mode. To arrange the Home page the easy way, use “Customer app design”.'}</Tx> <Link to="/dev-app"><Tx>{'Open “Customer app design”'}</Tx></Link></Banner>
+
       {/* ---------------------------------------------------------------- toolbar */}
       <div className="dev-toolbar card">
         <div className="row gap-6 wrap" style={{ minWidth: 0 }}>
@@ -428,8 +436,8 @@ export default function DevApp() {
             onNew={() => newFrom(defaultLayout(db.org.name.split(' ')[0]), tl(lang, 'New layout'))} />}
           {panel === 'deployments' && <DeploymentsPanel deploys={deploys} versions={versions} />}
           {panel === 'templates' && <TemplatesPanel templates={templates} role={role} onUse={(t) => newFrom(t.config, t.name)}
-            onSave={(n, d) => guard(async () => { await devapp.saveTemplate(n, d, cfg); setTemplates(await devapp.templates()); toast('success', 'Template saved'); }, 'template')}
-            onDelete={(t) => guard(async () => { await devapp.deleteTemplate(t.id); setTemplates(await devapp.templates()); }, 'template')} />}
+            onSave={(n, d) => guard(async () => { await devapp.saveTemplate(n, d, cfg); setTemplates(wholeApp(await devapp.templates())); toast('success', 'Template saved'); }, 'template')}
+            onDelete={(t) => guard(async () => { await devapp.deleteTemplate(t.id); setTemplates(wholeApp(await devapp.templates())); }, 'template')} />}
           {panel === 'issues' && (issues.length
             ? <div className="col gap-6">{issues.map((i, k) => <div key={k} className="row gap-6"><Badge tone="bad">{i.path || 'layout'}</Badge><span><Tx>{i.message}</Tx></span></div>)}</div>
             : <Banner tone="good"><Tx>The layout is valid and can be applied.</Tx></Banner>)}

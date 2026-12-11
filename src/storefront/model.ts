@@ -213,9 +213,10 @@ export function checkStorefront(s: Storefront, today = todayTH()): Note[] {
     if (b.hide.length === 3) add('look', b.id, 'It is switched off for phones, tablets and computers, so nobody sees it.');
     if (b.type === 'banners' || b.type === 'cards') {
       if (b.props.items.some((x) => x.from && x.to && x.from > x.to)) add('stop', b.id, 'The last day is before the first day.');
-      if (b.props.items.some((x) => x.sample && x.on)) add('look', b.id, 'It still has example text. Customers do not see examples; edit them to show them.');
-      if (!b.props.items.some((x) => x.on && !x.sample && filled(x))) add('look', b.id, 'It has no picture and no text yet, so customers do not see it.');
-      else if (!liveItems(b.props.items, today).length) add('look', b.id, 'Nothing in it is shown today (check the days).');
+      const example = b.props.items.some((x) => x.sample && x.on);
+      if (example) add('look', b.id, 'It still has example text. Customers do not see examples; edit them to show them.');
+      else if (!b.props.items.some((x) => x.on && filled(x))) add('look', b.id, 'It has no picture and no text yet, so customers do not see it.');
+      if (b.props.items.some((x) => x.on && !x.sample && filled(x)) && !liveItems(b.props.items, today).length) add('look', b.id, 'Nothing in it is shown today (check the days).');
     }
     if (b.type === 'products' && b.props.source === 'pick' && !b.props.skus.length) add('look', b.id, 'No product is chosen yet, so customers do not see it.');
     if (b.type === 'products' && b.props.source === 'category' && !b.props.category) add('look', b.id, 'No category is chosen yet, so customers do not see it.');

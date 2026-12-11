@@ -76,7 +76,8 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/deposits': { page: 'Goods deposits', module: 'orders', feature: 'goods-deposits' },
   '/prep': { page: 'Pickup prep', module: 'orders', feature: 'preorders' },
   '/members': { page: 'LINE members', module: 'customers', feature: 'line-members' },
-  '/dev-app': { page: 'DEV APP Customer', module: 'devapp' },
+  '/dev-app': { page: 'Customer app design', module: 'devapp' },
+  '/dev-app/advanced': { page: 'DEV APP Customer', module: 'devapp' },
   '/app': { page: 'Customer app (LIFF)', module: 'customer_app' },
 };
 /** Best-effort lookup: exact path, else the longest registered prefix, else NOT AVAILABLE. */

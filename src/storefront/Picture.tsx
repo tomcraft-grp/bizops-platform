@@ -26,6 +26,6 @@ export function Picture({ block, x, look, eager, className, onOpen }: { block: s
     )}
   </>;
   const cls = cx('sf-pic', className, look, `tone-${x.tone}`, pic ? 'has-img' : 'no-img', edit && !x.on && 'off', edit && x.sample && 'sample');
-  const tag = { 'data-item': x.id, className: cls, style: own };
+  const tag = { 'data-item': x.id, 'data-sample': edit && x.sample ? edit.hint('sample') : undefined, className: cls, style: own };
   return x.link && !edit ? <button type="button" {...tag} aria-label={!hasWords && !x.title ? t('home.seeAll') : undefined} onClick={() => onOpen(x.link)}>{inner}</button> : <div {...tag}>{inner}</div>;
 }
