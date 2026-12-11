@@ -115,10 +115,12 @@ export function queryDb(q: { source: string; fields: string[]; filters: BindingF
   return p;
 }
 
-/** What the customer app loads at start-up: the live layout of an app, or null (then the built-in layout is used). */
-export async function fetchPublishedLayout(appId: string): Promise<{ versionId: string; versionNo: number; config: LayoutConfig } | null> {
+/** What the customer app loads at start-up: the live layout of an app, or null when none is published (then the built-in pages are used). A failed read throws: "not known" is not "none". */
+export interface PublishedLayout { versionId: string; versionNo: number; config: LayoutConfig }
+export async function fetchPublishedLayout(appId: string): Promise<PublishedLayout | null> {
   const r = await supabase.rpc('get_published_customer_layout', { p_app: appId });
-  if (r.error || !r.data) return null;
+  if (r.error) throw new Error(r.error.message);
+  if (!r.data) return null;
   const d = r.data as { version_id: string; version_no: number; config: LayoutConfig };
   return { versionId: d.version_id, versionNo: d.version_no, config: d.config };
 }

@@ -20,6 +20,8 @@ import { CatalogCore } from '../shop/Catalog';
 import { CartCore } from '../shop/CartPage';
 import { OrdersCore } from '../shop/Orders';
 import { ShopHome } from '../shop/Home';
+import { StorefrontHome } from '../storefront/StorefrontHome';
+import { lookVars } from '../storefront/model';
 import { AccountSummary } from '../shop/Account';
 import { WalletView } from '../wallet/Wallet';
 import { ShopHeader } from '../shop/Header';
@@ -72,8 +74,10 @@ export default function CustomerApp() {
 
   // DEV APP Customer: the published layout (or a staff preview via ?layout=<version id>). Without one, the built-in app is used.
   const [params] = useSearchParams();
-  const { layout } = useCustomerLayout(CUSTOMER_APP_ID, params.get('layout'));
+  const { layout, loading: layoutLoading } = useCustomerLayout(CUSTOMER_APP_ID, params.get('layout'));
   const cfg = layout?.config ?? null;
+  const sf = layout?.storefront ?? null;                                 // a Home page made in the builder: everything else stays the built-in app
+  const look = useMemo(() => (sf ? lookVars(sf.look) : {}), [sf]);
   const roomy = !cfg && !isStaff;                                        // tablets and computers: the built-in app uses the whole width
   useLayoutFont(cfg);
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
@@ -128,7 +132,7 @@ export default function CustomerApp() {
               <p className="text2">This is what a customer sees inside LINE: real products, a real cart and real orders. Orders you place here are real orders for your own account.</p>
             </div>
           )}
-          <div className="phone shop-phone" style={cfg ? themeVars(cfg) : undefined}>
+          <div className="phone shop-phone" style={cfg ? themeVars(cfg) : sf ? look : undefined} data-look={'--sf-soft-l' in look || undefined}>
             {cfg ? <BrandHeader config={cfg} go={(x) => go(x)} /> : <ShopHeader />}
             {layout?.preview && <div style={{ background: 'var(--warn-soft)', color: 'var(--warn-text)', fontSize: 12, padding: '6px 12px' }}>Preview of layout v{layout.versionNo} ({layout.status}) — customers do not see this yet.</div>}
             {customPage && me && !needsSignup && <div className="ca-backbar"><button type="button" className="ca-hicon" onClick={() => setCustom(null)} aria-label="Back"><ArrowLeft size={16} /></button><b>{customPage.title}</b></div>}
@@ -140,8 +144,8 @@ export default function CustomerApp() {
                       ? <LayoutPage key={'page:' + customPage.id + JSON.stringify(custom?.record ?? null)} config={cfg} sections={customPage.sections} device={device} customerId={me.id} go={go} core={core(me.id)} selected={custom?.record ?? null} />
                       : <LayoutPage key={tab} config={cfg} sections={pageSections(cfg, tab)} device={device} customerId={me.id} go={go} core={core(me.id)} />
                   ) : <>
-                    {/* no published layout: the built-in app */}
-                    {tab === 'home' && <ShopHome />}
+                    {/* no published layout, or only a Home page: the built-in app */}
+                    {tab === 'home' && (layoutLoading ? <div className="sp-page" aria-busy="true"><div className="hb-wait" /><div className="sp-list-skel"><i /><i /></div></div> : sf ? <StorefrontHome sf={sf} device={device} /> : <ShopHome device={device} />)}
                     {tab === 'shop' && <CatalogCore />}
                     {tab === 'cart' && <CartCore />}
                     {tab === 'pay' && <OrdersCore />}
