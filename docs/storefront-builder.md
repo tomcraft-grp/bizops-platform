@@ -1,6 +1,6 @@
 # Customer app design: staff arrange the Home page themselves
 
-**Status (2026-12-12): BUILT, not released.** Migration `20261212120000_storefront_builder` is not applied and the app is not published. Both need the owner's OK, the migration first.
+**Status (2026-12-12): LIVE.** Migration `20261212120000_storefront_builder` applied with the owner's OK, then the app published. Nothing changes for customers until somebody publishes a page; only SUPER_ADMIN can open the builder until others are given access. After-check on the live database: `scripts/run-storefront-sql-tests.sh applied` 84/84, security suite 75/75.
 
 ## Why
 
