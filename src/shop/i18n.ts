@@ -107,6 +107,9 @@ const D = {
   'pay.paid': ['ชำระแล้ว', 'Paid'], 'pay.review': ['อยู่ระหว่างตรวจสอบยอดชำระ', 'Payment under review'], 'pay.rejected': ['หลักฐานการชำระถูกปฏิเสธ', 'Payment rejected'], 'pay.cancelled': ['ยกเลิก', 'Cancelled'],
   // the shop checks a slip by hand at the end of the day: until staff POST it the order is never "paid". These texts never mention how a slip was read.
   'pay.moreEvidence': ['ร้านขอหลักฐานการชำระเพิ่มเติม', 'The shop asked for more payment evidence'],
+  'pay.verified': ['ยืนยันการชำระเงินแล้ว', 'Payment verified'], 'pay.verifiedAmount': ['ยอดที่ยืนยันแล้ว', 'Verified amount'], 'pay.verifiedAt': ['ยืนยันการชำระเงินเมื่อ {when}', 'Payment verified on {when}'],
+  'pn.title': ['ได้รับการยืนยันการชำระเงินเรียบร้อยแล้ว', 'Your payment is verified'], 'pn.body': ['ทางร้านได้ตรวจสอบหลักฐานการชำระเงินของคุณเรียบร้อยแล้ว ขอบคุณที่ใช้บริการค่ะ/ครับ', 'The shop has checked and confirmed your payment. Thank you!'],
+  'pn.at': ['ยืนยันเมื่อ {when}', 'verified {when}'], 'pn.open': ['ดูรายละเอียด', 'View details'], 'pn.more': ['และอีก {n} รายการ', 'and {n} more'],
   'pay.confirmedNote': ['ร้านยืนยันยอด {amount} แล้ว กำลังบันทึก', 'The shop confirmed {amount}; it is being recorded'],
   'pay.remaining': ['ชำระแล้ว {paid} · คงเหลือ {left}', 'Paid {paid} · remaining {left}'],
   'od.title': ['รายละเอียดคำสั่งซื้อ', 'Order details'], 'od.progress': ['ความคืบหน้าของคำสั่งซื้อ', 'Order progress'], 'od.items': ['สินค้า', 'Items'], 'od.delivery': ['ข้อมูลการจัดส่ง', 'Delivery'],

@@ -13,6 +13,7 @@ import { ReaderCard } from '../slipReader/ReaderCard';
 import { isPicture, ownReader, readEvidence, type OwnReaderStatus } from '../slipReader/store';
 import { readerAvailable, ReaderError } from '../slipReader/engine';
 import RecordPayment, { type RecordTarget } from './RecordPayment';
+import { canResendNotice, lineSendError, noticeLabel, noticePending, type PaymentNotice } from './notice';
 import { ReadingVerdict, SlipInsightCard } from './SlipInsight';
 import {
   AI_RESULT, isDuplicateSuspect, REASON_CODES, REASON_TEXT, refOk, review, STAGE, type AiResult, type Bilingual, type PostResult, type ReviewDetail, type ReviewFilter, type ReviewItem, type ReviewPage, type ReviewSettings,
@@ -43,12 +44,31 @@ const newestDone = (as: SlipAnalysis[]) => as.find((a) => a.status === 'done') ?
 const METHOD_LABEL = { transfer: 'Bank transfer', cash: 'Cash' } as const;
 const ACTION_LABEL: Record<string, string> = {
   'evidence.confirm': 'Confirmed', 'evidence.post': 'Posted', 'evidence.reject': 'Rejected', 'evidence.request_more': 'Asked for more evidence', 'evidence.record': 'Recorded by staff', 'evidence.verify': 'Verified in one step',
-  'evidence.superseded': 'Replaced by a newer slip',
+  'evidence.superseded': 'Replaced by a newer slip', 'evidence.notice_resend': 'Customer notice sent again',
 };
-interface Target { id: string; invoiceNo: string; amount: number; outstanding?: number; /** confirmed without a bank reference: Post may add one */ noRef?: boolean }
+interface Target { id: string; invoiceNo: string; amount: number; outstanding?: number; /** confirmed without a bank reference: Post may add one */ noRef?: boolean; /** the customer already got "your payment is confirmed" on LINE */ told?: boolean }
 /** The old verify form's hint, back where the money is decided: an amount above what the invoice owes is credited to the customer's wallet. Empty when it is not above. */
 const overOwed = (lang: 'en' | 'th', amount: number, outstanding: number | undefined) =>
   outstanding != null && amount > outstanding + 0.004 ? tl(lang, 'More than the invoice still owes ({n} over): the extra is credited to the customer’s wallet when the payment is posted.', { n: money(amount - outstanding) }) : '';
+const TOLD = 'The customer was already told on LINE that this payment is confirmed. Contact them too: no second message is sent.';
+/** What each customer was told about their approved slip (ids joined with commas); null = a database without it. While a message is on its way it looks again a few times, so "waiting" becomes "told" by itself. */
+function useNotices(ids: string, again: unknown): Record<string, PaymentNotice> | null {
+  const [notices, setNotices] = useState<Record<string, PaymentNotice> | null>(null);
+  useEffect(() => {
+    let stop = false, tries = 0, h: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      try {
+        const x = await review.notices(ids ? ids.split(',') : []);
+        if (stop) return;
+        setNotices(x);
+        if (x && Object.values(x).some(noticePending) && ++tries < 6) h = setTimeout(() => void look(), 5_000);
+      } catch { /* the payments matter more than their notices: the screen stays as it is */ }
+    };
+    void look();
+    return () => { stop = true; clearTimeout(h); };
+  }, [ids, again]);
+  return notices;
+}
 interface BulkRow { id: string; label: string; ok: boolean; text: string }
 /** "Same amount, same account, within a minute as a recorded payment": asks the person whether the bank statement shows two transfers (their yes is recorded). */
 function useAskDistinct() {
@@ -119,6 +139,7 @@ export default function SlipReview({ role, onChanged, initialOpenId }: { role: F
   // the last row of the last page was dealt with: the page is gone, so show the new last page instead of an empty one
   useEffect(() => { if (page && page.items.length === 0 && page.total > 0 && offset > 0) setOffset(Math.floor((page.total - 1) / PAGE) * PAGE); }, [page, offset]);
   const refresh = useCallback(async () => { await Promise.all([loadList(), loadSummary()]); onChanged(); }, [loadList, loadSummary, onChanged]);
+  const notices = useNotices((page?.items ?? []).filter((i) => i.source === 'customer_slip' && i.status !== 'submitted').map((i) => i.evidence_id).join(','), page);
   const set = (patch: Partial<Filters>) => { setF((x) => ({ ...x, ...patch })); setOffset(0); };
   /** A dialog asks before an action: pressing the button again (the keyboard can) while it is open or the request runs must not start a second one. */
   const once = async <T,>(dflt: T, fn: () => Promise<T>): Promise<T> => {
@@ -159,7 +180,7 @@ export default function SlipReview({ role, onChanged, initialOpenId }: { role: F
     return !!r;
   });
   const rejectOne = (g: Target): Promise<boolean> => once(false, async () => {
-    const a = await ask({ title: tl(lang, 'Reject this payment?'), body: tl(lang, 'The payment of {a} on {n} is rejected. The customer sees your reason and can send a new slip.', { a: money(g.amount), n: g.invoiceNo }), confirmLabel: tl(lang, 'Reject'), danger: true, reason: tl(lang, 'Reason (shown to the customer)') });
+    const a = await ask({ title: tl(lang, 'Reject this payment?'), body: [tl(lang, 'The payment of {a} on {n} is rejected. The customer sees your reason and can send a new slip.', { a: money(g.amount), n: g.invoiceNo }), g.told ? tl(lang, TOLD) : ''].filter(Boolean).join(' '), confirmLabel: tl(lang, 'Reject'), danger: true, reason: tl(lang, 'Reason (shown to the customer)') });
     if (!a.ok) return false;
     const r = await run(g.id, async () => { try { await review.reject(g.id, a.reason); toast('success', tl(lang, 'Rejected')); return true; } catch (e) { toast('error', reviewErrorText(lang, e)); return false; } });
     if (r) await refresh();
@@ -265,7 +286,7 @@ export default function SlipReview({ role, onChanged, initialOpenId }: { role: F
               </tr></thead>
               <tbody>
                 {items.map((i) => (
-                  <Row key={i.evidence_id} i={i} lang={lang} L={L} canAct={canAct} canPostNow={canPostRow(i)} busy={busy} onOpen={() => setOpenId(i.evidence_id)} onPost={() => postOne({ id: i.evidence_id, invoiceNo: i.invoice_no, amount: amountOf(i), outstanding: i.outstanding, noRef: i.method === 'transfer' && !i.confirmed_bank_ref })} />
+                  <Row key={i.evidence_id} i={i} notice={notices?.[i.evidence_id]} lang={lang} L={L} canAct={canAct} canPostNow={canPostRow(i)} busy={busy} onOpen={() => setOpenId(i.evidence_id)} onPost={() => postOne({ id: i.evidence_id, invoiceNo: i.invoice_no, amount: amountOf(i), outstanding: i.outstanding, noRef: i.method === 'transfer' && !i.confirmed_bank_ref })} />
                 ))}
               </tbody>
             </table>
@@ -291,7 +312,7 @@ export default function SlipReview({ role, onChanged, initialOpenId }: { role: F
 }
 
 // ------------------------------------------------------------------------------------------------ one row of the table
-function Row({ i, lang, L, canAct, canPostNow, busy, onOpen, onPost }: { i: ReviewItem; lang: 'en' | 'th'; L: (b: Bilingual) => string; canAct: boolean; canPostNow: boolean; busy: string; onOpen: () => void; onPost: () => void }) {
+function Row({ i, notice, lang, L, canAct, canPostNow, busy, onOpen, onPost }: { i: ReviewItem; notice?: PaymentNotice; lang: 'en' | 'th'; L: (b: Bilingual) => string; canAct: boolean; canPostNow: boolean; busy: string; onOpen: () => void; onPost: () => void }) {
   const disc = hasDiscrepancy(i);
   const exp = expectedOf(i), tr = transferredOf(i);
   const amountRed = disc && tr?.from === 'ai' && exp != null && Math.abs(tr.amount - exp) > 0.004;
@@ -321,6 +342,7 @@ function Row({ i, lang, L, canAct, canPostNow, busy, onOpen, onPost }: { i: Revi
       </td>
       <td className="num">{i.ai_confidence != null ? percent(i.ai_confidence) : '—'}</td>
       <td><Badge tone={st.tone} dot>{L(st)}</Badge>
+        {notice && <div className="sub" data-notice={notice.line_status}><Badge tone={noticeLabel(notice).tone}>{L(noticeLabel(notice))}</Badge></div>}
         {i.confirmed_via === 'line_quick' && <div className="sub"><Badge tone="info">{tl(lang, 'LINE quick approve')}</Badge></div>}
         {i.no_ref && (i.status === 'confirmed' || i.status === 'verified') && <div className="sub"><Badge tone="warn">{tl(lang, 'No bank reference')}</Badge></div>}
       </td>
@@ -355,6 +377,19 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
   const load = useCallback(async () => {
     try { setD(await review.detail(id)); } catch (e) { toast('error', reviewErrorText(lang, e)); onClose(); }
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [noticeN, setNoticeN] = useState(0);
+  const notice = useNotices(id, noticeN)?.[id] ?? null;                       // what the customer was told (null: nothing, or a database without it)
+  const resend = () => run('notice', async () => {
+    try {
+      const n = await review.resendNotice(id);
+      toast(n.line_status === 'queued' ? 'success' : 'info', n.line_status === 'queued' ? tl(lang, 'The message is waiting to be sent') : L(noticeLabel(n)));
+    } catch (e) {
+      const m = (e as Error).message;
+      toast('error', /NOTICE_ALREADY_SENT/.test(m) ? tl(lang, 'The customer already got this message') : /NOTICE_ON_ITS_WAY/.test(m) ? tl(lang, 'This message is already waiting to be sent') : reviewErrorText(lang, e));
+    }
+    setNoticeN((x) => x + 1);
+    await onRefresh();
+  });
   useEffect(() => { void load(); }, [load]);
   const path = d?.evidence.file_path ?? null;
   useEffect(() => { setUrl(null); if (path) finance.slipUrl(path).then(setUrl).catch((e: Error) => toast('error', e.message)); }, [path]);
@@ -385,7 +420,7 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
   const label = o?.order_no ?? inv.invoice_no;
   const stage = STAGE[e.stage];
   const amount = e.confirmed_amount ?? last?.extracted?.amount ?? e.claimed_amount;
-  const g: Target = { id: e.id, invoiceNo: inv.invoice_no, amount, outstanding: inv.outstanding, noRef: e.method === 'transfer' && !e.confirmed_bank_ref };
+  const g: Target = { id: e.id, invoiceNo: inv.invoice_no, amount, outstanding: inv.outstanding, noRef: e.method === 'transfer' && !e.confirmed_bank_ref, told: e.status === 'confirmed' && notice?.line_status === 'sent' };
   const reasons = uniqueReasons(newest?.reasons);
   const info = reasons.filter((r) => r.severity === 'info'), rest = reasons.filter((r) => r.severity !== 'info');
   const cmp = compareRows(last, e.expected_amount);
@@ -476,6 +511,8 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
         {e.status === 'confirmed' && <Banner tone="info">{tl(lang, 'Confirmed as {a}. It is not money yet: it counts once it is posted.', { a: money(e.confirmed_amount ?? 0) })}</Banner>}
         {e.status === 'confirmed' && e.method === 'cash' && canAct && !canPostNow && <div data-note="cash-manager"><Banner tone="warn"><Tx>A cash payment is posted by a manager. Ask a manager to post it.</Tx></Banner></div>}
         {e.status === 'verified' && <Banner tone="good">{tl(lang, 'Posted {a}', { a: money(e.verified_amount ?? e.confirmed_amount ?? 0) })}{e.posted_at ? ` · ${dayText(e.posted_at)} ${timeText(e.posted_at)}` : ''}</Banner>}
+
+        {notice && <NoticeCard n={notice} lang={lang} L={L} canSend={canAct && canResendNotice(notice)} busy={busy} onSend={() => void resend()} statusLabel={statusLabel} />}
 
         <div className="rv-split">
           <div>
@@ -592,6 +629,7 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
         {mode === 'more' && (
           <div ref={panel} className="dev-item" data-panel="more">
             <h3 className="rv-h" style={{ margin: 0 }}><Tx>Request more evidence</Tx></h3>
+            {g.told && <Banner tone="warn">{tl(lang, TOLD)}</Banner>}
             <Field label="Message to the customer" hint="The customer sees this message and can send a new slip. 3 to 300 characters.">
               <Textarea rows={3} maxLength={300} value={message} onChange={(x) => setMessage(x.target.value)} />
             </Field>
@@ -621,6 +659,24 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
         )}
       </div>
     </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ what the customer was told about this payment
+function NoticeCard({ n, lang, L, canSend, busy, onSend, statusLabel }: { n: PaymentNotice; lang: 'en' | 'th'; L: (b: Bilingual) => string; canSend: boolean; busy: string; onSend: () => void; statusLabel: (s: string) => string }) {
+  const st = noticeLabel(n), err = lineSendError(n.last_error);
+  const at = (iso: string | null) => (iso ? `${dayText(iso)} ${timeText(iso)}` : '—');
+  return (
+    <section className="dev-item" data-testid="customer-notice" aria-label={tl(lang, 'Customer notice')}>
+      <div className="row between wrap gap-6"><h3 className="rv-h" style={{ margin: 0 }}><Tx>Customer notice</Tx></h3>
+        <span className="row gap-6 wrap"><Badge tone={st.tone} dot>{L(st)}</Badge>{canSend && <Button size="sm" disabled={!!busy} loading={busy === 'notice'} onClick={onSend}><Tx>Send on LINE again</Tx></Button>}</span></div>
+      {err && n.line_status !== 'sent' && <div className="bad" style={{ fontSize: 12.5 }} data-note="notice-error">{L(err)}</div>}
+      <div className="rv-notice">
+        <KV items={[['Customer', n.customer_name], ['Order', n.order_no ?? '—'], ['Invoice', n.invoice_no], ['Receipt no.', n.receipt_no ?? '—'], ['Amount confirmed', money(n.amount)]]} />
+        <KV items={[['Payment status', statusLabel(n.verification_status)], ['Confirmed by', n.approved_by ?? '—'], ['Confirmed on', at(n.approved_at)], ['LINE message sent', n.sent_at ? at(n.sent_at) : n.next_attempt_at ? tl(lang, 'next try {t}', { t: at(n.next_attempt_at) }) : '—'],
+          ['Read in the customer app', n.seen_at ? at(n.seen_at) : tl(lang, 'Not yet')]]} />
+      </div>
+    </section>
   );
 }
 

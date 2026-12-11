@@ -20,6 +20,7 @@ import { baht } from './format';
 import { useCartCount } from './cart';
 import { useShopHost, useShopNav, useTabRoot } from './nav';
 import { useShopLangStore, useT } from './i18n';
+import { ordersToPay } from './pay';
 
 export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } = {}) {
   const t = useT();
@@ -55,7 +56,7 @@ export function AccountSummary({ onOpenWallet }: { onOpenWallet?: () => void } =
   useEffect(() => {
     let on = true;
     shop.myOrders('all', 1, 0).then((r) => { if (on) setOrders(r.total); }).catch(() => undefined);
-    shop.myOrders('unpaid', 1, 0).then((r) => { if (on) setToPay(r.total); }).catch(() => undefined);
+    shop.myOrders('unpaid', 20, 0).then((r) => { if (on) setToPay(ordersToPay(r)); }).catch(() => undefined);
     wallet.summary().then((r) => { if (on) setBalance(r.balance); }).catch(() => undefined);   // hidden when the wallet is not available
     rewards.settings().then((r) => { if (on) setRewardsOn(!!r.enabled); }).catch(() => undefined);   // hidden when rewards are off or the call fails
     return () => { on = false; };

@@ -146,17 +146,16 @@ test.describe('part payments and a payment the shop has confirmed', () => {
     for (const o of [a, b]) { await openOrder(page, o.order_no); await expect(detail(page)).not.toContainText('ชำระแล้ว ฿'); await expect(page.getByTestId('pay-remaining')).toHaveCount(0); await backToList(page); }
   });
 
-  test('a slip the shop CONFIRMED (not posted yet) reads as pending with the confirmed amount: not rejected, not paid; the history does not call it rejected', async ({ page }) => {
+  test('a slip the shop CONFIRMED (not posted yet) reads as verified with the confirmed amount: not waiting, not rejected, not paid; the history says the same', async ({ page }) => {
     const fake = new FakeShop(); fake.decorate();
     const o = fake.seedOrder(); fake.addEvidence(o.order_no, 'submitted', { claimed_amount: 320 }); fake.confirmSlip(o.order_no, 320);
     await open(page, fake);
     await openOrder(page, o.order_no);
-    await expect(detail(page)).toContainText(PENDING_TH);
+    expect(await pills(page)).toContain(th('pay.verified')); await expect(detail(page)).not.toContainText(PENDING_TH);   // since 20261212100000 the customer is told at this moment: the page must say the same
     await expect(detail(page)).toContainText('ร้านยืนยันยอด ฿320 แล้ว กำลังบันทึก');
     const text = await detail(page).innerText();
     expect(text).not.toContain(th('pay.rejected')); expect(text).not.toContain('ปฏิเสธ'); expect(await pills(page)).not.toContain(th('pay.paid'));
-    await page.getByRole('button', { name: /Details|รายละเอียด/ }).click();                          // the payment history of the card
-    await expect(detail(page)).toContainText('ร้านยืนยันแล้ว กำลังบันทึก');
+    await expect(page.getByTestId('pay-history-slip')).toContainText('ร้านยืนยันแล้ว กำลังบันทึก');      // the payment history of the card is there by itself
     expect(await detail(page).innerText()).not.toContain('ปฏิเสธ');
     await expect(page.getByRole('button', { name: th('od.cancel') })).toHaveCount(0);                // a confirmed slip blocks self-cancel too
     await tab(page, th('nav.account')).click(); await page.getByRole('button', { name: 'English' }).click();
@@ -164,12 +163,12 @@ test.describe('part payments and a payment the shop has confirmed', () => {
     await expect(detail(page)).toContainText('The shop confirmed ฿320; it is being recorded');
   });
 
-  test('a confirmed slip beside a part payment shows the paid / remaining line, the pending text and the confirmed note', async ({ page }) => {
+  test('a confirmed slip beside a part payment shows the paid / remaining line, "verified" and the confirmed note', async ({ page }) => {
     const fake = new FakeShop(); fake.decorate();
     const o = fake.seedOrder(350); fake.setPaid(o.order_no, 200); fake.addEvidence(o.order_no, 'confirmed', { claimed_amount: 150, confirmed_amount: 150 });
     await open(page, fake);
     await openOrder(page, o.order_no);
-    for (const s of ['ชำระแล้ว ฿200 · คงเหลือ ฿150', PENDING_TH, 'ร้านยืนยันยอด ฿150 แล้ว กำลังบันทึก']) await expect(detail(page)).toContainText(s);
+    for (const s of ['ชำระแล้ว ฿200 · คงเหลือ ฿150', th('pay.verified'), 'ร้านยืนยันยอด ฿150 แล้ว กำลังบันทึก']) await expect(detail(page)).toContainText(s);
   });
 });
 
@@ -299,11 +298,11 @@ test.describe('customers never see the AI or any staff-only data', () => {
       await tab(page, T('nav.orders')).click();
       await expect(page.locator('.sp-orders')).toBeVisible();
       seen.push(await everything(page));
-      const nos = [...byCode.entries(), [3, confirmed.order_no] as [number, string]];
-      for (const [code, no] of nos) {
+      const nos: [K, string][] = [...[...byCode.entries()].map(([c, n]): [K, string] => [PILL[c], n]), ['pay.verified', confirmed.order_no]];
+      for (const [pill, no] of nos) {
         await page.locator('.sp-order').filter({ hasText: no }).click();
         await expect(detail(page)).toBeVisible();
-        await expect(detail(page).locator('.sp-pill').last()).toContainText(T(PILL[code]));          // the screen is the state we think it is (so the check below is not vacuous)
+        await expect(detail(page).locator('.sp-pill').last()).toContainText(T(pill));          // the screen is the state we think it is (so the check below is not vacuous)
         const more = detail(page).getByRole('button', { name: T('od.refresh') });
         await more.click();                                                                          // a refresh must not change what is shown
         seen.push(await everything(page));
@@ -350,8 +349,7 @@ test.describe('older databases, odd answers and the shape of the page', () => {
     const fake = new FakeShop(); fake.decorate(); fake.failEvidenceReads = true;
     const o = fake.seedOrder(350); fake.setPaid(o.order_no, 200); fake.addReceipt(o.order_no, 'RC-000007', 200);
     await open(page, fake); await openOrder(page, o.order_no);
-    await page.getByRole('button', { name: /^(Details|รายละเอียด)$/ }).click();
-    await expect(detail(page)).toContainText('RC-000007');
+    await expect(detail(page)).toContainText('RC-000007');                                            // (the history of an order page is there by itself)
     await expect(detail(page)).toContainText('ชำระแล้ว ฿200 · คงเหลือ ฿150');                         // the rest of the screen is as usual
   });
 

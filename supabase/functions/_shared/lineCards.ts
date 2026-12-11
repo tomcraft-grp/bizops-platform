@@ -161,6 +161,45 @@ export function followUpCard(p: { order_no: string; status: string; by: string; 
   };
 }
 
+/** Bangkok date and time as the bank-slip messages print them: "10-12-2026 (23:46:19)"; the seconds only when they are known. */
+export function slipTime(iso: unknown): string {
+  const d = new Date(typeof iso === 'string' ? iso : NaN);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.day}-${p.month}-${p.year} (${p.hour}:${p.minute}${p.second === '00' ? '' : `:${p.second}`})`;
+}
+
+/** What the customer gets when staff confirm their slip: the amount, when the money was sent, who received it, and which order it paid. Null when the payload has no amount. */
+export function paymentVerifiedCard(p: Record<string, unknown>) {
+  const amount = Number(p.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const s = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 120) : '');
+  const baht = `฿ ${amount.toLocaleString('en-US', Number.isInteger(amount) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const r = (p.receiver && typeof p.receiver === 'object' ? p.receiver : {}) as Record<string, unknown>;
+  const receiver = [s(r.bank), s(r.last4) ? `x-${s(r.last4)}` : '', s(r.name)].filter(Boolean).join(' ');
+  const paid = slipTime(p.transfer_at), approved = slipTime(p.approved_at);
+  const ref = s(p.order_no) || s(p.invoice_no);
+  return {
+    type: 'flex', altText: `ได้รับการยืนยันการชำระเงินเรียบร้อยแล้ว ${baht}${ref ? ` · ${ref}` : ''}`,
+    contents: { type: 'bubble', size: 'mega', body: { type: 'box', layout: 'vertical', spacing: 'md', paddingAll: '20px', contents: [
+      text('✅ สลิปถูกต้อง', { weight: 'bold', size: 'lg', color: GREEN }),
+      text(baht, { weight: 'bold', size: 'xxl' }),
+      ...(paid ? [text(`รับเงินเรียบร้อย ${paid}`, { color: GREY })] : []),
+      { type: 'separator', margin: 'lg' },
+      ...(s(p.customer) ? [row('ชื่อลูกค้า', s(p.customer), { weight: 'bold' })] : []),
+      ...(receiver ? [row('ชื่อผู้รับ', receiver)] : []),
+      ...(s(p.order_no) ? [row('ออเดอร์', s(p.order_no))] : []),
+      ...(s(p.invoice_no) ? [row('ใบแจ้งหนี้', s(p.invoice_no))] : []),
+      ...(approved ? [row('ยืนยันเมื่อ', approved)] : []),
+      row('สถานะ', 'ยืนยันการชำระเงินแล้ว', { weight: 'bold', color: GREEN }),
+      { type: 'separator', margin: 'lg' },
+      text('ได้รับการยืนยันการชำระเงินเรียบร้อยแล้ว', { weight: 'bold' }),
+      text('ทางร้านได้ตรวจสอบหลักฐานการชำระเงินของคุณเรียบร้อยแล้ว ขอบคุณที่ใช้บริการค่ะ/ครับ', { color: GREY }),
+    ] } },
+  };
+}
+
 export function quickAskCard(r: Extract<ActResult, { result: 'ask_quick' }>, card: string, order: string) {
   const line = `อนุมัติ ${money(r.amount)} · โอนเข้า ${r.bank ?? '-'} · ${dayTime(r.transfer_at)} ?`;
   return {

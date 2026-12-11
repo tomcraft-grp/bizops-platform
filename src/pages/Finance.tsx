@@ -8,7 +8,7 @@ import { Plus, QrCode, Upload } from 'lucide-react';
 import { toast, useLang } from '../domain/store';
 import { t as tl } from '../lib/i18n';
 import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, PageHead, Select, Tabs, Tx, useConfirm } from '../ui/kit';
-import { canFinance, finance, FinanceRole, InvoiceRow, PaymentAccount, QrInfo, Receipt, STATUS } from '../finance/api';
+import { canFinance, finance, FinanceRole, InvoiceRow, PaymentAccount, QrInfo, Receipt, STATUS, staffStatus } from '../finance/api';
 import { review } from '../finance/review';
 import SlipReview from '../finance/SlipReview';
 import RecordPayment, { type RecordTarget } from '../finance/RecordPayment';
@@ -117,7 +117,7 @@ function Invoices({ role, onChanged }: { role: FinanceRole; onChanged: () => voi
       </div>
       {!shown.length ? <Empty title="No invoices" /> : (
         <div className="table-wrap"><table className="t compact"><thead><tr><th><Tx>Invoice</Tx></th><th><Tx>Customer</Tx></th><th><Tx>Due</Tx></th><th style={{ textAlign: 'right' }}><Tx>Amount</Tx></th><th style={{ textAlign: 'right' }}><Tx>Paid</Tx></th><th style={{ textAlign: 'right' }}><Tx>Outstanding</Tx></th><th><Tx>Status</Tx></th><th /></tr></thead>
-          <tbody>{shown.map((r) => { const s = STATUS[r.status_code]; return (
+          <tbody>{shown.map((r) => { const s = staffStatus(r); return (
             <tr key={r.id}><td><b>{r.invoice_no}</b><div className="sub">{dateFmt(r.issue_date)}{r.source_ref ? ` · ${r.source_ref}` : ''}</div></td><td>{r.customer_name}</td><td className="muted">{dateFmt(r.due_date)}</td>
               <td style={{ textAlign: 'right' }}>{money(r.amount)}</td><td style={{ textAlign: 'right' }}>{money(r.paid)}</td><td style={{ textAlign: 'right' }}><b>{money(r.outstanding)}</b></td>
               <td><Badge tone={s.tone} dot>{lang === 'th' ? s.th : s.en}</Badge></td>

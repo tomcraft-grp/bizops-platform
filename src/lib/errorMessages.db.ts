@@ -776,6 +776,9 @@ export const DB_MESSAGES: Pair[] = [
   ['A reason is required (at least 5 characters)', 'ต้องระบุเหตุผล (อย่างน้อย 5 ตัวอักษร)'],
   ['Only posted expenses can be reversed (this one is {1})', 'กลับรายการได้เฉพาะรายจ่ายที่ลงบัญชีแล้ว (รายการนี้มีสถานะ {1})'],
   ['EXP_NOT_FOUND: Expense not found', 'ไม่พบรายการรายจ่าย'],
+  ['Ask for at most 200 payments at a time', 'ขอดูได้ครั้งละไม่เกิน 200 รายการชำระเงิน'],
+  ['This payment has no customer notice', 'รายการชำระเงินนี้ไม่มีการแจ้งลูกค้า'],
+  ['This payment is not confirmed any more: the message cannot be sent', 'รายการชำระเงินนี้ถูกถอนการยืนยันแล้ว จึงส่งข้อความไม่ได้'],
 ];
 
 /** Failures raised by Postgres, Supabase Auth and Storage themselves: they arrive with changing names inside, so a pattern is used. Checked last. */

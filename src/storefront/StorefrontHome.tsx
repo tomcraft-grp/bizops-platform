@@ -11,6 +11,7 @@ import { rewards } from '../rewards/api';
 import { transfers, type TransferOverview } from '../rewards/transferApi';
 import { clearShopCache, type HomeData, type ShopItem, shop, type SortKey } from '../shop/api';
 import { baht } from '../shop/format';
+import { ordersToPay } from '../shop/pay';
 import { HomeBanners, type HomeSlide } from '../shop/HomeBanners';
 import { useFreshOnReturn, useSettings } from '../shop/hooks';
 import { useShopLang, useT } from '../shop/i18n';
@@ -71,7 +72,7 @@ export function StorefrontHome({ sf, device = 'mobile' }: { sf: Storefront; devi
     let on = true;
     setError(null);
     if (needLists) shop.home().then((d) => { if (on) setData(d); }).catch((e) => { if (on) setError(e); });
-    shop.myOrders('unpaid', 1, 0).then((r) => { if (on) setToPay(r.total); }).catch(() => undefined);
+    shop.myOrders('unpaid', 20, 0).then((r) => { if (on) setToPay(ordersToPay(r)); }).catch(() => undefined);
     if (needWallet) wallet.summary().then((r) => { if (on) setBalance(r.balance); }).catch(() => undefined);
     return () => { on = false; };
   }, [n, needLists, needWallet]);

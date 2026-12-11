@@ -43,6 +43,13 @@ export const TH_LINE: Record<string, string> = {
   'Order accepted or cancelled on the web': 'ออเดอร์ถูกรับหรือยกเลิกในเว็บ',
   'Payment problem (slip rejected, more evidence, AI check)': 'ปัญหาการชำระเงิน (ปฏิเสธสลิป ขอหลักฐานเพิ่ม ผลตรวจ AI)',
   'Tell the customer on LINE when the order is accepted or cancelled': 'แจ้งลูกค้าทาง LINE เมื่อออเดอร์ถูกรับหรือยกเลิก',
+  'Tell the customer on LINE when their payment is confirmed': 'แจ้งลูกค้าทาง LINE เมื่อยืนยันการชำระเงินแล้ว',
+  'Payment confirmed (customer)': 'ยืนยันการชำระเงิน (ถึงลูกค้า)',
+  // the customer notice on a payment (src/finance/SlipReview.tsx)
+  'Customer notice': 'การแจ้งลูกค้า', 'Customer notice sent again': 'ส่งข้อความแจ้งลูกค้าอีกครั้ง', 'Send on LINE again': 'ส่ง LINE อีกครั้ง', 'Receipt no.': 'เลขที่ใบเสร็จ', 'Amount confirmed': 'ยอดที่ยืนยัน',
+  'Confirmed by': 'ยืนยันโดย', 'Confirmed on': 'ยืนยันเมื่อ', 'LINE message sent': 'ส่งข้อความ LINE เมื่อ', 'next try {t}': 'จะลองอีกครั้ง {t}', 'Read in the customer app': 'ลูกค้าเปิดดูในแอป', 'Not yet': 'ยังไม่ได้เปิดดู',
+  'The message is waiting to be sent': 'เข้าคิวรอส่งแล้ว', 'The customer already got this message': 'ลูกค้าได้รับข้อความนี้แล้ว', 'This message is already waiting to be sent': 'ข้อความนี้อยู่ในคิวรอส่งแล้ว',
+  'The customer was already told on LINE that this payment is confirmed. Contact them too: no second message is sent.': 'ลูกค้าได้รับข้อความ LINE ว่ายืนยันการชำระเงินแล้ว กรุณาติดต่อแจ้งลูกค้าด้วย เพราะระบบจะไม่ส่งข้อความซ้ำ',
   'Quick approve': 'อนุมัติด่วน',
   'Allow "Accept + approve payment" on the card': 'เปิดปุ่ม "รับ + อนุมัติเงิน" บนการ์ด',
   'Only for finance verifiers and managers, only up to the maximum, only when the customer gave the transfer time. The money is official only after Post at the end of the day.': 'เฉพาะผู้ตรวจการเงินขึ้นไป ไม่เกินวงเงินที่ตั้ง และลูกค้าต้องใส่เวลาโอน เงินจะเข้าบัญชีจริงเมื่อกด Post ตอนสิ้นวัน',

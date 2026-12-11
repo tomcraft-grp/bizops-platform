@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { DEMO_SEED } from '../domain/demo';
 import { STATUS_LABEL } from '../domain/meta';
 import { useLang } from '../domain/store';
-import { STATUS as PAY_STATUS } from '../finance/api';
+import { staffStatus } from '../finance/api';
 import { t as tl } from '../lib/i18n';
 import { dateTimeFmt, money } from '../lib/util';
 import { Badge, Banner, Button, Card, Skeleton } from '../ui/kit';
@@ -42,7 +42,7 @@ export function OnlineOrdersCard() {
         <div className="table-wrap">
           <table className="t"><thead><tr><th>{T('Order')}</th><th>{T('Date')}</th><th>{T('Customer')}</th><th className="r">{T('Total')}</th><th>{T('Payment')}</th><th>{T('Status')}</th></tr></thead>
             <tbody>{page.orders.map((o) => {
-              const pay = PAY_STATUS[o.invoice.status_code];
+              const pay = staffStatus(o.invoice);
               return (
                 <tr key={o.id}>
                   <td><b className="mono">{o.order_no}</b></td><td>{dateTimeFmt(o.created_at)}</td><td>{o.contact_name}<div className="muted">{o.contact_phone}</div></td>

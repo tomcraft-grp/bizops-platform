@@ -27,6 +27,7 @@ export const TH_ACTIVITY: Record<string, string> = {
   'Recorded goods kept for a customer': 'บันทึกการฝากสินค้าของลูกค้า', 'Handed over kept goods': 'คืนสินค้าที่ฝากไว้',
   'Sent a payment slip': 'ส่งสลิปการชำระเงิน', 'Checked a payment': 'ตรวจการชำระเงิน', 'Confirmed a payment': 'ยืนยันการชำระเงิน', 'Rejected a payment slip': 'ปฏิเสธสลิป',
   'Asked for more payment proof': 'ขอหลักฐานการชำระเพิ่ม', 'Posted a payment': 'ลงบัญชีการชำระเงิน', 'Slip read automatically': 'ระบบอ่านสลิปอัตโนมัติ', 'Recorded a payment': 'บันทึกการรับชำระ',
+  'Sent the payment confirmation to the customer again': 'ส่งข้อความยืนยันการชำระเงินให้ลูกค้าอีกครั้ง',
   'Slip replaced by a newer one': 'สลิปถูกแทนด้วยใบใหม่', 'Issued an invoice': 'ออกใบแจ้งหนี้', 'Cancelled an invoice': 'ยกเลิกใบแจ้งหนี้', 'Posted a receipt': 'ลงบัญชีใบเสร็จ',
   'Asked a customer to pay': 'แจ้งให้ลูกค้าชำระเงิน', 'Started a deposit': 'เริ่มรายการเติมเงิน', 'Sent a deposit': 'ส่งรายการเติมเงิน', 'Checked a deposit': 'ตรวจรายการเติมเงิน',
   'Reviewed a deposit': 'ทบทวนรายการเติมเงิน', 'Cancelled a deposit': 'ยกเลิกรายการเติมเงิน', 'Wallet top-up': 'เติมเงินเข้ากระเป๋า', 'Paid an invoice from the wallet': 'จ่ายใบแจ้งหนี้จากกระเป๋าเงิน',

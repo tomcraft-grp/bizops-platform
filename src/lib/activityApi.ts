@@ -56,7 +56,7 @@ export const ACTION_LABEL: Record<string, string> = {
   'goods_deposit.create': 'Recorded goods kept for a customer', 'goods_deposit.close': 'Handed over kept goods',
   'evidence.submit': 'Sent a payment slip', 'evidence.verify': 'Checked a payment', 'evidence.confirm': 'Confirmed a payment', 'evidence.reject': 'Rejected a payment slip',
   'evidence.request_more': 'Asked for more payment proof', 'evidence.post': 'Posted a payment', 'evidence.analysis': 'Slip read automatically', 'evidence.record': 'Recorded a payment',
-  'evidence.superseded': 'Slip replaced by a newer one', 'invoice.issue': 'Issued an invoice', 'invoice.cancel': 'Cancelled an invoice', 'receipt.post': 'Posted a receipt',
+  'evidence.superseded': 'Slip replaced by a newer one', 'evidence.notice_resend': 'Sent the payment confirmation to the customer again', 'invoice.issue': 'Issued an invoice', 'invoice.cancel': 'Cancelled an invoice', 'receipt.post': 'Posted a receipt',
   'request.create': 'Asked a customer to pay', 'deposit.create': 'Started a deposit', 'deposit.submit': 'Sent a deposit', 'deposit.verify': 'Checked a deposit',
   'deposit.review': 'Reviewed a deposit', 'deposit.cancel': 'Cancelled a deposit', 'wallet.deposit': 'Wallet top-up', 'wallet.invoice_payment': 'Paid an invoice from the wallet',
   'role.set': 'Changed someone\'s role', 'account.create': 'Added a payment account', 'account.name': 'Renamed a payment account', 'gl.posted': 'Posted to the ledger',

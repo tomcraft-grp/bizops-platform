@@ -60,7 +60,7 @@ export function RecentOrders({ title = true, rail = false }: { title?: boolean; 
                             <div className="sp-thumbs-row">{o.items.slice(0, 3).map((i) => <ProductImage key={i.line_no} src={i.image_url} alt={i.name} />)}</div>
                             <div className="grow"><span className="sp-clamp">{o.items[0]?.name}</span><small>{o.items.length > 1 ? `+${o.items.length - 1} · ` : ''}{t('ord.n', { n: qty })} · {shopDate(o.created_at, lang)}</small></div>
                           </div>
-                          <div className="row between" style={{ gap: 8 }}><PayBadge code={o.invoice.status_code} /><b>{baht(o.total)}</b></div>
+                          <div className="row between" style={{ gap: 8 }}><PayBadge inv={o.invoice} /><b>{baht(o.total)}</b></div>
                         </button>
                         <button type="button" className={act === 'view' ? 'btn sm block' : act === 'pay' ? 'btn sm primary block' : 'btn sm soft block'} data-testid={`recent-${act}`} onClick={() => (act === 'again' ? again(o) : open(o))}>
                           {act === 'again' && <RefreshCw size={14} aria-hidden />} {t(act === 'again' ? 'ro.again' : act === 'pay' ? 'ro.pay' : 'ro.view')}

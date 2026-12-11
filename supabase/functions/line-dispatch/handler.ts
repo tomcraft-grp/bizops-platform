@@ -5,10 +5,10 @@
 //   POST {"op":"test"} with Authorization: Bearer <a SUPER_ADMIN's JWT> (the Settings page) -> 200 {ok, name, error}: LINE's bot info, i.e. the token works
 // The token never appears in a stored error or an answer (redacted).
 import { classify, redact, type SendResult } from '../_shared/line.ts';
-import { followUpCard, orderCard, orderUrl, preorderUrl, type CardData } from '../_shared/lineCards.ts';
+import { followUpCard, orderCard, orderUrl, paymentVerifiedCard, preorderUrl, type CardData } from '../_shared/lineCards.ts';
 
 export type OutboxRow = {
-  id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'customer_notify' | 'preorder' | 'report';
+  id: string; event: 'order_new' | 'slip_new' | 'order_status' | 'payment_issue' | 'customer_notify' | 'preorder' | 'report' | 'payment_verified';
   target_type: 'group' | 'user'; target_id: string; attempts: number; card: CardData | null; payload: Record<string, unknown>;
 };
 
@@ -18,6 +18,8 @@ export interface DispatchDeps {
   claim(limit: number): Promise<OutboxRow[]>;
   complete(id: string, ok: boolean, retryable: boolean, error: string | null, requestId: string | null): Promise<void>;
   push(to: string, messages: unknown[], retryKey: string): Promise<SendResult>;
+  /** false = LINE would accept a push to this person but never deliver it (not a friend, or blocked us); null = unknown. */
+  isFriend(userId: string): Promise<boolean | null>;
   botInfo(): Promise<SendResult & { name?: string }>;
   isSuperAdmin(jwt: string): Promise<boolean>;
   secrets(): (string | undefined | null)[];
@@ -60,6 +62,11 @@ export function render(row: OutboxRow): unknown[] | null {
     case 'report':
       // a scheduled report (migration 20261209100000): the whole message is written by the database (report_text); LINE takes at most 5,000 characters
       return s('text') ? [{ type: 'text', text: s('text').slice(0, 5000) }] : null;
+    case 'payment_verified': {
+      // to the customer: their slip was checked and confirmed (migration 20261212100000). No link: nothing in it can be used by somebody else.
+      const card = paymentVerifiedCard(p);
+      return card ? [card] : null;
+    }
     case 'customer_notify':
       return [{ type: 'text', text: s('status') === 'cancelled'
         ? `ออเดอร์ ${s('order_no')} ถูกยกเลิก${s('reason') ? `: ${s('reason')}` : ''}`
@@ -97,6 +104,8 @@ export async function handleDispatch(req: Request, deps: DispatchDeps): Promise<
       if (!token) { await deps.complete(row.id, false, true, 'LINE_NOT_CONFIGURED', null); tally.retried++; continue; }
       const messages = render(row);
       if (!messages) { await deps.complete(row.id, false, false, 'NOTHING_TO_SEND', null); tally.dead++; continue; }
+      // a payment confirmation that cannot reach the customer must not be recorded as sent (LINE answers 200 to a push nobody receives): staff see it and tell them another way
+      if (row.event === 'payment_verified' && (await deps.isFriend(row.target_id)) === false) { await deps.complete(row.id, false, false, 'LINE_NOT_FRIEND', null); tally.dead++; continue; }
       const r = await deps.push(row.target_id, messages, row.id);
       const c = r.ok ? 'sent' : classify(r.status);
       const err = c === 'sent' ? null : redact(r.error ?? `HTTP ${r.status}`, deps.secrets());

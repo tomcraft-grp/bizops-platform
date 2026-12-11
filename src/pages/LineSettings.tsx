@@ -7,6 +7,7 @@ import { toast, useLang } from '../domain/store';
 import { useAuth } from '../auth/AuthProvider';
 import { t } from '../lib/i18n';
 import { isLineMissing, line, lineErrorText, myLinks, parseReasons, validMaxAmount, validReasons, type LineEvent, type LineSettings, type OutboxEntry } from '../lib/lineApi';
+import { lineSendError } from '../finance/notice';
 import { Badge, Banner, Button, Card, Check, Field, Input, Seg, Switch, Textarea, Tx } from '../ui/kit';
 
 const EVENTS: { k: LineEvent; label: string }[] = [
@@ -15,11 +16,12 @@ const EVENTS: { k: LineEvent; label: string }[] = [
   { k: 'order_status', label: 'Order accepted or cancelled on the web' },
   { k: 'payment_issue', label: 'Payment problem (slip rejected, more evidence, AI check)' },
   { k: 'customer_notify', label: 'Tell the customer on LINE when the order is accepted or cancelled' },
+  { k: 'payment_verified', label: 'Tell the customer on LINE when their payment is confirmed' },
   { k: 'preorder', label: 'Preorder alerts for the group (changes, cancellations, late, waiting for pickup, slot full, large order)' },
   { k: 'preorder_staff', label: 'Tell the assigned employee on LINE about their preorders' },
   { k: 'preorder_customer', label: 'Tell the customer on LINE about their preorder (confirmed, ready, reminder, changes)' },
 ];
-const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', customer_notify: 'Customer message', preorder: 'Preorder', preorder_staff: 'Preorder (employee)', preorder_customer: 'Preorder (customer)', report: 'Scheduled report' };
+const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', customer_notify: 'Customer message', payment_verified: 'Payment confirmed (customer)', preorder: 'Preorder', preorder_staff: 'Preorder (employee)', preorder_customer: 'Preorder (customer)', report: 'Scheduled report' };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const tone = (s: OutboxEntry['status']) => (s === 'sent' ? 'good' : s === 'dead' ? 'bad' : s === 'failed' ? 'warn' : '');
 
@@ -155,7 +157,7 @@ export function LineSettingsCard() {
         {/* events, quick approve, reasons */}
         <section className="col" style={{ gap: 8 }}>
           <h3><Tx>Events</Tx></h3>
-          {EVENTS.filter((e) => !e.k.startsWith('preorder') || e.k in s.events).map((e) => (   // a database without the preorder migration has no such switches
+          {EVENTS.filter((e) => !(e.k.startsWith('preorder') || e.k === 'payment_verified') || e.k in s.events).map((e) => (   // a database without the preorder / payment notice migration has no such switches
             <Check key={e.k} checked={!!form.events[e.k]} onChange={(v) => edit && setForm({ ...form, events: { ...form.events, [e.k]: v } })}>{e.label}</Check>
           ))}
         </section>
@@ -222,7 +224,7 @@ export function LineDeliveryLog() {
                   <td>{o.order_no ?? ''}</td>
                   <td><Badge tone={tone(o.status)}>{t(lang, o.status)}</Badge></td>
                   <td>{o.attempts}</td>
-                  <td style={{ overflowWrap: 'anywhere', maxWidth: 320 }}>{o.last_error ?? ''}</td>
+                  <td style={{ overflowWrap: 'anywhere', maxWidth: 320 }}>{(() => { const x = lineSendError(o.last_error); return x ? (lang === 'th' ? x.th : x.en) : ''; })()}</td>
                   <td>{['failed', 'dead', 'skipped'].includes(o.status) && (
                     <Button size="sm" disabled={busy} onClick={() => void again(o.id)}><Tx>Send again</Tx></Button>
                   )}</td>
