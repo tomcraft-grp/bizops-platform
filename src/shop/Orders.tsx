@@ -83,7 +83,7 @@ function OrderList({ onOpen, filter, setFilter }: { onOpen: (id: string) => void
                     <div className="grow"><span className="sp-clamp">{o.items[0]?.name}</span><small>{o.items.length > 1 ? `+${o.items.length - 1} · ` : ''}{t('ord.n', { n: o.items.reduce((s, i) => s + i.qty, 0) })} · {shopDate(o.created_at, lang)}</small></div>
                     <ChevronRight size={18} aria-hidden />
                   </div>
-                  <div className="row between" style={{ gap: 8 }}><PayBadge code={o.invoice.status_code} /><b>{baht(o.total)}</b></div>
+                  <div className="row between" style={{ gap: 8 }}><PayBadge inv={o.invoice} /><b>{baht(o.total)}</b></div>
                   <PayNotes inv={o.invoice} />
                 </button>
               </li>))}</ul>}
@@ -158,7 +158,7 @@ function OrderDetail({ id, onBack }: { id: string; onBack: () => void }) {
     <div className="sp-page sp-order-detail">
       {back}
       <div className="row between"><div><h2 className="sp-h2" style={{ margin: 0 }}>{o.order_no}</h2><small className="muted">{shopDateTime(o.created_at, lang)}</small></div><button type="button" className="sp-iconbtn" aria-label={t('od.refresh')} onClick={() => void load()}><RefreshCw size={17} /></button></div>
-      <div className="row gap-6 wrap">{pre && <span className="sp-pill info" data-testid="preorder-badge">{t('po.badge')}</span>}<OrderBadge status={o.status} /><PayBadge code={code} /></div>
+      <div className="row gap-6 wrap">{pre && <span className="sp-pill info" data-testid="preorder-badge">{t('po.badge')}</span>}<OrderBadge status={o.status} /><PayBadge inv={o.invoice} /></div>
       {o.status === 'cancelled' && <div className="sp-note bad">{pre && o.cancel_kind === 'rejected' ? t('po.od.rejected') : pre && o.cancel_kind === 'staff' ? t('po.od.cancelledShop') : pre && o.cancel_kind === 'customer' ? t('po.od.cancelledYou') : t('st.cancelled')}{o.cancel_reason ? ` · ${t('od.cancelReason')}: ${o.cancel_reason}` : ''}</div>}
       {o.status_note && <section className="sp-sec"><h3>{t('od.shopNote')}</h3><p className="sp-text">{o.status_note}</p></section>}
 

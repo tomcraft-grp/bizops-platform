@@ -11,6 +11,7 @@ import { TransferHomeBanner } from './PointTransfer';
 import { useAuth } from '../auth/AuthProvider';
 import { clearShopCache, HomeData, SortKey, shop } from './api';
 import { baht } from './format';
+import { ordersToPay } from './pay';
 import { useFreshOnReturn, useSettings } from './hooks';
 import { useShopLang, useT } from './i18n';
 import { AccountPage, EMPTY_FILTER, useShopHost, useShopNav } from './nav';
@@ -40,7 +41,7 @@ export function ShopHome() {
     let on = true;
     setError(null);
     shop.home().then((d) => { if (on) setData(d); }).catch((e) => { if (on) setError(e); });
-    shop.myOrders('unpaid', 1, 0).then((r) => { if (on) setToPay(r.total); }).catch(() => undefined);
+    shop.myOrders('unpaid', 20, 0).then((r) => { if (on) setToPay(ordersToPay(r)); }).catch(() => undefined);
     wallet.summary().then((r) => { if (on) setBalance(r.balance); }).catch(() => undefined);
     return () => { on = false; };
   }, [n]);

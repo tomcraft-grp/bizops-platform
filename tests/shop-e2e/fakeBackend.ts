@@ -29,14 +29,14 @@ export interface FItem {
   featured: boolean; available: boolean; max_qty: number | null; image_urls: string[]; sku_seq: number;
 }
 /** One payment event on an invoice, as the fake keeps it. `staffNote` is what staff wrote in the staff-only columns (review_note, confirm_note): it must never reach a customer's screen. */
-export interface FEvidence { id: string; status: 'submitted' | 'confirmed' | 'more_evidence' | 'verified' | 'rejected'; claimed_amount: number; created_at: string; reject_reason?: string | null; reviewed_at?: string; request_message?: string | null; confirmed_amount?: number | null; source?: 'customer_slip' | 'staff_entry'; method?: 'transfer' | 'cash'; staffNote?: string }
+export interface FEvidence { approved_at?: string | null; id: string; status: 'submitted' | 'confirmed' | 'more_evidence' | 'verified' | 'rejected'; claimed_amount: number; created_at: string; reject_reason?: string | null; reviewed_at?: string; request_message?: string | null; confirmed_amount?: number | null; source?: 'customer_slip' | 'staff_entry'; method?: 'transfer' | 'cash'; staffNote?: string }
 interface FInvoice { id: string; invoice_no: string; amount: number; paid: number; cancelled: boolean; evidence: FEvidence[]; req: null | { ref: string; amount: number; qr_payload: string; expires_at: string }; source_ref: string; created_at: string; refunded?: number; /** the customer's receipts (what the payment history lists) */ receipts?: { receipt_no: string; amount: number; received_at: string }[]; /** test control: force a state code the fake cannot derive (6 = overpaid, under review) */ forceCode?: number }
 export interface FOrder { id: string; order_no: string; status: string; fulfilment: string; contact_name: string; contact_phone: string; delivery_address: string | null; note: string | null; items: { line_no: number; sku_code: string; name: string; unit: string | null; unit_price: number; qty: number; line_total: number; image_url: string | null }[]; subtotal: number; discount: number; shipping_fee: number; total: number; created_at: string; key: string; hash: string; invoice: FInvoice; status_note: string | null; cancel_reason: string | null; payment_pref: string | null }
 
 /** the columns of the payment events table that the slip-review migration added and that a customer reads */
 const REVIEW_COLUMNS = ['request_message', 'source', 'method'];
 /** what the function finance_my_evidence returns: nothing only staff may see */
-const MY_EVIDENCE = ['id', 'invoice_id', 'status', 'created_at', 'claimed_amount', 'claimed_transfer_at', 'claimed_bank', 'claimed_ref', 'file_type', 'reject_reason', 'request_message', 'verified_amount', 'transfer_at', 'bank_trans_ref', 'reviewed_at', 'source', 'method'];
+const MY_EVIDENCE = ['id', 'invoice_id', 'status', 'created_at', 'claimed_amount', 'claimed_transfer_at', 'claimed_bank', 'claimed_ref', 'file_type', 'reject_reason', 'request_message', 'verified_amount', 'transfer_at', 'bank_trans_ref', 'reviewed_at', 'source', 'method', 'approved_at', 'approved_amount'];
 export const settingsDefault = { require_payment_slip: true, shop_open: true, closed_message: null as string | null, delivery_enabled: true, pickup_enabled: true, pickup_note: 'รับที่ร้าน 99 ถนนทดสอบ', shipping_fee: 50, free_shipping_min: 1000 as number | null };
 
 export class FakeShop {
@@ -111,6 +111,8 @@ export class FakeShop {
   noReviewColumns = false;
   /** false = a database without the function finance_my_evidence (before 20261211110000): the browser reads the table, with its explicit list of columns */
   evidenceFn = true;
+  /** the notices "your payment is confirmed" not looked at yet (20261212100000); null = a database without them */
+  paymentNotices: { evidence_id: string; order_id: string | null; order_no: string | null; invoice_no: string; amount: number; approved_at: string }[] | null = [];
   /** true = every read of the payment events fails with a server error that has nothing to do with columns */
   failEvidenceReads = false;
   /** true = shop_place_order answers without the invoice object: the app must not depend on it once the order exists */
@@ -164,7 +166,7 @@ export class FakeShop {
       id: e.id, invoice_id: invoiceId, customer_id: 'cust-secret', request_id: null, file_path: 'u/secret/slip.png', file_sha256: 'f'.repeat(64), file_type: 'image/jpeg', claimed_amount: e.claimed_amount, claimed_transfer_at: null,
       claimed_bank: null, claimed_ref: null, status: e.status, verified_via: null, verified_amount: null, bank_trans_ref: null, transfer_at: null, sender_name: null, receiver_account: null, bank_account_id: null,
       review_note: e.staffNote ?? null, reject_reason: e.reject_reason ?? null, reviewed_by: 'staff-secret', reviewed_at: e.reviewed_at ?? null, created_by: 'cust-secret', created_at: e.created_at,
-      source: e.source ?? 'customer_slip', method: e.method ?? 'transfer', recorded_by: null, confirmed_by: e.status === 'confirmed' ? 'staff-secret' : null, confirmed_at: null, confirmed_amount: e.confirmed_amount ?? null,
+      source: e.source ?? 'customer_slip', method: e.method ?? 'transfer', recorded_by: null, confirmed_by: e.status === 'confirmed' ? 'staff-secret' : null, approved_at: e.status === 'confirmed' || e.status === 'verified' ? e.approved_at ?? null : null, approved_amount: e.status === 'confirmed' || e.status === 'verified' ? e.confirmed_amount ?? e.claimed_amount : null, confirmed_at: null, confirmed_amount: e.confirmed_amount ?? null,
       confirmed_bank_ref: e.status === 'confirmed' ? 'BANKREF-SECRET' : null, confirmed_transfer_at: null, confirm_note: e.staffNote ?? null, posted_by: null, posted_at: null, request_message: e.request_message ?? null, requested_by: null, requested_at: null,
     };
   }
@@ -254,6 +256,8 @@ export class FakeShop {
         this.po.cancelCheck(o);
         o.status = 'cancelled'; o.invoice.cancelled = true; o.cancel_reason = String(a.p_reason ?? 'Cancelled by customer'); this.po.afterCancel(o, 'customer', o.cancel_reason); return this.orderJson(o);
       }
+      case 'finance_my_payment_notices': if (!this.paymentNotices) this.err('Could not find the function public.finance_my_payment_notices in the schema cache'); return [...this.paymentNotices];
+      case 'finance_my_payment_notice_seen': this.paymentNotices = (this.paymentNotices ?? []).filter((n) => !(a.p_evidence as string[]).includes(n.evidence_id)); return null;
       case 'finance_my_invoices': return this.orders.map((o) => this.invoiceRow(o.invoice));
       case 'finance_request_payment': {
         const o = this.orders.find((x) => x.invoice.id === a.p_invoice); if (!o) this.err('Invoice not found');
@@ -444,7 +448,12 @@ export class FakeShop {
   }
   /** the shop CONFIRMED the amount the bank shows but has not posted it yet (the money is not received yet) */
   confirmSlip(orderNo: string, amount: number) {
-    for (const e of this.order(orderNo).invoice.evidence) if (e.status === 'submitted') { e.status = 'confirmed'; e.confirmed_amount = amount; }
+    for (const e of this.order(orderNo).invoice.evidence) if (e.status === 'submitted') { e.status = 'confirmed'; e.confirmed_amount = amount; this.told(orderNo, e, amount); }
+  }
+  /** the first approval of a slip: the customer's notice (once per slip, like the database) */
+  private told(orderNo: string, e: FEvidence, amount: number) {
+    const o = this.order(orderNo); e.approved_at = new Date().toISOString();
+    if (this.paymentNotices && !this.paymentNotices.some((n) => n.evidence_id === e.id)) this.paymentNotices.unshift({ evidence_id: e.id, order_id: o.id, order_no: o.order_no, invoice_no: o.invoice.invoice_no, amount, approved_at: e.approved_at });
   }
   /** force a state code the fake cannot derive from the data */
   forceCode(orderNo: string, code: number) { this.order(orderNo).invoice.forceCode = code; }

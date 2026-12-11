@@ -2,7 +2,7 @@
 // the server), Save QR image, slip upload, and a clear message for every outcome. A slip never settles anything by
 // itself; only staff verification (or later a verification provider / bank record) does.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Upload } from 'lucide-react';
+import { CheckCircle2, Upload } from 'lucide-react';
 import { useLang, toast } from '../domain/store';
 import { Lang, t as tl } from '../lib/i18n';
 import { Badge, Banner, Button, Card, Field, Input } from '../ui/kit';
@@ -15,7 +15,8 @@ import { review } from './review';
 import { holdUp, IDLE, type LiveState, SlipLive, transferTimeProblem } from '../slipReader/SlipLive';
 import { fromLocalInput } from './reviewUi';
 import { SlipCheck } from './SlipCheck';
-import { payNotes } from '../shop/pay';
+import { isVerified, payNotes } from '../shop/pay';
+import { shopDateTime } from '../shop/format';
 import { withTimeout } from '../shop/timeout';
 import { tr } from '../shop/i18n';
 import { policyView, useMyPaymentPolicy } from './paymentPolicy';
@@ -32,6 +33,14 @@ const MSG: Record<StatusCode, { th: string; en: string; tone: 'info' | 'warn' | 
   8: { th: 'ใบแจ้งหนี้นี้ถูกยกเลิก', en: 'This invoice was cancelled.', tone: 'warn' },
   9: { th: 'QR Code หมดอายุ กรุณาสร้างใหม่ หากชำระเงินแล้ว กรุณาแนบหลักฐานการโอนเงิน', en: 'The QR expired. Create a new one. If you already paid, upload your slip.', tone: 'warn' },
   10: { th: 'ทางร้านขอหลักฐานการชำระเงินเพิ่มเติม กรุณาแนบหลักฐานใหม่', en: 'The shop asked for more evidence of your payment. Please send a new slip.', tone: 'warn' },
+};
+
+/** The shop confirmed the slip and is recording it: the customer is not told "waiting for the check" any more. */
+const VERIFIED = { th: 'ได้รับการยืนยันการชำระเงินเรียบร้อยแล้ว ทางร้านได้ตรวจสอบหลักฐานการชำระเงินของคุณแล้ว ขอบคุณที่ใช้บริการ', en: 'Your payment is verified. The shop has checked your slip. Thank you!', tone: 'good' as const };
+/** The badge of one payment in the history: waiting, verified or rejected, in the same words as the back office. */
+const EVIDENCE_BADGE: Record<CustomerEvidence['status'], { th: string; en: string; tone: 'warn' | 'good' | 'bad' }> = {
+  submitted: { th: 'รอตรวจสอบ', en: 'Waiting for verification', tone: 'warn' }, confirmed: { th: 'ยืนยันแล้ว', en: 'Verified', tone: 'good' }, verified: { th: 'ยืนยันแล้ว', en: 'Verified', tone: 'good' },
+  rejected: { th: 'ถูกปฏิเสธ', en: 'Rejected', tone: 'bad' }, more_evidence: { th: 'ขอหลักฐานเพิ่ม', en: 'More evidence requested', tone: 'warn' },
 };
 
 /** The reason the database gives to a "more evidence" slip that the customer's newer slip closed (trigger finance_evidence_supersede_old): not a refusal, so the history does not call it one. */
@@ -105,18 +114,21 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
   const [slipLive, setSlipLive] = useState<LiveState>(IDLE);                         // the check of the picked slip on this phone
   const [sent, setSent] = useState(0);                                       // slips sent from this card: look at the check again
   const st = STATUS[inv.status_code] ?? STATUS[0];
-  const msg = MSG[inv.status_code] ?? MSG[0];   // a state this build does not know (a newer database) reads as "not paid yet" instead of crashing
+  const verified = isVerified(inv);
+  const msg = verified ? VERIFIED : MSG[inv.status_code] ?? MSG[0];   // a state this build does not know (a newer database) reads as "not paid yet" instead of crashing
   const notes = payNotes(inv, lang);
   // a QR made for another amount (the shop recorded a part payment meanwhile) must not be paid: it counts as no QR, and a new one is made
   const live = [qr, inv.request && !inv.request.expired ? { ...inv.request, account_label: '', merchant_name: null } : null].find((q) => q && Number(q.amount) === Number(inv.outstanding)) ?? null;
-  const payable = inv.status_code !== 8 && inv.status_code !== 5 && inv.status_code !== 6 && inv.outstanding > 0;
+  const payable = inv.status_code !== 8 && inv.status_code !== 5 && inv.status_code !== 6 && inv.outstanding > 0 && !verified;   // verified for the whole amount: nothing left to pay
 
   const loadHistory = useCallback(async () => {
     // each part on its own: when one read fails the other still shows (the receipts must not vanish with the slips, nor the slips with the receipts)
     const [ev, rc] = await Promise.allSettled([finance.myEvidence(inv.id), finance.myReceipts(inv.id)]);
     setHistory({ ev: ev.status === 'fulfilled' ? ev.value : [], rc: rc.status === 'fulfilled' ? rc.value : [] });
   }, [inv.id]);
-  useEffect(() => { if (open) void loadHistory(); }, [open, loadHistory, inv.status_code]);
+  // an order page shows its payment history as soon as there is one (a slip sent, paid, rejected); elsewhere it opens with the card
+  const showHistory = open || verified || (!!compact && [3, 4, 5, 6, 7, 10].includes(inv.status_code));
+  useEffect(() => { if (showHistory) void loadHistory(); }, [showHistory, loadHistory, inv.status_code, inv.confirmed_pending, inv.paid]);
   const offered = useRef('');                                                // the amount the form proposed: it follows what is still owed until the customer types another one
   useEffect(() => { const was = offered.current, now = String(inv.outstanding); offered.current = now; setForm((f) => ({ ...f, amount: pv.locked || !f.amount || f.amount === was ? now : f.amount })); }, [inv.outstanding, pv.locked]);
 
@@ -146,13 +158,15 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
       pick(null); setForm((x) => ({ ...x, ref: '' })); setSent((x) => x + 1); onChanged(); void loadHistory();
     } catch (e) { toast('error', (e as Error).message); onChanged(); } finally { setBusy(''); }   // look again: after a lost answer the shop may have it. The toast shows a known message in Thai and English (lib/errorText.ts): duplicate slip, wrong date, …
   };
+  // when the shop confirmed the newest payment that counts (a database before 20261212100000 only knows it for a recorded one)
+  const approvedAt = verified || [4, 5, 6].includes(inv.status_code) ? (() => { const e = history?.ev.find((x) => x.status === 'confirmed' || x.status === 'verified'); return e?.approved_at ?? e?.reviewed_at ?? null; })() : null;
   const rejected = history?.ev.find((e) => e.status === 'rejected' && e.reject_reason);
 
   return (
     <Card>
       <div className="row between" style={{ alignItems: 'flex-start', gap: 8 }}>
         <div><b>{inv.invoice_no}</b><div className="muted" style={{ fontSize: 12 }}>{dateFmt(inv.issue_date)} · {tl(lang, 'due')} {dateFmt(inv.due_date)}</div></div>
-        <Badge tone={st.tone} dot>{lang === 'th' ? st.th : st.en}</Badge>
+        {verified ? <Badge tone="good" dot>{tr(lang, 'pay.verified')}</Badge> : <Badge tone={st.tone} dot>{lang === 'th' ? st.th : st.en}</Badge>}
       </div>
       {!compact && inv.description && <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>{inv.description}</div>}
       <div className="col gap-4" style={{ marginTop: 8, fontSize: 13.5 }}>
@@ -161,11 +175,12 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
           <div className="row between"><span className="muted">{tl(lang, 'Invoice amount')}</span><span>{money(inv.amount)}</span></div>
           <div className="row between"><span className="muted">{tl(lang, 'Paid so far')}</span><span>{money(inv.paid)}</span></div>
         </>}
-        <div className="row between"><b>{tl(lang, 'Remaining')}</b><b style={{ fontSize: 18 }}>{money(inv.outstanding)}</b></div>
+        <div className="row between"><b>{verified ? tr(lang, 'pay.verifiedAmount') : tl(lang, 'Remaining')}</b><b style={{ fontSize: 18 }}>{money(verified ? inv.confirmed_pending ?? 0 : inv.outstanding)}</b></div>
       </div>
       <div style={{ marginTop: 8 }}><Banner tone={msg.tone}>{lang === 'th' ? msg.th : msg.en}</Banner></div>
+      {approvedAt && <div className="row gap-4 good" style={{ marginTop: 6, fontSize: 12.5 }} data-testid="pay-verified-at"><CheckCircle2 size={14} aria-hidden /> {tr(lang, 'pay.verifiedAt', { when: shopDateTime(approvedAt, lang) })}</div>}
       {/* while a slip waits: what the check found that the customer can fix, or that a person is checking it */}
-      {inv.status_code === 3 && <SlipCheck invoiceId={inv.id} lang={lang} refresh={`${inv.status_code}:${inv.pending_evidence}:${sent}`} onResend={() => { setOpen(true); setTimeout(() => upBtn.current?.scrollIntoView({ block: 'center' }), 50); }} />}
+      {inv.status_code === 3 && !verified && <SlipCheck invoiceId={inv.id} lang={lang} refresh={`${inv.status_code}:${inv.pending_evidence}:${sent}`} onResend={() => { setOpen(true); setTimeout(() => upBtn.current?.scrollIntoView({ block: 'center' }), 50); }} />}
       {/* the shop asked for more evidence: its own words, as plain text (React escapes them), above the upload below */}
       {inv.status_code === 10 && inv.more_evidence_message && <div style={{ marginTop: 6 }}><Banner tone="warn"><span data-testid="more-evidence-message" style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{inv.more_evidence_message}</span></Banner></div>}
       {(notes.remaining || notes.confirmed) && <div className="col gap-4" style={{ marginTop: 6, fontSize: 12.5 }}>{notes.remaining && <span data-testid="pay-remaining">{notes.remaining}</span>}{notes.confirmed && <span data-testid="pay-confirmed" className="muted">{notes.confirmed}</span>}</div>}
@@ -217,8 +232,16 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
       {history && (history.rc.length > 0 || history.ev.length > 0) && (
         <div className="col gap-4" style={{ marginTop: 10, fontSize: 12.5 }}>
           <div className="dev-sub">{tl(lang, 'Payment history')}</div>
-          {history.rc.map((r) => <div key={r.id} className="row between"><span>{r.receipt_no} <span className="muted">{dateTimeFmt(r.received_at)}</span>{r.status === 'reversed' && <> <Badge tone="bad">{tl(lang, 'reversed')}</Badge></>}</span><b>{money(r.amount)}</b></div>)}
-          {history.ev.filter((e) => e.status !== 'verified').map((e) => <div key={e.id} className="row between"><span className="muted">{tl(lang, e.source === 'staff_entry' ? 'Payment recorded by the shop' : 'Slip')} {dateTimeFmt(e.created_at)}</span><span>{tl(lang, e.status === 'rejected' && e.reject_reason === REPLACED ? 'replaced by the slip you sent after' : (EVIDENCE_NOTE[e.status] ?? 'waiting for the shop to check'))} · {money(e.claimed_amount)}</span></div>)}
+          {history.rc.map((r) => <div key={r.id} className="row between"><span>{r.receipt_no} <span className="muted">{dateTimeFmt(r.received_at)}</span> {r.status === 'reversed' ? <Badge tone="bad">{tl(lang, 'reversed')}</Badge> : <Badge tone="good">{lang === 'th' ? EVIDENCE_BADGE.verified.th : EVIDENCE_BADGE.verified.en}</Badge>}</span><b>{money(r.amount)}</b></div>)}
+          {history.ev.filter((e) => e.status !== 'verified').map((e) => {                       // a verified one is its receipt above
+            const replaced = e.status === 'rejected' && e.reject_reason === REPLACED;
+            const b = EVIDENCE_BADGE[e.status] ?? EVIDENCE_BADGE.submitted;
+            return (
+              <div key={e.id} data-testid="pay-history-slip" data-status={e.status}>
+                <div className="row between"><span><span className="muted">{tl(lang, e.source === 'staff_entry' ? 'Payment recorded by the shop' : 'Slip')} {dateTimeFmt(e.created_at)}</span> {!replaced && <Badge tone={b.tone}>{lang === 'th' ? b.th : b.en}</Badge>}</span><b>{money(e.approved_amount ?? e.claimed_amount)}</b></div>
+                <div className="muted">{tl(lang, replaced ? 'replaced by the slip you sent after' : (EVIDENCE_NOTE[e.status] ?? 'waiting for the shop to check'))}{e.status === 'confirmed' && e.approved_at ? ` · ${dateTimeFmt(e.approved_at)}` : ''}{e.status === 'rejected' && !replaced && e.reject_reason ? `: ${e.reject_reason}` : ''}</div>
+              </div>);
+          })}
         </div>
       )}
       {!open && (history == null) && (inv.status_code !== 0) && <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>{tl(lang, 'Details')}</Button>}

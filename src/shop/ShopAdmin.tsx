@@ -10,7 +10,7 @@ import { STATUS_LABEL } from '../domain/meta';
 import { dateTimeFmt, money } from '../lib/util';
 import { supabase } from '../lib/supabase';
 import { Badge, Banner, Button, Drawer, Empty, Field, Input, PageHead, SearchBox, Select, Skeleton, Switch, Tabs, Textarea, onTabKeys, useConfirm } from '../ui/kit';
-import { STATUS as PAY_STATUS } from '../finance/api';
+import { staffStatus, type InvoiceState } from '../finance/api';
 import { AdminCategory, AdminOrder, AdminOrdersPage, AdminProduct, AdminSettings, ContentPatch, OrderStatus, ShopError, ShopSpec, shopAdmin } from './api';
 import { preError } from '../preorders/view';
 import { pickupLabel } from './preorderView';
@@ -80,7 +80,7 @@ function OrdersPanel({ T, onCounts }: { T: TFn; onCounts: (c: AdminOrdersPage['c
               <tr key={o.id} className="click" tabIndex={0} onClick={() => setOpen(o.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(o.id); }}>
                 <td><b className="mono">{o.order_no}</b>{o.order_type === 'preorder' && o.pickup_at && <div><Badge tone="info">{T('Preorder')}</Badge> <span className="muted">{pickupLabel(o.pickup_at, lang)}</span></div>}{o.delivery && <div><Badge tone="good">{T('Pinned')}</Badge></div>}</td><td>{dateTimeFmt(o.created_at)}</td><td>{o.contact_name}<div className="muted">{o.contact_phone}</div></td>
                 <td className="r">{money(o.total)}</td>
-                <td><PayBadge code={o.invoice.status_code} T={T} /></td><td><Badge tone={TONE[o.status]}>{T(STATUS_LABEL[o.status])}</Badge></td>
+                <td><PayBadge inv={o.invoice} /></td><td><Badge tone={TONE[o.status]}>{T(STATUS_LABEL[o.status])}</Badge></td>
               </tr>))}</tbody></table>
         </div>
       )}
@@ -89,9 +89,9 @@ function OrdersPanel({ T, onCounts }: { T: TFn; onCounts: (c: AdminOrdersPage['c
     </div>
   );
 }
-function PayBadge({ code }: { code: keyof typeof PAY_STATUS; T?: TFn }) {
+function PayBadge({ inv }: { inv: InvoiceState }) {
   const lang = useLang();
-  const s = PAY_STATUS[code];
+  const s = staffStatus(inv);
   return <Badge tone={s.tone} dot>{lang === 'th' ? s.th : s.en}</Badge>;
 }
 
@@ -125,7 +125,7 @@ function OrderDrawer({ id, T, onClose, onChanged }: { id: string; T: TFn; onClos
       {error && <Banner tone="bad">{error}</Banner>}
       {!o ? <Skeleton h={200} /> : (
         <div className="col gap-12">
-          <div className="row wrap gap-6"><Badge tone={TONE[o.status]}>{T(STATUS_LABEL[o.status])}</Badge><PayBadge code={o.invoice.status_code} T={T} />{o.order_type === 'preorder' && <Badge tone="info">{T('Preorder')}</Badge>}<Badge>{o.fulfilment === 'pickup' ? T('Pick-up') : T('Delivery')}</Badge>{o.payment_pref && <Badge>{T('Customer plans to pay by')}: {o.payment_pref === 'wallet' ? T('Wallet') : o.payment_pref === 'qr' ? 'PromptPay QR' : `${T('Bank transfer')} · ${o.payment_pref.slice(5)}`}</Badge>}</div>
+          <div className="row wrap gap-6"><Badge tone={TONE[o.status]}>{T(STATUS_LABEL[o.status])}</Badge><PayBadge inv={o.invoice} />{o.order_type === 'preorder' && <Badge tone="info">{T('Preorder')}</Badge>}<Badge>{o.fulfilment === 'pickup' ? T('Pick-up') : T('Delivery')}</Badge>{o.payment_pref && <Badge>{T('Customer plans to pay by')}: {o.payment_pref === 'wallet' ? T('Wallet') : o.payment_pref === 'qr' ? 'PromptPay QR' : `${T('Bank transfer')} · ${o.payment_pref.slice(5)}`}</Badge>}</div>
           {!paid && o.status !== 'cancelled' && <Banner tone="warn">{T('Not paid yet. Verify the customer\'s slip on the Payment review page: a slip alone never marks an order paid.')} <Link to="/payment-review">{T('Open Payment review')}</Link> · <span className="mono">{o.invoice.invoice_no}</span></Banner>}
           <div className="card card-b col gap-4">
             {o.order_type === 'preorder' && o.pickup_at && <span data-testid="drawer-pickup"><b>{T('Pickup')}: {pickupLabel(o.pickup_at, lang)}</b> · <Link to={`/preorders?order=${o.id}`}>{T('Manage in Preorders')}</Link></span>}

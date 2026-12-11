@@ -36,6 +36,12 @@ export interface InvoiceState {
   /** What staff asked the customer for, while the status is 10 (more evidence requested). */
   more_evidence_message?: string | null;
 }
+/** The shop confirmed everything that is still owed, but has not recorded it as received yet (status 3 with a confirmed slip): "verified", not "waiting to be checked". Still not "paid". */
+export const isVerified = (inv: Pick<InvoiceState, 'outstanding' | 'status_code' | 'confirmed_pending'>): boolean =>
+  inv.status_code === 3 && (inv.confirmed_pending ?? 0) > 0 && (inv.confirmed_pending ?? 0) >= inv.outstanding - 0.004;
+/** The payment status as staff read it: a confirmed payment that still has to be posted is not called "pending verification". */
+export const staffStatus = (inv: Pick<InvoiceState, 'outstanding' | 'status_code' | 'confirmed_pending'>): (typeof STATUS)[StatusCode] =>
+  isVerified(inv) ? { en: 'Confirmed, to be posted', th: 'ยืนยันแล้ว รอลงรายการ', tone: 'info' } : STATUS[inv.status_code] ?? STATUS[0];
 export interface InvoiceRow extends InvoiceState {
   id: string; invoice_no: string; issue_date: string; due_date: string; description: string | null; customer_name?: string;
   customer_id?: string; customer_code?: string; source_ref?: string | null;
@@ -71,7 +77,11 @@ export interface CustomerEvidence {
   file_type: string | null; reject_reason: string | null; verified_amount: number | null; transfer_at: string | null; bank_trans_ref: string | null; reviewed_at: string | null;
   // added by the slip-review migration (absent on a database that does not have it yet)
   request_message?: string | null; source?: 'customer_slip' | 'staff_entry'; method?: 'transfer' | 'cash';
+  /** when the shop confirmed it, and the amount it confirmed (migration 20261212100000; absent before it) */
+  approved_at?: string | null; approved_amount?: number | null;
 }
+/** A payment the shop confirmed that the customer has not looked at yet (finance_my_payment_notices). */
+export interface MyPaymentNotice { evidence_id: string; order_id: string | null; order_no: string | null; invoice_no: string; amount: number; approved_at: string }
 export interface Receipt { id: string; receipt_no: string; invoice_id: string; amount: number; bank_trans_ref: string | null; received_at: string; needs_review: boolean; status: 'posted' | 'reversed'; created_at: string }
 /** What the customer is told about their own newest slip (finance_my_slip_check): never a verdict, a confidence or a fraud signal. */
 export interface SlipCheckState {
@@ -118,6 +128,12 @@ export const finance = {
     if (r.error && unknownColumn(r.error)) r = await read(CUSTOMER_EVIDENCE_COLUMNS_BASE);
     return must(r, 'Load slips') as unknown as CustomerEvidence[];
   },
+  /** My confirmed payments I have not looked at yet; none on a database without the migration. */
+  async myPaymentNotices(): Promise<MyPaymentNotice[]> {
+    const r = await supabase.rpc('finance_my_payment_notices');
+    return isMissingFunction(r.error) ? [] : must(r, 'Load notices') ?? [];
+  },
+  async paymentNoticeSeen(evidenceIds: string[]): Promise<void> { must(await supabase.rpc('finance_my_payment_notice_seen', { p_evidence: evidenceIds }), 'Close notice'); },
   /** Upload the slip into the caller's own folder of the private bucket, then record it. Settles nothing by itself. */
   async submitEvidence(p: { invoiceId: string; file: File; claimedAmount: number; transferAt: string | null; bank: string; ref: string; bankAccountId?: string | null }): Promise<string> {
     const type = await sniffType(p.file);

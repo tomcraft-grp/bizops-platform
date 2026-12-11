@@ -75,6 +75,10 @@ describe('lineClient', () => {
     const r = await lineClient('TOKEN', f).reply('rt', []);
     expect(r.ok).toBe(false); expect(r.status).toBe(0); expect(r.error).not.toContain('TOKEN');
   });
+  it('isFriend: yes on a profile, no on 404, unknown on anything else', async () => {
+    const ask = (status: number) => lineClient('T', (async () => new Response('{}', { status })) as unknown as typeof fetch).isFriend('U1');
+    expect([await ask(200), await ask(404), await ask(429), await ask(500), await ask(401)]).toEqual([true, false, null, null, null]);
+  });
   it('an error answer carries LINE\'s message', async () => {
     const f = (async () => new Response('{"message":"Invalid reply token"}', { status: 400 })) as unknown as typeof fetch;
     expect(await lineClient('T0KEN', f).reply('rt', [])).toEqual({ ok: false, status: 400, requestId: null, error: 'HTTP 400: Invalid reply token' });

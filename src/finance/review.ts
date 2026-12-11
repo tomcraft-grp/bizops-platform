@@ -5,6 +5,8 @@
 // The AI is a reader and a risk flagger, never the decision maker: a result is shown to staff only (customers never see it), and "match" is labelled as an AI check that
 // passed, not as proof that money arrived (see AI_RESULT.match.hint). The stage of a payment is derived by the database from its status and its newest analysis.
 import { supabase } from '../lib/supabase';
+import { isMissingFunction } from '../lib/missingFunction';
+import type { PaymentNotice } from './notice';
 import { EVIDENCE_MAX, must, sha256, sniffType, type Evidence, type InvoiceState, type Receipt, type VerifyResult } from './api';
 
 type Tone = 'good' | 'warn' | 'bad' | 'info' | '';
@@ -363,6 +365,16 @@ export const review = {
     if (r.error) { if (path) void supabase.storage.from('payment-evidence').remove([path]); throw new Error(`Record payment: ${r.error.message}`); }
     return r.data as { evidence_id: string; status: 'confirmed' };
   },
+  // ---- what the customer was told (migration 20261212100000)
+  /** The notices of these payments, by payment. null = a database without the migration: nothing about it is shown. */
+  async notices(evidenceIds: string[]): Promise<Record<string, PaymentNotice> | null> {
+    if (!evidenceIds.length) return {};
+    const r = await supabase.rpc('finance_payment_notices_for', { p_evidence: evidenceIds });
+    if (isMissingFunction(r.error)) return null;
+    return Object.fromEntries(((must(r, 'Load customer notices') ?? []) as PaymentNotice[]).map((n) => [n.evidence_id, n]));
+  },
+  /** Send the LINE message of an approved payment again (verifier or above). The database refuses when it was sent or is on its way. */
+  async resendNotice(evidenceId: string): Promise<PaymentNotice> { return must(await supabase.rpc('finance_notice_resend', { p_evidence: evidenceId }), 'Send again'); },
   // ---- the AI reader
   /** Queue a new analysis attempt of a slip (staff re-run; at most 5 per slip). Returns the attempt's id. Call analyze() afterwards to run it. */
   async requestAnalysis(evidenceId: string): Promise<string> {

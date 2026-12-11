@@ -21,6 +21,7 @@ import { CartCore } from '../shop/CartPage';
 import { OrdersCore } from '../shop/Orders';
 import { ShopHome } from '../shop/Home';
 import { AccountSummary } from '../shop/Account';
+import { PaymentNotices } from '../finance/PaymentNotices';
 import { WalletView } from '../wallet/Wallet';
 import { ShopHeader } from '../shop/Header';
 import { useCart, useCartCount } from '../shop/cart';
@@ -135,6 +136,7 @@ export default function CustomerApp() {
             {needsSignup ? <div className="phone-body"><MemberForm mode="signup" /></div> : !me ? <div className="phone-body center"><div className="spinner" /></div> : (
               <>
                 <div className="phone-body" role="region" aria-label="Customer app content" tabIndex={0} ref={setBodyEl}>
+                  <PaymentNotices key={uid ?? ''} />
                   {cfg ? (
                     customPage
                       ? <LayoutPage key={'page:' + customPage.id + JSON.stringify(custom?.record ?? null)} config={cfg} sections={customPage.sections} device={device} customerId={me.id} go={go} core={core(me.id)} selected={custom?.record ?? null} />

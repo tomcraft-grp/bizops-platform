@@ -156,3 +156,18 @@ test.describe('several LINE accounts', () => {
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
 });
+
+test('the payment confirmation to the customer: a switch when the database has it, none when it has not; the log names it and explains a customer who is not a friend', async ({ page }) => {
+  const label = 'Tell the customer on LINE when their payment is confirmed';
+  const fake = new FakeShop(); await openSettings(page, fake);
+  await expect(card(page).getByText(label)).toHaveCount(0);                                        // a database without migration 20261212100000
+  (fake.ln.s.events as Record<string, boolean>).payment_verified = true;
+  fake.ln.outbox = [{ id: 'ob-1', event: 'payment_verified', order_id: null, order_no: 'ORD-000001', target_type: 'user', status: 'dead', attempts: 1, last_error: 'LINE_NOT_FRIEND', created_at: '2026-12-11T07:00:00Z', sent_at: null, next_attempt_at: '2026-12-11T07:00:00Z' }];
+  await page.reload();
+  await expect(card(page).getByLabel(label)).toBeChecked();
+  await card(page).getByLabel(label).uncheck(); await card(page).getByRole('button', { name: 'Save settings' }).click();
+  await expect.poll(() => (fake.ln.s.events as Record<string, boolean>).payment_verified).toBe(false);
+  await card(page).getByTestId('line-log-link').getByRole('link', { name: 'Open the delivery log' }).click();
+  const row = page.getByTestId('line-log').locator('tr', { hasText: 'ORD-000001' });
+  await expect(row).toContainText('Payment confirmed (customer)'); await expect(row).toContainText('has not added the shop’s LINE account as a friend');
+});

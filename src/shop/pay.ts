@@ -1,6 +1,6 @@
 // What the customer is told about the payment of an order, as plain functions (no React), so the rules can be tested without a browser. Nothing here reads or shows
 // how a slip was analysed: a customer sees only what staff did (the slip is waiting, confirmed, rejected, more evidence wanted) and what has really been paid.
-import type { InvoiceState, StatusCode } from '../finance/api';
+import { isVerified, type InvoiceState, type StatusCode } from '../finance/api';
 import { baht } from './format';
 import { type ShopLang, tr } from './i18n';
 
@@ -12,6 +12,11 @@ export const CANCEL_CODES: readonly StatusCode[] = [0, 1, 7, 9];
 
 /** Payment states in which the payment panel of an order opens by itself because the customer has something to do (10: send another slip for the same order). */
 export const OPEN_CODES: readonly StatusCode[] = [0, 1, 7, 9, 10];
+
+export { isVerified };
+/** How many orders still need the customer to pay. The server's "to pay" list also holds the ones whose payment the shop confirmed but has not recorded yet: those are not waiting for the customer. */
+export const ordersToPay = (r: { total: number; orders: { invoice?: Pick<InvoiceState, 'outstanding' | 'status_code' | 'confirmed_pending'> | null }[] }): number =>
+  Math.max(r.total - r.orders.filter((o) => o.invoice && isVerified(o.invoice)).length, 0);
 
 export interface PayNotes {
   /** "Paid ฿200 · remaining ฿150" while part of the order is paid and part is still owed */

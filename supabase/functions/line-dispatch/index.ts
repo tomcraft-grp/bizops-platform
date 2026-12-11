@@ -28,6 +28,7 @@ Deno.serve(async (req) => {
       if (e) console.error('line_complete_outbox failed: ' + e.message);
     },
     push: (to, messages, key) => line.push(to, messages, key),
+    isFriend: (userId) => line.isFriend(userId),
     botInfo: () => line.botInfo(),
     async isSuperAdmin(jwt) {
       const { data, error } = await admin.auth.getUser(jwt);

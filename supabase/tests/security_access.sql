@@ -176,7 +176,7 @@ insert into t_open select unnest(array[
   'line_unlink', 'line_unlink_account', 'tg_unlink_account',
   'feedback_is_staff', 'feedback_actor_label', 'shop_is_staff', 'line_is_super', 'activity_note', 'recent_login_failures', 'record_login_attempt',
   -- the customer's own money
-  'finance_my_invoices', 'finance_my_evidence', 'finance_my_wallet', 'finance_my_wallet_transactions', 'finance_my_deposits', 'finance_my_payment_policy', 'finance_my_slip_check', 'finance_payment_methods', 'finance_own_reader',
+  'finance_my_invoices', 'finance_my_evidence', 'finance_my_payment_notices', 'finance_my_payment_notice_seen', 'finance_my_wallet', 'finance_my_wallet_transactions', 'finance_my_deposits', 'finance_my_payment_policy', 'finance_my_slip_check', 'finance_payment_methods', 'finance_own_reader',
   'finance_deposit_create', 'finance_deposit_cancel', 'finance_deposit_qr', 'finance_deposit_qr_bank', 'finance_deposit_submit_slip', 'finance_invoice_state', 'finance_pay_invoice_with_wallet', 'finance_request_payment', 'finance_submit_evidence',
   -- the shop
   'shop_home', 'shop_catalog', 'shop_product', 'shop_facets', 'shop_settings_public', 'shop_quote', 'shop_checkout_qr', 'shop_place_order', 'shop_my_order', 'shop_my_orders', 'shop_cancel_my_order',

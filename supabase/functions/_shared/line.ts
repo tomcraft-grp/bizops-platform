@@ -87,6 +87,12 @@ export function lineClient(token: string, fetchFn: typeof fetch) {
       const r = await call('GET', '/info');
       return { ...plain(r), name: typeof r.json?.displayName === 'string' ? r.json.displayName : undefined };
     },
+    /** Can our account message this person? false = not a friend of it, blocked it, or never allowed it (LINE answers 404; a push would be "accepted" but never delivered).
+     *  null = LINE did not say (outage, rate limit): not a reason to hold a message back. */
+    async isFriend(userId: string): Promise<boolean | null> {
+      const r = await call('GET', `/profile/${encodeURIComponent(userId)}`);
+      return r.ok ? true : r.status === 404 ? false : null;
+    },
     async profileName(userId: string): Promise<string | null> {
       const r = await call('GET', `/profile/${encodeURIComponent(userId)}`);
       return typeof r.json?.displayName === 'string' ? r.json.displayName : null;

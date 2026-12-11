@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { handleDispatch, type DispatchDeps, type OutboxRow } from '../../supabase/functions/line-dispatch/handler';
 import type { SendResult } from '../../supabase/functions/_shared/line';
-import type { CardData } from '../../supabase/functions/_shared/lineCards';
+import { paymentVerifiedCard, slipTime, type CardData } from '../../supabase/functions/_shared/lineCards';
 
 const DSECRET = 'dispatch-secret-0000000000000000000000000000000000';
 const TOKEN = 'TESTTOKEN-line-0123456789-abcdefghij';
@@ -29,6 +29,7 @@ function fakes(rows: OutboxRow[], answer: (to: string) => SendResult = () => OK,
     claim: async () => { if (claimed) return []; claimed = true; return rows; },
     complete: async (id, ok, retryable, error, requestId) => { done.push([id, ok, retryable, error, requestId]); },
     push: async (to, messages, key) => { pushes.push({ to, messages, key }); return answer(to); },
+    isFriend: async () => true,
     botInfo: async () => ({ ok: true, status: 200, requestId: null, error: null, name: 'Tomcraft Shop' }),
     isSuperAdmin: async (jwt) => jwt === 'admin-jwt',
     secrets: () => [TOKEN, DSECRET],
@@ -173,5 +174,48 @@ describe('line-dispatch: scheduled reports (migration 20261209100000)', () => {
     const b = fakes([row(ID2, { event: 'report', card: null, payload: { text: 'x'.repeat(6000) } })]);
     await handleDispatch(drain(), b.deps);
     expect((b.pushes[0].messages[0] as { text: string }).text).toHaveLength(5000);
+  });
+});
+
+describe('line-dispatch: the shop confirmed your payment (migration 20261212100000)', () => {
+  const PAY = { amount: 3540, transfer_at: '2026-12-10T16:46:19Z', approved_at: '2026-12-10T17:02:00Z', customer: 'คุณ ทดสอบ', order_no: 'ORD-9', invoice_no: 'INV-9', receiver: { bank: 'SCB', last4: '2941', name: 'นาย ทดสอบ ***' } };
+  const pay = (over: Partial<OutboxRow> = {}) => row(ID1, { event: 'payment_verified', target_type: 'user', target_id: 'Ucustomer', card: null, payload: PAY, ...over });
+  it('one card to the customer: verified, amount, both times (Bangkok), receiver, order and invoice; no link, no button', async () => {
+    const { deps, pushes, done } = fakes([pay()]);
+    expect(await (await handleDispatch(drain(), deps)).json()).toEqual({ sent: 1, retried: 0, dead: 0 });
+    expect(pushes).toHaveLength(1);
+    expect([pushes[0].to, pushes[0].key]).toEqual(['Ucustomer', ID1]);
+    const m = JSON.stringify(pushes[0].messages);
+    for (const w of ['✅ สลิปถูกต้อง', '฿ 3,540', 'รับเงินเรียบร้อย 10-12-2026 (23:46:19)', 'คุณ ทดสอบ', 'SCB x-2941 นาย ทดสอบ ***', 'ORD-9', 'INV-9', '11-12-2026 (00:02)', 'ยืนยันการชำระเงินแล้ว',
+      'ได้รับการยืนยันการชำระเงินเรียบร้อยแล้ว', 'ทางร้านได้ตรวจสอบหลักฐานการชำระเงินของคุณเรียบร้อยแล้ว ขอบคุณที่ใช้บริการค่ะ/ครับ']) expect(m).toContain(w);
+    expect(m).not.toMatch(/https?:|"button"|postback/);
+    expect(done[0].slice(1, 4)).toEqual([true, false, null]);
+  });
+  it('a customer who is not a friend of the account (or blocked it): nothing is pushed and it is never recorded as sent', async () => {
+    const { deps, pushes, done } = fakes([pay()], undefined, { isFriend: async () => false });
+    expect(await (await handleDispatch(drain(), deps)).json()).toEqual({ sent: 0, retried: 0, dead: 1 });
+    expect(pushes).toHaveLength(0);
+    expect(done[0].slice(1, 4)).toEqual([false, false, 'LINE_NOT_FRIEND']);
+  });
+  it('LINE does not answer the friend question: the message still goes; other messages never ask it', async () => {
+    const a = fakes([pay()], undefined, { isFriend: async () => null });
+    await handleDispatch(drain(), a.deps);
+    expect(a.pushes).toHaveLength(1);
+    let asked = 0;
+    const b = fakes([row(ID1), row(ID2, { event: 'preorder', target_type: 'user', payload: { text: 'x' } })], undefined, { isFriend: async () => { asked++; return false; } });
+    await handleDispatch(drain(), b.deps);
+    expect([b.pushes.length, asked]).toEqual([2, 0]);
+  });
+  it('LINE is down: kept for a retry with the same key', async () => {
+    const { deps, pushes, done } = fakes([pay()], () => ({ ok: false, status: 503, requestId: null, error: 'HTTP 503: down' }));
+    await handleDispatch(drain(), deps);
+    expect(pushes[0].key).toBe(ID1);
+    expect(done[0].slice(1, 4)).toEqual([false, true, 'HTTP 503: down']);
+  });
+  it('satang are shown, unknown parts are left out, and without an amount there is nothing to send', () => {
+    const m = JSON.stringify(paymentVerifiedCard({ amount: 99.5, approved_at: '2026-12-10T17:02:00Z', customer: '', order_no: null, invoice_no: 'INV-1', receiver: null }));
+    expect(m).toContain('฿ 99.50'); expect(m).not.toContain('ชื่อผู้รับ'); expect(m).not.toContain('รับเงินเรียบร้อย'); expect(m).not.toContain('ออเดอร์'); expect(m).not.toContain('ชื่อลูกค้า');
+    expect(paymentVerifiedCard({})).toBeNull(); expect(paymentVerifiedCard({ amount: 0 })).toBeNull();
+    expect(slipTime('nonsense')).toBe(''); expect(slipTime(null)).toBe('');
   });
 });

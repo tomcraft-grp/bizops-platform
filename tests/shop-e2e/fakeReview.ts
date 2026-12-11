@@ -57,6 +57,20 @@ export class FakeReview {
   analyzeCalls: Record<string, unknown>[] = [];
   private n = 0;
   private shop: FakeShop;
+  /** what customers were told (20261212100000), one per approved customer slip; null = a database without it. The fake "LINE" sends a queued message at the next look, or ends as `lineEnds` says. */
+  notices: Record<string, unknown>[] | null = [];
+  lineEnds: { line_status: string; line_note?: string | null; last_error?: string | null; attempts?: number } = { line_status: 'sent' };
+  private tell(e: REvidence, amount: number) {
+    if (!this.notices || e.source !== 'customer_slip' || this.notices.some((n) => n.evidence_id === e.id)) return;
+    const i = this.inv(e.invoice_id);
+    this.notices.push({ evidence_id: e.id, invoice_id: i.id, invoice_no: i.invoice_no, order_id: `ord-${i.id}`, order_no: i.order_no, customer_id: e.customer_id, customer_name: this.cust(e.customer_id).name, amount, approved_by: 'Staff', approved_at: this.now(),
+      ...(this.lineEnds.line_status === 'none' ? { attempts: 0, last_error: null, sent_at: null, ...this.lineEnds } : { line_status: 'queued', line_note: null, attempts: 0, last_error: null, sent_at: null }), next_attempt_at: null, seen_at: null });
+  }
+  private noticeRows(ids: string[]) {
+    const out = this.notices!.filter((n) => ids.includes(String(n.evidence_id))).map((n) => ({ ...n, verification_status: this.ev(n.evidence_id).status, receipt_no: this.receipts.find((r) => r.evidence_id === n.evidence_id)?.receipt_no ?? null }));
+    for (const n of this.notices!) if (ids.includes(String(n.evidence_id)) && n.line_status === 'queued') Object.assign(n, { attempts: 1, ...this.lineEnds, sent_at: this.lineEnds.line_status === 'sent' ? this.now() : null });
+    return out;
+  }
   constructor(shop: FakeShop) { this.shop = shop; }
 
   // ------------------------------------------------------------ seed: 4 slips to check, 1 confirmed, 1 posted
@@ -191,6 +205,14 @@ export class FakeReview {
         if (!this.enabled) this.err(`Could not find the function public.${fn} in the schema cache`);
         break;
       case 'finance_set_checkout_check': case 'finance_own_reader': case 'finance_set_own_reader': case 'finance_store_reading': if (this.ownReader === null) this.err(`Could not find the function public.${fn} in the schema cache`); break;
+      case 'finance_payment_notices_for': if (!this.notices) this.err(`Could not find the function public.${fn} in the schema cache`); this.need('view', 'see the slip review'); return this.noticeRows(a.p_evidence as string[]);
+      case 'finance_notice_resend': {
+        this.need('verify', 'send a payment confirmation again');
+        const n = this.notices!.find((x) => x.evidence_id === a.p_evidence)!;
+        if (n.line_status === 'sent') this.err('NOTICE_ALREADY_SENT: the customer already got this message');
+        Object.assign(n, { line_status: 'queued', attempts: 0, last_error: null, line_note: null }); this.log(this.ev(a.p_evidence), 'evidence.notice_resend', {});
+        return { ...n, verification_status: this.ev(a.p_evidence).status, receipt_no: null };
+      }
       case 'finance_reject_evidence': break;
       case 'finance_invoice_overview': break;
       // 20261128150000 (the receiver check, feedback, the accuracy card): a database without it has none of these
@@ -313,6 +335,7 @@ export class FakeReview {
     const i = this.inv(e.invoice_id); if (i.status !== 'open') this.err(`The invoice is ${i.status}`);
     if (ref && this.refInUse(ref, e.id)) this.err(`Bank transaction ${ref} was already recorded (reused slip?)`);
     Object.assign(e, { status: 'confirmed', confirmed_by: 'u-me', confirmed_at: this.now(), confirmed_amount: amount, confirmed_bank_ref: ref || null, confirmed_transfer_at: new Date(String(a.p_transfer_at)).toISOString(), confirm_note: note, confirmed_via: 'web' });
+    this.tell(e, amount);
     this.log(e, 'evidence.confirm', { amount, claimed: e.claimed_amount, trans_ref: ref });
     return { status: 'confirmed', evidence_id: e.id, amount };
   }

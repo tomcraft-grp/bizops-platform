@@ -10,7 +10,7 @@ import { CategoryFacet, Facets, OrderStatus, shop, ShopError, ShopItem } from '.
 import { MAX_LINES, MAX_QTY, useCart } from './cart';
 import { baht, packLabel } from './format';
 import { K, ShopLang, useShopLang, useT } from './i18n';
-import { payNotes } from './pay';
+import { isVerified, payNotes } from './pay';
 import { DELIVERY_CODES } from './i18n.delivery';
 import { PREORDER_STEPS } from './preorderView';
 import { readUntilDone } from './hooks';
@@ -148,9 +148,9 @@ export const PAY_LABEL: Record<StatusCode, { k: K; tone: 'good' | 'warn' | 'bad'
   10: { k: 'pay.moreEvidence', tone: 'warn' },   // the shop asked for more evidence: the customer sends another slip for the same order
 };
 /** An older app build meeting a state it does not know falls back to "unpaid" instead of crashing. */
-export function PayBadge({ code }: { code: StatusCode }) {
+export function PayBadge({ inv }: { inv: Pick<InvoiceState, 'outstanding' | 'status_code' | 'confirmed_pending'> }) {
   const t = useT();
-  const p = PAY_LABEL[code] ?? PAY_LABEL[0];
+  const p = isVerified(inv) ? { k: 'pay.verified' as K, tone: 'good' } : PAY_LABEL[inv.status_code] ?? PAY_LABEL[0];
   return <span className={cx('sp-pill', 'sp-pay', p.tone)}>{t(p.k)}</span>;
 }
 /** "Paid ฿200 · remaining ฿150" and "The shop confirmed ฿320; it is being recorded" under a payment status (nothing when there is nothing to say). */
