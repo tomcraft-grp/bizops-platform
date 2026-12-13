@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Plus, Download, Mail, Phone, ShieldCheck } from 'lucide-react';
-import { useDB } from '../domain/store';
+import { toast, useDB, useStore } from '../domain/store';
 import { addCustomer, updateCustomer } from '../domain/master';
 import { agingFor, customerCredit, customerOutstanding, allocatedMap, customerStatement } from '../domain/payments';
 import { customerLifetimeSpend, lifetimeSpendMap, pointsBalance, pointsMap, tierFor } from '../domain/loyalty';
-import { Badge, Button, Card, DataTable, Drawer, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Tabs, Check, useHas, useRun, StatusBadge, ChannelChip, Tx } from '../ui/kit';
+import { Badge, Button, Card, DataTable, Drawer, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Seg, Tabs, Check, useHas, useRun, StatusBadge, ChannelChip, Tx } from '../ui/kit';
 import { dateFmt, dateTimeFmt, download, money, money0, toCSV, dayKey } from '../lib/util';
 import type { Customer, ID } from '../domain/types';
 import { OrderDrawer } from './OrderDetail';
@@ -13,6 +13,8 @@ import { CHANNELS } from '../domain/meta';
 import { memberIdOf, useVisibility } from '../lib/memberVisibility';
 import { VisibilityTags } from '../ui/VisibilityTags';
 import { useAuth } from '../auth/AuthProvider';
+import { CustomerLineSection, LineTag, MemberPickerModal, useLineLinks } from '../ui/CustomerLine';
+import { KIND_LABEL, lineApi, lineErrText, lineKind, type LineKind } from '../lib/customerLine';
 
 export default function Customers() {
   const db = useDB();
@@ -21,10 +23,14 @@ export default function Customers() {
   const canExport = useHas('customers:export');
   const [adding, setAdding] = useState(false);
   const [group, setGroup] = useState<string>('');
+  const [lineF, setLineF] = useState<'' | LineKind>('');
+  const line = useLineLinks();
   const spend = useMemo(() => lifetimeSpendMap(db), [db.orders]);
   const pts = useMemo(() => pointsMap(db), [db.pointsLedger]);
   const alloc = useMemo(() => allocatedMap(db), [db.allocations]);
-  const rows = db.customers.filter((c) => !group || c.group === group);
+  const kinds = useMemo(() => Object.fromEntries(db.customers.map((c) => [c.id, lineKind(c, line.st)])), [db.customers, line.st]);
+  const rows = db.customers.filter((c) => (!group || c.group === group) && (!lineF || kinds[c.id] === lineF));
+  const lineCount = (k: LineKind) => db.customers.filter((c) => kinds[c.id] === k).length;
   const openId = sp.get('c');
   const outMap = useMemo(() => Object.fromEntries(db.customers.map((c) => [c.id, customerOutstanding(db, c.id, alloc)])), [db.orders, db.allocations, db.customers]); // eslint-disable-line
 
@@ -40,9 +46,16 @@ export default function Customers() {
       </div>
       <Card flush>
         <DataTable rows={rows} rowKey={(c) => c.id} pageSize={14} onRow={(c) => setSp({ c: c.id })} search={(c) => `${c.name} ${c.phone} ${c.code} ${c.email ?? ''}`}
-          toolbar={<Select sm style={{ width: 'auto' }} value={group} onChange={(e) => setGroup(e.target.value)}><option value="">All groups</option><option value="retail">Retail</option><option value="vip">VIP</option><option value="wholesale">Wholesale</option><option value="staff">Staff</option></Select>}
+          toolbar={<>
+            <Select sm style={{ width: 'auto' }} aria-label="LINE" data-testid="line-filter" value={lineF} onChange={(e) => setLineF(e.target.value as '' | LineKind)}>
+              <option value="">ลูกค้าทุกประเภท ({db.customers.length})</option>
+              {(['linked', 'none', 'pending'] as LineKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]} ({lineCount(k)})</option>)}
+            </Select>
+            <Select sm style={{ width: 'auto' }} value={group} onChange={(e) => setGroup(e.target.value)}><option value="">All groups</option><option value="retail">Retail</option><option value="vip">VIP</option><option value="wholesale">Wholesale</option><option value="staff">Staff</option></Select>
+          </>}
           cols={[
             { key: 'n', header: 'Customer', sort: (c) => c.name, render: (c) => <><b>{c.name}</b><div className="sub">{c.code} · {c.phone}</div></> },
+            { key: 'l', header: 'LINE', sort: (c) => kinds[c.id], render: (c) => <LineTag kind={kinds[c.id]} /> },
             { key: 'g', header: 'Group', render: (c) => <Badge tone={c.group === 'wholesale' ? 'info' : c.group === 'vip' ? 'warn' : ''}>{c.group}</Badge> },
             { key: 't', header: 'Tier', hideSm: true, render: (c) => { const t = tierFor(db, spend[c.id] || 0); return <span style={{ color: t.color, fontWeight: 600 }}>{t.name}</span>; } },
             { key: 's', header: 'Lifetime spend', num: true, sort: (c) => spend[c.id] || 0, render: (c) => money0(spend[c.id] || 0) },
@@ -56,15 +69,30 @@ export default function Customers() {
   );
 }
 
-function CustomerForm({ onClose, c }: { onClose: () => void; c?: Customer }) {
+/**
+ * New / edit customer. A new customer is created without LINE (the default), marked as waiting for LINE, or linked to a LINE member right away (the member picker
+ * opens after saving). `lineFixed` = the caller links it itself (LINE members page, "create and link"), so the choice is not shown. `onSaved` gets the new id.
+ */
+export function CustomerForm({ onClose, c, initial, onSaved, lineFixed }: { onClose: () => void; c?: Customer; initial?: { name?: string; phone?: string }; onSaved?: (id: ID) => void; lineFixed?: boolean }) {
   const run = useRun();
   const canCredit = useHas('receivables:approve');
-  const [f, setF] = useState({ name: c?.name ?? '', phone: c?.phone ?? '', email: c?.email ?? '', group: (c?.group ?? 'retail') as Customer['group'], creditLimit: c?.creditLimit ?? 0, creditDays: c?.creditDays ?? 0, address: c?.address ?? '', marketing: c?.consent.marketing ?? false });
+  const line = useLineLinks();
+  const [lineChoice, setLineChoice] = useState<LineKind>('none');
+  const [pickFor, setPickFor] = useState<Customer | null>(null);
+  const afterCreate = (id: ID) => {
+    const made = useStore.getState().db.customers.find((x) => x.id === id);
+    if (!made || lineFixed || lineChoice === 'none' || line.status !== 'ready') { onSaved?.(id); onClose(); return; }
+    if (lineChoice === 'linked') { setPickFor(made); return; }      // the member picker replaces the form; closing it closes both
+    lineApi.setPending(line.device, made, true).then(() => { toast('success', 'บันทึกว่ารอลูกค้าเชื่อม LINE แล้ว'); void line.reload(); }, (e: Error) => toast('error', lineErrText(e.message)));
+    onSaved?.(id); onClose();
+  };
+  const [f, setF] = useState({ name: c?.name ?? initial?.name ?? '', phone: c?.phone ?? initial?.phone ?? '', email: c?.email ?? '', group: (c?.group ?? 'retail') as Customer['group'], creditLimit: c?.creditLimit ?? 0, creditDays: c?.creditDays ?? 0, address: c?.address ?? '', marketing: c?.consent.marketing ?? false });
+  if (pickFor) return <MemberPickerModal customer={pickFor} onClose={() => { onSaved?.(pickFor.id); onClose(); }} />;
   return (
     <Modal title={c ? 'Edit customer' : 'New customer'} onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" onClick={() => run((d, ctx) => {
       if (c) { updateCustomer(d, ctx, c.id, { name: f.name, phone: f.phone, email: f.email, group: f.group, creditLimit: f.creditLimit, creditDays: f.creditDays, address: f.address, consent: { ...c.consent, marketing: f.marketing, at: f.marketing !== c.consent.marketing ? ctx.now : c.consent.at } }); return c.id; }
       return addCustomer(d, ctx, { ...f });
-    }, { ok: c ? 'Customer updated' : 'Customer created', onOk: onClose })}><Tx>Save</Tx></Button></>}>
+    }, { ok: c ? 'Customer updated' : 'Customer created', onOk: (id) => (c ? onClose() : afterCreate(id)) })}><Tx>Save</Tx></Button></>}>
       <div className="form-grid">
         <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Phone"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
@@ -74,6 +102,12 @@ function CustomerForm({ onClose, c }: { onClose: () => void; c?: Customer }) {
         <Field label="Credit terms (days)"><NumInput value={f.creditDays} disabled={!canCredit} onChange={(n) => setF({ ...f, creditDays: n || 0 })} /></Field>
         <Field label="Address" full><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
         <div className="full"><Check checked={f.marketing} onChange={(v) => setF({ ...f, marketing: v })}><Tx>Customer consents to marketing messages (recorded with a timestamp)</Tx></Check></div>
+        {!c && !lineFixed && line.status === 'ready' && (
+          <Field full label="บัญชี LINE ของลูกค้า" hint={lineChoice === 'linked' ? 'หลังบันทึก จะให้เลือกสมาชิก LINE ที่จะเชื่อม' : lineChoice === 'pending' ? 'ลูกค้าจะเพิ่ม LINE ของร้านภายหลัง เชื่อมได้ทุกเมื่อจากหน้าลูกค้า' : 'ลูกค้าซื้อขาย ชำระเงิน และติดหนี้ได้ตามปกติโดยไม่ต้องมี LINE'}>
+            <Seg<LineKind> label="บัญชี LINE ของลูกค้า" value={lineChoice} onChange={setLineChoice}
+              options={[{ v: 'none', label: KIND_LABEL.none }, { v: 'pending', label: KIND_LABEL.pending }, { v: 'linked', label: 'เชื่อมสมาชิก LINE เลย' }]} />
+          </Field>
+        )}
       </div>
     </Modal>
   );
@@ -113,6 +147,7 @@ export function CustomerDrawer({ id, onClose }: { id: ID; onClose: () => void })
               <div className="grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, textAlign: 'center' }}>{['Current', '1–30', '31–60', '61–90', '90+'].map((l, i) => <div key={l}><div className="muted" style={{ fontSize: 11.5 }}>{l}</div><b className={i > 1 && aging[i] > 0 ? 'bad' : ''}>{money0(aging[i])}</b></div>)}</div>
             </Card>
           )}
+          <CustomerLineSection c={c} />
           <ProductsSeen c={c} />
           <Card title="Contact & consent">
             <div className="col gap-6">
@@ -120,7 +155,6 @@ export function CustomerDrawer({ id, onClose }: { id: ID; onClose: () => void })
               {c.email && <div className="row gap-6"><Mail size={14} /> {c.email}</div>}
               {c.address && <div className="muted">{c.address}</div>}
               <div className="row gap-6"><ShieldCheck size={14} />{' '}<Tx>PDPA consent recorded</Tx>{' '}{dateFmt(c.consent.at)}{' '}<Tx>· marketing:</Tx>{' '}<Badge tone={c.consent.marketing ? 'good' : ''}>{c.consent.marketing ? <Tx>{'opted in'}</Tx> : <Tx>{'not opted in'}</Tx>}</Badge></div>
-              {c.lineUserId && <div className="muted mono"><Tx>LINE</Tx>{' '}{c.lineUserId}</div>}
             </div>
           </Card>
         </div>
