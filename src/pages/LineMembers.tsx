@@ -2,39 +2,63 @@
 // back office which still runs on the local demo store. Reading is allowed to ADMIN/SUPER_ADMIN by RLS;
 // disabling/enabling a member is enforced server-side as SUPER_ADMIN-only (protect_profile_columns trigger). Giving or taking back back-office access (the ADMIN role) is a SUPER_ADMIN-only
 // database function that also writes the audit log (line_member_set_access, src/lib/lineMemberAccess.ts).
-import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+// The customer each member is tied to (docs/customer-line-links.md): customer_line_overview (every device), linked / changed / unlinked through the database functions.
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { RefreshCw, Link2, Link2Off, History } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { toast } from '../domain/store';
-import { Badge, Banner, Button, Card, DataTable, PageHead, useConfirm } from '../ui/kit';
+import { toast, useStore } from '../domain/store';
+import { Badge, Banner, Button, Card, DataTable, Drawer, PageHead, Select, useConfirm, useHas } from '../ui/kit';
 import { dateTimeFmt } from '../lib/util';
 import type { ProfileRole } from '../auth/AuthProvider';
 import { accessAction, accessMissing, ROLE_LABEL } from '../lib/lineMemberAccess';
 import { useVisibility } from '../lib/memberVisibility';
 import { VisibilityTags } from '../ui/VisibilityTags';
+import { CustomerPickerModal, MemberAvatar, RelHistory, refreshLine, useLineLinks } from '../ui/CustomerLine';
+import { fmtPhone, lineApi, lineErrText, lineMissing, maskLineId, memberNo, type LineMember, type LineRel } from '../lib/customerLine';
+import { CustomerForm } from './Customers';
 
-interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole }
+interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole; line_user_id?: string | null }
+type LinkFilter = '' | 'linked' | 'unlinked';
 
-const fmtPhone = (p: string | null) => (p ? p.replace(/^(\d{3})(\d{3})(\d{3,4})$/, '$1-$2-$3') : '—');
+const asLineMember = (m: Member): LineMember => ({ id: m.id, display_name: m.display_name, phone: m.phone, line_user_id: m.line_user_id ?? null, status: m.status, role: m.role, created_at: m.created_at });
 
 export default function LineMembers() {
   const { profile } = useAuth();
   const confirm = useConfirm();
+  const [sp, setSp] = useSearchParams();
   const [rows, setRows] = useState<Member[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const isSuper = profile?.role === 'SUPER_ADMIN';
   const { vis, reload: loadVis } = useVisibility();
+  const { device, staff } = useLineLinks();
+  const canLink = useHas('customers:edit') && staff;
+  const [links, setLinks] = useState<Record<string, LineRel> | null>(null);
+  const [linkErr, setLinkErr] = useState<{ missing: boolean; text: string } | null>(null);
+  const [filter, setFilter] = useState<LinkFilter>('');
+  const [picking, setPicking] = useState<Member | null>(null);
+  const [creating, setCreating] = useState<Member | null>(null);
+  const openId = sp.get('m');
 
+  const loadLinks = async () => {
+    if (!staff) return;
+    try {
+      await refreshLine();                    // this device's cards first: the names kept for them follow the Customers page
+      const ov = await lineApi.overview();
+      setLinks(Object.fromEntries(ov.filter((r) => r.status === 'linked' && r.member).map((r) => [r.member!.id, r]))); setLinkErr(null);
+    } catch (e) { const m = (e as Error).message; setLinks(null); setLinkErr({ missing: lineMissing(m), text: lineErrText(m) }); }
+  };
   const load = async () => {
     setErr(null);
     const { data, error } = await supabase.from('profiles')
-      .select('id, display_name, phone, status, created_at, pdpa_consent_at, role')
+      .select('id, display_name, phone, status, created_at, pdpa_consent_at, role, line_user_id')
       .not('line_user_id', 'is', null)
       .order('created_at', { ascending: false });
     if (error) setErr(error.message); else setRows((data ?? []) as Member[]);
   };
   useEffect(() => { void load(); }, []);
+  useEffect(() => { void loadLinks(); }, [staff]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setStatus = async (m: Member, status: Member['status']) => {
     if (status === 'disabled') {
@@ -63,33 +87,76 @@ export default function LineMembers() {
     void load();
   };
 
+  const unlink = async (m: Member, rel: LineRel) => {
+    const r = await confirm({
+      title: `ยกเลิกการเชื่อม ${m.display_name ?? 'สมาชิก'} กับ ${rel.local_name ?? 'ลูกค้า'}?`,
+      body: 'ยกเลิกเฉพาะการเชื่อมเท่านั้น ข้อมูลลูกค้า ออเดอร์ ยอดค้าง แต้ม และบัญชี LINE ยังอยู่ครบ ประวัติการเชื่อมถูกเก็บไว้ เชื่อมใหม่ได้ทุกเมื่อ',
+      confirmLabel: 'ยกเลิกการเชื่อม', danger: true, reason: 'เหตุผล (ไม่บังคับ บันทึกไว้ในประวัติ)', reasonOptional: true,
+    });
+    if (!r.ok) return;
+    try { await lineApi.end(rel.id, r.reason.trim() || null); toast('success', 'ยกเลิกการเชื่อมแล้ว'); await loadLinks(); }
+    catch (e) { toast('error', lineErrText((e as Error).message)); }
+  };
+
+  // "create a new customer and link": the customer form, then the link (a member already linked elsewhere is moved only after a confirmation)
+  const linkNew = async (m: Member, customerId: string) => {
+    const c = useStore.getState().db.customers.find((x) => x.id === customerId);     // just saved: read the store, not this render's copy
+    if (!c) return;
+    const cur = links?.[m.id];
+    let move = false;
+    if (cur) {
+      const r = await confirm({ title: `ย้าย ${m.display_name ?? 'สมาชิก'} มาเชื่อมกับ ${c.name}?`, body: `ตอนนี้เชื่อมกับ ${cur.local_name ?? 'ลูกค้าอื่น'} อยู่ ลูกค้ารายนั้นจะกลายเป็นลูกค้าที่ไม่มี LINE ข้อมูลทั้งหมดยังอยู่ครบ`, confirmLabel: 'ยืนยันการเปลี่ยน', danger: true });
+      if (!r.ok) { toast('info', `สร้างลูกค้า ${c.name} แล้ว แต่ยังไม่ได้เชื่อม LINE`); return; }
+      move = true;
+    }
+    try { await lineApi.link(device, c, m.id, move); toast('success', `สร้างลูกค้า ${c.name} และเชื่อมกับ LINE แล้ว`); await loadLinks(); }
+    catch (e) { toast('error', `สร้างลูกค้า ${c.name} แล้ว แต่เชื่อม LINE ไม่สำเร็จ: ${lineErrText((e as Error).message)}`); }
+  };
+
+  const shown = useMemo(() => (rows ?? []).filter((r) => !filter || !links || (filter === 'linked' ? !!links[r.id] : !links[r.id])), [rows, links, filter]);
   const active = rows?.filter((r) => r.status === 'active').length ?? 0;
-  const staff = rows?.filter((r) => r.role !== 'USER').length ?? 0;
+  const staffCount = rows?.filter((r) => r.role !== 'USER').length ?? 0;
+  const linkedCount = links && rows ? rows.filter((r) => links[r.id]).length : null;
+  const open = openId ? rows?.find((r) => r.id === openId) : undefined;
+  const reloadAll = () => { void load(); void loadVis(); void loadLinks(); };
+
   return (
     <>
-      <PageHead title="สมาชิก LINE" desc="ลูกค้าที่สมัครผ่าน LINE (ข้อมูลจริงจากฐานข้อมูลกลาง)"
-        actions={<Button onClick={() => { void load(); void loadVis(); }}><RefreshCw size={15} /> รีเฟรช</Button>} />
+      <PageHead title="สมาชิก LINE" desc="ลูกค้าที่สมัครผ่าน LINE (ข้อมูลจริงจากฐานข้อมูลกลาง) และลูกค้าในระบบที่เชื่อมกับแต่ละคน"
+        actions={<Button onClick={reloadAll}><RefreshCw size={15} /> รีเฟรช</Button>} />
       {err && <Banner tone="bad">{err}</Banner>}
+      {linkErr && <Banner tone={linkErr.missing ? 'warn' : 'bad'}>{linkErr.text}</Banner>}
       {isSuper && <Banner tone="info">ปุ่ม "ให้สิทธิ์หลังบ้าน" ให้บัญชี LINE ของคนนั้นเข้าหลังบ้านได้จากลิงก์เดียวกับที่ลูกค้าใช้ (เฉพาะ SUPER_ADMIN เห็นปุ่มนี้ ทุกครั้งที่ให้หรือถอนสิทธิ์มีบันทึกไว้ในประวัติ)</Banner>}
-      <Card title={rows ? `${rows.length} คน · ใช้งาน ${active} · มีสิทธิ์หลังบ้าน ${staff}` : 'กำลังโหลด…'}>
+      <Card title={rows ? `${rows.length} คน · ใช้งาน ${active} · มีสิทธิ์หลังบ้าน ${staffCount}${linkedCount != null ? ` · เชื่อมกับลูกค้าแล้ว ${linkedCount}` : ''}` : 'กำลังโหลด…'}>
         <DataTable<Member>
-          rows={rows ?? []}
+          rows={shown}
           rowKey={(r) => r.id}
-          search={(r) => `${r.display_name ?? ''} ${r.phone ?? ''}`}
+          onRow={(r) => setSp({ m: r.id })}
+          search={(r) => `${r.display_name ?? ''} ${r.phone ?? ''} ${r.line_user_id ?? ''} ${memberNo(r.id)} ${links?.[r.id]?.local_name ?? ''} ${links?.[r.id]?.local_code ?? ''}`}
           initialSort={{ key: 'joined', dir: 'desc' }}
-          empty={rows ? 'ยังไม่มีสมาชิก' : 'กำลังโหลด…'}
+          empty={rows ? (filter ? 'ไม่มีสมาชิกในตัวกรองนี้' : 'ยังไม่มีสมาชิก') : 'กำลังโหลด…'}
+          toolbar={links ? (
+            <Select sm style={{ width: 'auto' }} aria-label="การเชื่อมกับลูกค้า" data-testid="member-link-filter" value={filter} onChange={(e) => setFilter(e.target.value as LinkFilter)}>
+              <option value="">สมาชิกทั้งหมด</option><option value="linked">เชื่อมกับลูกค้าแล้ว</option><option value="unlinked">ยังไม่เชื่อมกับลูกค้า</option>
+            </Select>
+          ) : undefined}
           cols={[
             { key: 'name', header: 'ชื่อ', render: (r) => <b>{r.display_name ?? '—'}</b>, sort: (r) => r.display_name ?? '' },
             { key: 'phone', header: 'เบอร์โทร', render: (r) => <span className="mono">{fmtPhone(r.phone)}</span>, sort: (r) => r.phone ?? '' },
+            ...(links ? [{ key: 'cust', header: 'ลูกค้าที่เชื่อม', sort: (r: Member) => links[r.id]?.local_name ?? '', render: (r: Member) => {
+              const l = links[r.id];
+              if (!l) return <span className="row gap-6"><Badge>ยังไม่เชื่อม</Badge>{canLink && r.status === 'active' && <Button size="sm" data-testid="member-link" onClick={(e) => { e.stopPropagation(); setPicking(r); }}><Link2 size={13} /> เชื่อมลูกค้า</Button>}</span>;
+              return <div data-testid="member-customer"><Badge tone="good" dot>เชื่อมแล้ว</Badge> <b>{l.local_name ?? '—'}</b><div className="sub">{l.local_code ?? ''}{l.device_id !== device ? ' · บันทึกจากเครื่องอื่น' : ''}</div></div>;
+            } }] : []),
             { key: 'joined', header: 'สมัครเมื่อ', render: (r) => dateTimeFmt(r.created_at), sort: (r) => r.created_at, hideSm: true },
             { key: 'pdpa', header: 'PDPA', render: (r) => (r.pdpa_consent_at ? <Badge tone="good">ยินยอม</Badge> : <Badge tone="warn">ยังไม่กรอกข้อมูล</Badge>), hideSm: true },
             { key: 'role', header: 'สิทธิ์', render: (r) => (r.role === 'USER' ? <span className="muted">{ROLE_LABEL.USER}</span> : <Badge tone={r.role === 'SUPER_ADMIN' ? 'info' : 'good'}>{ROLE_LABEL[r.role]}</Badge>), sort: (r) => r.role },
-            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /> }] : []),
+            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <span onClick={(e) => e.stopPropagation()}><VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /></span> }] : []),
             { key: 'status', header: 'สถานะ', render: (r) => (r.status === 'active' ? <Badge tone="good" dot>ใช้งาน</Badge> : <Badge tone="bad" dot>ปิดบัญชี</Badge>), sort: (r) => r.status },
             ...(isSuper ? [{ key: 'act', header: 'จัดการ', right: true, render: (r: Member) => {
               const a = accessAction(r, profile);
               return (
-                <span className="row gap-6" style={{ justifyContent: 'flex-end' }}>
+                <span className="row gap-6" style={{ justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
                   {a === 'grant' && <Button size="sm" variant="primary" data-testid="grant-access" onClick={() => void setAccess(r, true)}>ให้สิทธิ์หลังบ้าน</Button>}
                   {a === 'revoke' && <Button size="sm" variant="danger" data-testid="revoke-access" onClick={() => void setAccess(r, false)}>ถอนสิทธิ์หลังบ้าน</Button>}
                   {r.role !== 'SUPER_ADMIN' && (r.status === 'active'
@@ -101,6 +168,59 @@ export default function LineMembers() {
           ]}
         />
       </Card>
+      {open && <MemberDrawer m={open} rel={links?.[open.id]} linksReady={!!links} canLink={canLink} device={device} onClose={() => setSp({})}
+        onLink={() => setPicking(open)} onUnlink={(rel) => void unlink(open, rel)} />}
+      {picking && <CustomerPickerModal member={asLineMember(picking)} current={links?.[picking.id]} onClose={() => { setPicking(null); void loadLinks(); }}
+        onCreate={() => { setCreating(picking); setPicking(null); }} />}
+      {creating && <CustomerForm lineFixed initial={{ name: creating.display_name ?? '', phone: creating.phone ?? '' }} onClose={() => setCreating(null)}
+        onSaved={(id) => void linkNew(creating, id)} />}
     </>
+  );
+}
+
+/** One member: the LINE account, the customer tied to it, what can be done, and the history of the relationship. */
+function MemberDrawer({ m, rel, linksReady, canLink, device, onClose, onLink, onUnlink }: {
+  m: Member; rel?: LineRel; linksReady: boolean; canLink: boolean; device: string; onClose: () => void; onLink: () => void; onUnlink: (rel: LineRel) => void;
+}) {
+  const [hist, setHist] = useState<LineRel[] | null>(null);
+  useEffect(() => { setHist(null); }, [m.id, rel?.id]);
+  const showHistory = async () => { try { setHist(await lineApi.history({ member: m.id })); } catch (e) { toast('error', lineErrText((e as Error).message)); } };
+  const here = rel && rel.device_id === device;
+  return (
+    <Drawer title={m.display_name ?? 'สมาชิก LINE'} sub={`รหัสสมาชิก ${memberNo(m.id)}`} onClose={onClose}>
+      <div className="col gap-16" data-testid="member-drawer">
+        <Card title="บัญชี LINE">
+          <div className="row gap-12" style={{ alignItems: 'flex-start' }}>
+            <MemberAvatar m={m} size={52} />
+            <div className="col gap-4">
+              <div className="row gap-6 wrap"><b>{m.display_name ?? '—'}</b>{m.status === 'active' ? <Badge tone="good" dot>ใช้งาน</Badge> : <Badge tone="bad" dot>ปิดบัญชี</Badge>}</div>
+              <div className="muted">เบอร์ <span className="mono">{fmtPhone(m.phone)}</span> · รหัสสมาชิก <span className="mono">{memberNo(m.id)}</span></div>
+              <div className="muted mono" style={{ fontSize: 12 }} title="LINE User ID">LINE ID {maskLineId(m.line_user_id)}</div>
+              <div className="muted" style={{ fontSize: 12 }}>สมัครเมื่อ {dateTimeFmt(m.created_at)} · {ROLE_LABEL[m.role]}</div>
+            </div>
+          </div>
+        </Card>
+        {linksReady && (
+          <Card title="ลูกค้าที่เชื่อม">
+            <div className="col gap-10">
+              {rel ? (
+                <>
+                  <div><b>{rel.local_name ?? '—'}</b> <span className="muted">{rel.local_code ?? ''}</span>{rel.local_phone && <div className="muted">เบอร์ในระบบลูกค้า {fmtPhone(rel.local_phone)}</div>}</div>
+                  <div className="muted" style={{ fontSize: 12.5 }}>เชื่อมเมื่อ {dateTimeFmt(rel.linked_at)}{rel.linked_by_name ? ` โดย ${rel.linked_by_name}` : ''}{here ? '' : ' · ลูกค้ารายนี้บันทึกไว้ในเครื่องอื่น'}</div>
+                </>
+              ) : <div className="muted">สมาชิกคนนี้ยังไม่ได้เชื่อมกับลูกค้าในระบบ</div>}
+              <div className="row gap-6 wrap">
+                {rel && here && <Link to={`/customers?c=${rel.local_id}`}><Button size="sm">ดูข้อมูลลูกค้า</Button></Link>}
+                {canLink && m.status === 'active' && <Button size="sm" variant={rel ? undefined : 'primary'} data-testid="drawer-link" onClick={onLink}><Link2 size={14} /> {rel ? 'เปลี่ยนลูกค้า' : 'เชื่อมกับลูกค้า'}</Button>}
+                {canLink && rel && <Button size="sm" variant="danger" data-testid="drawer-unlink" onClick={() => onUnlink(rel)}><Link2Off size={14} /> ยกเลิกการเชื่อม</Button>}
+                <Button size="sm" variant="ghost" onClick={() => void showHistory()}><History size={14} /> ประวัติ</Button>
+              </div>
+              {m.status !== 'active' && <div className="muted" style={{ fontSize: 12.5 }}>บัญชีนี้ถูกปิดอยู่ ต้องเปิดบัญชีก่อนจึงจะเชื่อมกับลูกค้าได้</div>}
+              {hist && <RelHistory rows={hist} what="member" />}
+            </div>
+          </Card>
+        )}
+      </div>
+    </Drawer>
   );
 }

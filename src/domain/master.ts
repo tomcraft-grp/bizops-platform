@@ -32,6 +32,19 @@ export function linkLineMember(d: DB, ctx: Ctx, m: { lineUserId: string; name?: 
   Object.assign(d.customers.find((x) => x.id === id)!, { lineUserId: m.lineUserId, phone });
   return id;
 }
+/**
+ * Keep the LINE id on customer cards in step with the server's customer / LINE relationships (lib/customerLine.ts mirrorChanges): {customerId: lineUserId | null}.
+ * One LINE id is on one card only, as on the server. Orders, points and balances are not touched.
+ */
+export function setCustomerLineIds(d: DB, ctx: Ctx, changes: Record<ID, string | null>) {
+  for (const [id, line] of Object.entries(changes)) {
+    const c = d.customers.find((x) => x.id === id);
+    if (!c || (c.lineUserId ?? null) === line) continue;
+    if (line) for (const o of d.customers) if (o.id !== id && o.lineUserId === line) { delete o.lineUserId; audit(d, ctx, 'customer.line_unlink', 'customer', o.id, `${o.name}: LINE moved to ${c.name}`); }
+    if (line) c.lineUserId = line; else delete c.lineUserId;
+    audit(d, ctx, line ? 'customer.line_link' : 'customer.line_unlink', 'customer', id, line ? `${c.name}: linked to a LINE member` : `${c.name}: LINE unlinked`);
+  }
+}
 export function updateCustomer(d: DB, ctx: Ctx, id: ID, patch: Partial<Customer>) {
   const c = d.customers.find((x) => x.id === id) || fail('NOT_FOUND', 'Customer not found');
   if (patch.phone && patch.phone !== c.phone && d.customers.some((x) => x.phone === patch.phone && x.id !== id)) fail('DUPLICATE', 'Another customer already uses this phone number');
