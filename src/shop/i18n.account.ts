@@ -8,3 +8,19 @@ export const ACCOUNT_D = {
   'mf.noName': ['กรุณากรอกชื่อ', 'Please enter your name'], 'mf.badPhone': ['กรุณากรอกเบอร์โทรให้ถูกต้อง เช่น 0812345678', 'Please enter a valid phone number, e.g. 0812345678'],
   'mf.noConsent': ['กรุณายอมรับนโยบายข้อมูลส่วนบุคคล', 'Please accept the personal data policy'], 'mf.failed': ['บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง', 'Could not save. Please try again.'],
 } as const;
+
+// Waiting for the shop's approval, and the password of an e-mail member (docs/multichannel.md).
+export const ACCESS_D = {
+  'wt.title': ['รอร้านอนุมัติบัญชีของคุณ', 'Waiting for the shop to approve your account'],
+  'wt.text': ['ร้านจะตรวจสอบและเปิดให้คุณดูสินค้าและสั่งซื้อได้เร็วๆ นี้ เมื่อร้านอนุมัติแล้ว กด "ตรวจสอบอีกครั้ง" หรือเปิดแอปใหม่', 'The shop will check your account and let you see the products and order soon. Once approved, tap "Check again" or open the app again.'],
+  'wt.refusedTitle': ['บัญชีนี้ยังใช้งานไม่ได้', 'This account cannot be used yet'],
+  'wt.refused': ['ร้านยังไม่อนุมัติบัญชีนี้ กรุณาติดต่อร้าน', 'The shop has not approved this account. Please contact the shop.'],
+  'wt.check': ['ตรวจสอบอีกครั้ง', 'Check again'], 'wt.signOut': ['ออกจากระบบ', 'Sign out'],
+  'pw.title': ['ตั้งรหัสผ่านใหม่', 'Choose a new password'],
+  'pw.forced': ['ร้านตั้งรหัสผ่านชั่วคราวให้คุณ กรุณาตั้งรหัสผ่านใหม่ก่อนใช้งาน', 'The shop gave you a temporary password. Please choose a new one before you continue.'],
+  'pw.change': ['เปลี่ยนรหัสผ่าน', 'Change password'], 'pw.new': ['รหัสผ่านใหม่', 'New password'], 'pw.confirm': ['ยืนยันรหัสผ่านใหม่', 'Confirm the new password'],
+  'pw.save': ['บันทึกรหัสผ่าน', 'Save password'], 'pw.mismatch': ['รหัสผ่านทั้งสองช่องไม่ตรงกัน', 'The two passwords are not the same'],
+  'pw.done': ['เปลี่ยนรหัสผ่านแล้ว', 'Password changed'],
+  'pw.reauth': ['กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่ ก่อนเปลี่ยนรหัสผ่าน', 'Please sign out and sign in again before changing the password'],
+  'pw.failed': ['เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองอีกครั้ง', 'Could not change the password. Please try again.'],
+} as const;

@@ -20,8 +20,22 @@ export class FakeAccounts {
   installed = true;
   mustChange = false;
   passwordChanges: string[] = [];
+  /** what shop_member_channels answers (profile id -> where they came from) */
+  channels: Record<string, Record<string, unknown>> = {};
+  /** shop_admin_order_source per order id */
+  orderSources: Record<string, { source: string; campaign: string | null }> = {};
+  accessCalls: { p_profile: unknown; p_access: unknown; p_categories: unknown; p_reason: unknown }[] = [];
   constructor(shop: FakeShop) { this.shop = shop; }
 
+  private staffOnly() { if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') throw new Error('You are not allowed to see members'); }
+  /** POST functions/v1/customer-admin {action:'reset_password', profile_id} */
+  admin(body: Record<string, unknown>): { status: number; body: unknown } {
+    if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') return { status: 403, body: { code: 'not_allowed' } };
+    const m = this.shop.members.find((x) => x.id === body.profile_id) as { line_user_id?: string | null; role: string } | undefined;
+    if (!m) return { status: 404, body: { code: 'not_found' } };
+    if (m.role !== 'USER' || m.line_user_id) return { status: 400, body: { code: 'not_email_account' } };
+    return { status: 200, body: { temp_password: 'Tmp4Ab7Cd9' } };
+  }
   add(email: string, password: string) { this.accounts.push({ email: email.toLowerCase(), password }); }
 
   signup(body: unknown): { status: number; body: unknown } {
@@ -56,6 +70,22 @@ export class FakeAccounts {
       case 'shop_note_visit': if (!this.installed) gone(); this.visits.push(a); return { visit_id: `v-${this.visits.length}` };
       case 'shop_must_change_password': if (!this.installed) gone(); return this.mustChange;
       case 'shop_password_changed': if (!this.installed) gone(); this.mustChange = false; return null;
+      case 'shop_member_channels': if (!this.installed) gone(); this.staffOnly(); return this.channels;
+      case 'shop_admin_order_source': if (!this.installed) gone(); this.staffOnly(); return this.orderSources[String(a.p_order)] ?? null;
+      case 'shop_member_set_access': {
+        if (!this.installed) gone();
+        if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') throw new Error('Only an ADMIN or SUPER_ADMIN can approve members');
+        const access = String(a.p_access);
+        if (!['pending', 'approved', 'refused'].includes(access)) throw new Error('BAD_VALUE');
+        if (access === 'refused' && !String(a.p_reason ?? '').trim()) throw new Error('REASON_REQUIRED');
+        const m = this.shop.members.find((x) => x.id === a.p_profile) as (FakeShop['members'][number] & { shop_access?: string }) | undefined;
+        if (!m) throw new Error('NOT_FOUND');
+        this.accessCalls.push({ p_profile: a.p_profile, p_access: a.p_access, p_categories: a.p_categories ?? null, p_reason: a.p_reason ?? null });
+        const becomes = access === 'approved' && m.shop_access !== 'approved';
+        if (becomes && this.shop.visibility) { const c = (a.p_categories as string[] | null) ?? []; if (c.length) this.shop.visibility.members[m.id] = c; else delete this.shop.visibility.members[m.id]; }
+        const changed = m.shop_access !== access; m.shop_access = access;
+        return { changed, access, categories: this.shop.visibility?.members[m.id] ?? [] };
+      }
       default: return NOT_HANDLED;
     }
   }

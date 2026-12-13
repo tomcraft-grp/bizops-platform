@@ -31,6 +31,9 @@ import { useCheckoutDraft } from '../shop/checkoutDraft';
 import { useT } from '../shop/i18n';
 import { ShopHost, useShopNav, useTabRoot } from '../shop/nav';
 import { clearShopCache } from '../shop/api';
+import { accessOf, Waiting } from '../shop/Waiting';
+import { ChangePassword } from '../shop/ChangePassword';
+import { currentEntry, takePendingTarget, visitorKey } from '../lib/channel';
 
 type Tab = TabKey;
 /** One size and one line weight for every tab icon (shop.css thickens and fills the open tab's). */
@@ -58,6 +61,26 @@ export default function CustomerApp() {
   const lineId = lineMeta?.line_user_id;
   const isStaff = profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN';
   const needsSignup = !!lineId && !!profile && (!profile.phone || !profile.pdpa_consent_at);
+  // a new member waits until staff approve them (the database shows them no product; this only explains it)
+  const access = accessOf(profile);
+  const waiting = !!profile && !needsSignup && access !== 'approved';
+  // an e-mail member (no LINE) has a password; after a staff reset it must be replaced before anything else
+  const emailAccount = !!uid && !lineId && !!profile && !profile.line_user_id && !isStaff;
+  const [mustChange, setMustChange] = useState(false);
+  useEffect(() => {
+    if (!emailAccount) { setMustChange(false); return; }
+    supabase.rpc('shop_must_change_password').then(({ data }) => setMustChange(data === true), () => setMustChange(false));
+  }, [emailAccount, uid]);
+  // where this visit came from (src/lib/channel.ts): written once per visit; an old database without the function is simply skipped
+  useEffect(() => {
+    if (!uid) return;
+    const { first, visit } = currentEntry();
+    if (!visit) return;
+    const key = `${uid}|${visit.at}`;
+    try { if (sessionStorage.getItem('tc.visit.noted') === key) return; sessionStorage.setItem('tc.visit.noted', key); } catch { /* note it anyway */ }
+    void supabase.rpc('shop_note_visit', { p_visitor: visitorKey(), p_source: visit.source, p_campaign: visit.campaign, p_referrer: visit.referrer, p_landing: visit.landing,
+      p_first: first ? { source: first.source, campaign: first.campaign, referrer: first.referrer, landing: first.landing, at: first.at } : null }).then(() => undefined, () => undefined);
+  }, [uid]);
   // a person's own cart, draft and product answers (which groups they may see): nothing of the previous account on this phone is kept
   const wasUid = useRef(uid);
   useEffect(() => { useCart.getState().hydrate(uid); useCheckoutDraft.getState().hydrate(uid); if (wasUid.current !== uid) { wasUid.current = uid; clearShopCache(); } }, [uid]);
@@ -106,6 +129,14 @@ export default function CustomerApp() {
     goTab(target);
   };
   const host = useMemo(() => ({ goTab: (x: string) => goTab(x) }), [goTab]);
+  // a link to a product or a category (…&p=<SKU> / &c=<category>): opened once the member may shop (after the member form, a forced password change and approval)
+  const ready = !!me && !needsSignup && !waiting && !mustChange;
+  useEffect(() => {
+    if (!ready) return;
+    const target = takePendingTarget();
+    if (target.product) { useShopNav.getState().openProduct(target.product); goTab('shop'); }
+    else if (target.category) { useShopNav.getState().setCatalog({ category: target.category }); goTab('shop'); }
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   // another tab or page starts at its top (the content area is one scrolling box shared by all of them)
   useLayoutEffect(() => { if (bodyEl) bodyEl.scrollTop = 0; }, [tab, custom, bodyEl]);
   const tapTab = (k: Tab) => { if (k === tab && !custom) { useShopNav.getState().toRoot(k); bodyEl?.scrollTo({ top: 0 }); } setCustom(null); setTab(k); };
@@ -118,7 +149,7 @@ export default function CustomerApp() {
       case 'payCore': return <OrdersCore />;
       case 'rewardsCore': return <RewardsTab id={id} />;
       case 'eventsCore': return <EventsTab id={id} />;
-      case 'profileCore': return <ProfileCore showFeedback={!!lineId} lastArea={lastArea} notes={fbNotes} />;
+      case 'profileCore': return <ProfileCore showFeedback={!!lineId} lastArea={lastArea} notes={fbNotes} password={emailAccount} />;
     }
   };
 
@@ -137,7 +168,10 @@ export default function CustomerApp() {
             {cfg ? <BrandHeader config={cfg} go={(x) => go(x)} /> : <ShopHeader />}
             {layout?.preview && <div style={{ background: 'var(--warn-soft)', color: 'var(--warn-text)', fontSize: 12, padding: '6px 12px' }}>Preview of layout v{layout.versionNo} ({layout.status}) — customers do not see this yet.</div>}
             {customPage && me && !needsSignup && <div className="ca-backbar"><button type="button" className="ca-hicon" onClick={() => setCustom(null)} aria-label="Back"><ArrowLeft size={16} /></button><b>{customPage.title}</b></div>}
-            {needsSignup ? <div className="phone-body"><MemberForm mode="signup" /></div> : !me ? <div className="phone-body center"><div className="spinner" /></div> : (
+            {needsSignup ? <div className="phone-body"><MemberForm mode="signup" /></div>
+              : mustChange ? <div className="phone-body"><div className="sp-page"><ChangePassword forced onDone={() => setMustChange(false)} /></div></div>
+              : waiting ? <div className="phone-body"><Waiting access={access === 'refused' ? 'refused' : 'pending'}><MemberForm mode="edit" /></Waiting></div>
+              : !me ? <div className="phone-body center"><div className="spinner" /></div> : (
               <>
                 <div className="phone-body" role="region" aria-label="Customer app content" tabIndex={0} ref={setBodyEl}>
                   <PaymentNotices key={uid ?? ''} />
@@ -174,7 +208,9 @@ export default function CustomerApp() {
 }
 
 /** The Account tab: summary + shortcuts, the member's own details, and (LINE members) the feedback centre. */
-function ProfileCore({ showFeedback, lastArea, notes }: { showFeedback: boolean; lastArea: string; notes: ReturnType<typeof useFeedbackNotifications> }) {
+function ProfileCore({ showFeedback, lastArea, notes, password }: { showFeedback: boolean; lastArea: string; notes: ReturnType<typeof useFeedbackNotifications>; password?: boolean }) {
+  const t = useT();
+  const [pwOpen, setPwOpen] = useState(false);
   // the wallet opens from the account card, or from "Add money" elsewhere (peek for the first render, consume in an effect: StrictMode-safe)
   const [inWallet, setInWallet] = useState(() => useShopNav.getState().pendingWallet);
   const pending = useShopNav((s) => s.pendingWallet);
@@ -189,6 +225,12 @@ function ProfileCore({ showFeedback, lastArea, notes }: { showFeedback: boolean;
     <>
       <AccountSummary onOpenWallet={() => setInWallet(true)} />
       <div className="sp-panel"><MemberForm mode="edit" /></div>
+      {password && (
+        <div className="sp-panel col gap-12">
+          <Button type="button" onClick={() => setPwOpen((o) => !o)} aria-expanded={pwOpen}>{t('pw.change')}</Button>
+          {pwOpen && <ChangePassword />}
+        </div>
+      )}
       {showFeedback && <div className="sp-panel" ref={help} data-testid="help-center"><FeedbackCenter fromArea={lastArea} notes={notes} /></div>}
     </>
   );

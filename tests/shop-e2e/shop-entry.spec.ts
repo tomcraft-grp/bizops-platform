@@ -40,7 +40,7 @@ test('signing up makes the account, signs in and opens the customer app; the pas
   await expect(page).toHaveURL(/#\/app/);
   const sent = fake.invokes.find((i) => i.name === 'customer-signup')!.body;
   expect(sent).toEqual({ name: 'มานี มีนา', email: 'manee@mail.test', phone: '0891234567', password: 'tomcraft99', consent: true });
-  expect(fake.acc.attempts).toContainEqual({ email: 'manee@mail.test', success: true });
+  await expect.poll(() => fake.acc.attempts).toContainEqual({ email: 'manee@mail.test', success: true });          // recorded without waiting for it
 });
 
 test('an e-mail that already has an account goes to signing in, with the e-mail filled in', async ({ page }) => {
@@ -88,7 +88,7 @@ test('signing in: a wrong password gives one plain message, the right one opens 
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill('tomcraft99');
   await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click();
   await expect(page).toHaveURL(/#\/app/);
-  expect(fake.acc.attempts).toEqual([{ email: 'manee@mail.test', success: false }, { email: 'manee@mail.test', success: true }]);
+  await expect.poll(() => fake.acc.attempts).toEqual([{ email: 'manee@mail.test', success: false }, { email: 'manee@mail.test', success: true }]);
 });
 
 test('after 5 wrong passwords the e-mail waits 15 minutes', async ({ page }) => {

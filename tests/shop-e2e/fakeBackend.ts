@@ -487,7 +487,17 @@ export class FakeShop {
       if (p === '/auth/v1/user') return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.profile.email, user_metadata: this.userMeta, app_metadata: {} });
       if (p.startsWith('/auth/v1/')) return json(route, {});
       if (p === '/rest/v1/profiles') {
-        if (url.searchParams.has('line_user_id')) return json(route, this.members);          // the LINE members page: every profile that has a LINE id
+        if (url.searchParams.get('shop_access') === 'eq.pending') {                          // the waiting count of the menu (a HEAD request with count=exact)
+          if (!this.acc.installed) return json(route, { code: '42703', message: 'column profiles.shop_access does not exist', details: null, hint: null }, 400);
+          const n = this.members.filter((m) => (m as { shop_access?: string }).shop_access === 'pending' && m.role === 'USER').length;
+          return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json', 'content-range': `*/${n}` }, body: req.method() === 'HEAD' ? '' : '[]' });
+        }
+        if (url.searchParams.has('line_user_id') || url.searchParams.has('or')) {             // the members page: every profile that has a LINE id (or is a customer)
+          const sel = url.searchParams.get('select') ?? '';
+          if (!this.acc.installed && sel.includes('shop_access')) return json(route, { code: '42703', message: 'column profiles.shop_access does not exist', details: null, hint: null }, 400);
+          return json(route, this.members);
+        }
+        if (req.method() === 'PATCH') { try { Object.assign(this.profile, JSON.parse(req.postData() || '{}')); } catch { /* no body */ } }   // the member form saves its own row
         return json(route, this.profile);
       }
       if (p.startsWith('/functions/v1/')) {                                           // an Edge Function: only recorded (name + body), it is never run here
@@ -496,6 +506,7 @@ export class FakeShop {
         const name = p.slice('/functions/v1/'.length);
         this.invokes.push({ name, body });
         if (name === 'customer-signup') { const r = this.acc.signup(body); return json(route, r.body, r.status); }
+        if (name === 'customer-admin') { const r = this.acc.admin(body); return json(route, r.body, r.status); }
         if (name === 'line-dispatch') return json(route, this.ln.test());
         if (name === 'tg-dispatch') return json(route, this.tg.dispatch(body));
         if (name !== 'slip-analyze') return json(route, { error: `Unknown function ${name}` }, 404);
