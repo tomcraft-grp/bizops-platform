@@ -242,24 +242,26 @@ test.describe('LINE members page', () => {
   });
 });
 
-test('the tier is readable in the light and the dark theme (Customers table, customer details, Loyalty tiers)', async ({ page }) => {
-  for (const theme of ['light', 'dark'] as const) {
-    const fake = shop();
+for (const theme of ['light', 'dark'] as const) {
+  test(`the tier is readable in the ${theme} theme (Customers table, customer details, Loyalty tiers)`, async ({ page }) => {
     await page.addInitScript((th) => { try { localStorage.setItem('bizops.theme', th); } catch { /* ignore */ } }, theme);
-    await start(page, fake);
-    if (theme === 'light') await newCustomer(page, 'คุณระดับ', '0899000006');
+    await start(page, shop());
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await newCustomer(page, 'คุณระดับ', '0899000006');
     await expect(row(page, 'คุณระดับ').getByTestId('tier-chip')).toBeVisible();
     const serious = async () => (await new AxeBuilder({ page }).withRules(['color-contrast']).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id + ': ' + v.nodes.map((n) => n.target).join(' | '));
-    expect(await serious(), theme + ' customers table').toEqual([]);
+    expect(await serious(), 'customers table').toEqual([]);
     await row(page, 'คุณระดับ').click();
     await expect(page.locator('.drawer').getByTestId('tier-chip')).toBeVisible();
-    expect(await serious(), theme + ' customer details').toEqual([]);
+    expect(await serious(), 'customer details').toEqual([]);
+    await page.screenshot({ path: `${shots}/tier-chip-customer-${theme}.png` });
     await page.goto('/#/loyalty');
-    await expect(page.getByTestId('tier-chip').first()).toBeVisible();
-    expect(await serious(), theme + ' loyalty').toEqual([]);
-    await page.screenshot({ path: `${shots}/tier-chip-${theme}.png` });
-  }
-});
+    await page.getByRole('tab', { name: 'กฎการได้แต้ม' }).click();
+    await expect(page.getByTestId('tier-chip')).toHaveCount(3);
+    expect(await serious(), 'loyalty tiers').toEqual([]);
+    await page.screenshot({ path: `${shots}/tier-chip-loyalty-${theme}.png` });
+  });
+}
 
 test('a database without the migration: both pages work as before, a quiet notice, no customer column', async ({ page }) => {
   const fake = shop(); fake.cl.installed = false; await start(page, fake);
