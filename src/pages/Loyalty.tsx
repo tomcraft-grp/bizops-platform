@@ -3,7 +3,7 @@ import { Gift, Plus, Sparkles } from 'lucide-react';
 import { useDB } from '../domain/store';
 import { isUsable } from '../domain/master';
 import { adjustPoints, cancelRedemption, expirePoints, fulfillRedemption, lifetimeSpendMap, pointsMap, tierFor } from '../domain/loyalty';
-import { Badge, Banner, Button, Card, DataTable, Empty, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Tabs, Textarea, useConfirm, useHas, useRun, Tx } from '../ui/kit';
+import { Badge, Banner, Button, Card, DataTable, Empty, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Tabs, Textarea, useConfirm, useHas, useRun, TierChip, Tx } from '../ui/kit';
 import { Donut, HBars } from '../ui/charts';
 import { dateFmt, dateTimeFmt, money0, compact } from '../lib/util';
 import type { Reward } from '../domain/types';
@@ -106,7 +106,7 @@ function Rules() {
         </div>
         <div className="mt16"><Button variant="primary" disabled={!canEdit} onClick={() => run((d) => { const m = JSON.parse(f.mult); d.loyalty.earnBahtPerPoint = f.per; d.loyalty.expiryMonths = f.exp; d.loyalty.categoryMultipliers = m; d.org.pointValue = f.pv; }, { ok: 'Rules saved — applies to new orders', perm: 'loyalty:edit' })}><Tx>Save rules</Tx></Button></div>
       </Card>
-      <Card title="Tiers"><table className="t compact"><thead><tr><th><Tx>Tier</Tx></th><th className="num"><Tx>Lifetime spend ≥</Tx></th><th className="num"><Tx>Multiplier</Tx></th></tr></thead><tbody>{db.loyalty.tiers.map((t) => <tr key={t.name}><td><b style={{ color: t.color }}>{t.name}</b></td><td className="num">{money0(t.minSpend)}</td><td className="num">×{t.multiplier}</td></tr>)}</tbody></table>
+      <Card title="Tiers"><table className="t compact"><thead><tr><th><Tx>Tier</Tx></th><th className="num"><Tx>Lifetime spend ≥</Tx></th><th className="num"><Tx>Multiplier</Tx></th></tr></thead><tbody>{db.loyalty.tiers.map((t) => <tr key={t.name}><td><TierChip name={t.name} color={t.color} /></td><td className="num">{money0(t.minSpend)}</td><td className="num">×{t.multiplier}</td></tr>)}</tbody></table>
         <div className="muted mt8" style={{ fontSize: 12.5 }}><Tx>Points = floor( Σ line net ÷ baht-per-point × category multiplier × tier multiplier × (1 + promo multiplier) ). Promotions can add bonus points or double-points days.</Tx></div></Card>
     </div>
   );

@@ -5,7 +5,7 @@ import { toast, useDB, useStore } from '../domain/store';
 import { addCustomer, updateCustomer } from '../domain/master';
 import { agingFor, customerCredit, customerOutstanding, allocatedMap, customerStatement } from '../domain/payments';
 import { customerLifetimeSpend, lifetimeSpendMap, pointsBalance, pointsMap, tierFor } from '../domain/loyalty';
-import { Badge, Button, Card, DataTable, Drawer, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Seg, Tabs, Check, useHas, useRun, StatusBadge, ChannelChip, Tx } from '../ui/kit';
+import { Badge, Button, Card, DataTable, Drawer, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Seg, Tabs, Check, useHas, useRun, StatusBadge, ChannelChip, TierChip, Tx } from '../ui/kit';
 import { dateFmt, dateTimeFmt, download, money, money0, toCSV, dayKey } from '../lib/util';
 import type { Customer, ID } from '../domain/types';
 import { OrderDrawer } from './OrderDetail';
@@ -57,7 +57,7 @@ export default function Customers() {
             { key: 'n', header: 'Customer', sort: (c) => c.name, render: (c) => <><b>{c.name}</b><div className="sub">{c.code} · {c.phone}</div></> },
             { key: 'l', header: 'LINE', sort: (c) => kinds[c.id], render: (c) => <LineTag kind={kinds[c.id]} /> },
             { key: 'g', header: 'Group', render: (c) => <Badge tone={c.group === 'wholesale' ? 'info' : c.group === 'vip' ? 'warn' : ''}>{c.group}</Badge> },
-            { key: 't', header: 'Tier', hideSm: true, render: (c) => { const t = tierFor(db, spend[c.id] || 0); return <span style={{ color: t.color, fontWeight: 600 }}>{t.name}</span>; } },
+            { key: 't', header: 'Tier', hideSm: true, render: (c) => { const t = tierFor(db, spend[c.id] || 0); return <TierChip name={t.name} color={t.color} />; } },
             { key: 's', header: 'Lifetime spend', num: true, sort: (c) => spend[c.id] || 0, render: (c) => money0(spend[c.id] || 0) },
             { key: 'p', header: 'Points', num: true, hideSm: true, sort: (c) => pts[c.id] || 0, render: (c) => (pts[c.id] || 0).toLocaleString() },
             { key: 'o', header: 'Outstanding', num: true, sort: (c) => outMap[c.id], render: (c) => (outMap[c.id] > 0 ? <b className="bad">{money(outMap[c.id])}</b> : <span className="muted">–</span>) },
@@ -137,7 +137,7 @@ export function CustomerDrawer({ id, onClose }: { id: ID; onClose: () => void })
       {tab === 'overview' && (
         <div className="col gap-16">
           <div className="grid g2" style={{ gap: 10 }}>
-            <Kpi label="Lifetime spend" value={money0(spend)} sub={<span style={{ color: tier.color, fontWeight: 650 }}>{tier.name}{' '}<Tx>tier</Tx></span>} />
+            <Kpi label="Lifetime spend" value={money0(spend)} sub={<TierChip name={tier.name} color={tier.color} suffix={<>{' '}<Tx>tier</Tx></>} />} />
             <Kpi label="Points" value={pointsBalance(db, c.id).toLocaleString()} sub={<Tx vars={{ n: entitlements.filter((e) => e.status === 'available').length }}>{'{n} unused event picks'}</Tx>} />
             <Kpi label="Outstanding" value={money(out)} tone={out > 0 ? 'bad' : undefined} sub={c.creditLimit ? <Tx vars={{ limit: money0(c.creditLimit), n: c.creditDays }}>{'limit {limit} · {n} days'}</Tx> : 'no credit terms'} />
             <Kpi label="Customer credit" value={money(credit)} sub="unapplied receipts" tone={credit > 0 ? 'good' : undefined} />
