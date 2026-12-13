@@ -1,6 +1,6 @@
 # Multi-channel customer app (LINE + Facebook + Instagram + web): design
 
-Date: 2026-12-14. Status: waiting for owner approval. Brief: owner's pasted "Multi-Platform Customer Commerce Frontend Integration".
+Date: 2026-12-14. Status: approved by the owner 2026-12-14 (with O8). Brief: owner's pasted "Multi-Platform Customer Commerce Frontend Integration".
 
 ## 1. Intent
 
@@ -21,6 +21,7 @@ One customer app. One order engine. One customer record per person. Many ways in
 | O5 | Signing in is always remembered on that device. |
 | O6 | **Every new member waits for staff approval** before seeing any product, e-mail **and new LINE members alike**. |
 | O7 | Existing LINE members keep working exactly as today (they are not put back into "waiting"). LINE sign-in itself is unchanged. |
+| O8 | **ADMIN may approve too**, not only SUPER_ADMIN. |
 
 ## 3. What exists (audit, main d626cd1)
 
@@ -115,7 +116,8 @@ mobile first), not the staff login:
   shop contact) instead of the shop tabs; Account (own details, sign out) stays reachable. Refused: "please contact the shop".
 * **Approval** on the members page (5.6): *Approve: everything* or *Approve: only these groups* (the existing tag picker, saved with
   `shop_member_set_categories` in the same call), or *Refuse* with a reason. New function `shop_member_set_access(p_profile,
-  p_access, p_categories, p_reason)`, SUPER_ADMIN only (same rule as tags today), every change written to `auth_audit_logs`
+  p_access, p_categories, p_reason)`, ADMIN or SUPER_ADMIN (O8); the groups chosen at approval are saved by it. Changing the
+  tags of an already approved member afterwards stays SUPER_ADMIN only (unchanged rule; builder's call). Every change written to `auth_audit_logs`
   (`shop_access_change`) and shown in the activity log.
 * Staff are told: a "waiting" count on the members menu item, and a Telegram message per new waiting member through the existing
   Telegram outbox (if the outbox can take a new kind without a redeploy of `tg-dispatch`; otherwise the count only).
