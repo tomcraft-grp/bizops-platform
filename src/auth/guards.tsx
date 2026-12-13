@@ -21,11 +21,12 @@ function Framed() {
 /** Where to go back to after signing in: the whole link, query included (a link from LINE such as #/shop-admin?order=<id> must open that order). */
 export const returnTo = (loc: { pathname: string; search: string }) => '/' + loc.pathname.replace(/^[\\/\s]+/, '') + (loc.search ?? '');   // always inside the app: "//other.site" is not a page of ours
 
-export function RequireAuth({ children }: { children: ReactNode }) {
+/** `to` = where a signed-out person goes: the staff sign-in by default, the customer entry page for the customer app. */
+export function RequireAuth({ children, to = '/login' }: { children: ReactNode; to?: string }) {
   const { session, loading } = useAuth();
   const loc = useLocation();
   if (loading) return <Splash />;
-  if (!session) return <Navigate to="/login" state={{ from: returnTo(loc) }} replace />;
+  if (!session) return <Navigate to={to} state={{ from: returnTo(loc) }} replace />;
   return <>{children}</>;
 }
 

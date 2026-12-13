@@ -46,6 +46,7 @@ import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
 import Unauthorized from './pages/auth/Unauthorized';
 import LiffEntry from './pages/auth/LiffEntry';
+import ShopEntry from './pages/auth/ShopEntry';
 import LineMembers from './pages/LineMembers';
 import { useAuth } from './auth/AuthProvider';
 import { RequireAuth, RequireRole } from './auth/guards';
@@ -98,12 +99,13 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/liff" element={<LiffEntry />} />
+          <Route path="/shop" element={<ShopEntry />} />
           {/* Public email sign-up is off (Supabase disable_signup): customers join via LINE, staff are added by an admin. */}
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/unauthorized" element={<Unauthorized />} />
-          <Route path="/app" element={<RequireAuth><CustomerApp /></RequireAuth>} />
+          <Route path="/app" element={<RequireAuth to="/shop"><CustomerApp /></RequireAuth>} />
           <Route path="/my-expenses" element={<RequireAuth><ExpensesPage mode="standalone" /></RequireAuth>} />
           <Route element={<RequireAuth><RequireRole roles={['SUPER_ADMIN', 'ADMIN']}><Shell /></RequireRole></RequireAuth>}>
             <Route index element={<G perm="dashboard:view"><Dashboard /></G>} />

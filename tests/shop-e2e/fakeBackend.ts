@@ -20,6 +20,7 @@ import { FakeGetReward } from './fakeGetReward';
 import { FakePreorders } from './fakePreorders';
 import { FakeDelivery } from './fakeDelivery';
 import { FakeDeposits } from './fakeDeposits';
+import { FakeAccounts } from './fakeAccounts';
 
 export const USER_ID = '11111111-1111-4111-8111-111111111111';
 const HOST = 'hlvravynjalculvplrxc.supabase.co';
@@ -75,12 +76,16 @@ export class FakeShop {
   gd = new FakeDeposits(this);
   /** customers <-> LINE members (migration 20261213100000) */
   cl = new FakeCustomerLine(this);
+  /** e-mail accounts, approval, visits (migration 20261214100000 + customer-signup / customer-admin) */
+  acc = new FakeAccounts(this);
+  /** false = nobody is signed in when the page opens (the customer entry page) */
+  signedIn = true;
   /** what the LINE sign-in stores with the account (line_user_id, picture); empty = an account without LINE */
   userMeta: Record<string, string> = {};
   private fail = new Map<string, number>();
   private drop = new Set<string>();
   private seq = 0;
-  profile = { id: USER_ID, email: 'customer@example.test', display_name: 'สมชาย ใจดี', role: 'USER', status: 'active', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', phone: '0812345678', line_user_id: null as string | null, pdpa_consent_at: '2026-01-01T00:00:00Z' };
+  profile = { id: USER_ID, email: 'customer@example.test', display_name: 'สมชาย ใจดี', role: 'USER', status: 'active', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', phone: '0812345678', line_user_id: null as string | null, pdpa_consent_at: '2026-01-01T00:00:00Z', shop_access: 'approved' as 'pending' | 'approved' | 'refused' | undefined };
 
   constructor() {
     this.items = (fixture as Omit<FItem, 'description_th' | 'description_en' | 'specs' | 'family' | 'badge' | 'featured' | 'available' | 'max_qty' | 'image_urls'>[]).map((x) => ({
@@ -291,7 +296,7 @@ export class FakeShop {
       }
       case 'finance_role': return this.w.role;
       case 'finance_staff': return null;
-      default: { const cl = this.cl.rpc(fn, a); if (cl !== NOT_HANDLED) return cl; const sf = this.sf.rpc(fn, a); if (sf !== NOT_HANDLED) return sf; const rp = this.rep.rpc(fn, a); if (rp !== NOT_HANDLED) return rp; const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
+      default: { const ac0 = this.acc.rpc(fn, a); if (ac0 !== NOT_HANDLED) return ac0; const cl = this.cl.rpc(fn, a); if (cl !== NOT_HANDLED) return cl; const sf = this.sf.rpc(fn, a); if (sf !== NOT_HANDLED) return sf; const rp = this.rep.rpc(fn, a); if (rp !== NOT_HANDLED) return rp; const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
     }
   }
 
@@ -477,6 +482,8 @@ export class FakeShop {
     await page.route(`https://${HOST}/**`, async (route) => {
       const req = route.request(); const url = new URL(req.url()); const p = url.pathname;
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (p === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') { const r = this.acc.token(JSON.parse(req.postData() || '{}'), USER_ID); return json(route, r.body, r.status); }
+      if (p === '/auth/v1/user' && req.method() === 'PUT') { const b = JSON.parse(req.postData() || '{}') as { password?: string }; if (b.password) this.acc.passwordChanges.push(b.password); return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.profile.email, user_metadata: this.userMeta, app_metadata: {} }); }
       if (p === '/auth/v1/user') return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.profile.email, user_metadata: this.userMeta, app_metadata: {} });
       if (p.startsWith('/auth/v1/')) return json(route, {});
       if (p === '/rest/v1/profiles') {
@@ -488,6 +495,7 @@ export class FakeShop {
         try { body = JSON.parse(req.postData() || '{}') as Record<string, unknown>; } catch { /* no body */ }
         const name = p.slice('/functions/v1/'.length);
         this.invokes.push({ name, body });
+        if (name === 'customer-signup') { const r = this.acc.signup(body); return json(route, r.body, r.status); }
         if (name === 'line-dispatch') return json(route, this.ln.test());
         if (name === 'tg-dispatch') return json(route, this.tg.dispatch(body));
         if (name !== 'slip-analyze') return json(route, { error: `Unknown function ${name}` }, 404);
@@ -561,7 +569,7 @@ export class FakeShop {
       return json(route, {}, 404);
     });
     // a signed-in customer (the real app signs in with LINE; the shop only needs a Supabase session)
-    await page.addInitScript(([uid, email, ref, meta]) => {
+    if (this.signedIn) await page.addInitScript(([uid, email, ref, meta]) => {
       const exp = Math.floor(Date.now() / 1000) + 3600 * 24;
       try { localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 86400, expires_at: exp, user: { id: uid, aud: 'authenticated', role: 'authenticated', email, user_metadata: JSON.parse(meta), app_metadata: {}, created_at: '2026-01-01T00:00:00Z' } })); } catch { /* ignore */ }
     }, [USER_ID, this.profile.email, HOST.split('.')[0], JSON.stringify(this.userMeta)]);
