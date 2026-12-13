@@ -3,6 +3,9 @@
 Real products, a real cart, real orders and payments for customers, and the back-office page that runs it.
 Migration: `supabase/migrations/20261115100000_customer_shop.sql`. Code: `src/shop/`, `src/pages/CustomerApp.tsx`.
 
+The app is also open to people without LINE (Facebook, Messenger, Instagram, web): e-mail sign-up, approval of new members, and the channel of every customer, visit and
+order. See `docs/multichannel.md`.
+
 ## How it fits together
 
 ```
