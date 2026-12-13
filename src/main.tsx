@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { applyTheme, boot, useStore } from './domain/store';
 import { isLiffEntry } from './lib/liff';
+import { hasEntryParams, parseEntry, rememberEntry, storeTarget } from './lib/channel';
 import { DEMO_SEED } from './domain/demo';
 import { BRAND } from './brand';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -12,6 +13,20 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 // LINE opens the LIFF endpoint as ".../?entry=liff" (LINE does not allow a #hash in the endpoint URL),
 // so route it to the LINE sign-in page before the hash router starts.
 if (isLiffEntry() && !window.location.hash.startsWith('#/liff')) window.location.hash = '#/liff';
+
+// A customer link (…/?src=instagram&cmp=summer2026&p=<SKU> or &c=<category>, docs/multichannel.md): remember where the person came from and what they
+// asked for, drop the parameters from the address, and open the customer entry page. Inside LINE the source is "line". Staff pages are never touched.
+{
+  const search = window.location.search; const liff = isLiffEntry();
+  if (liff || hasEntryParams(search)) {
+    const r = parseEntry(search, document.referrer, navigator.userAgent, liff);
+    rememberEntry(r.entry, r.explicit || liff);
+    if (!liff) { storeTarget({ product: r.product, category: r.category }); window.history.replaceState(null, '', `${window.location.pathname}#/shop`); }
+  } else if (/^#\/(app|shop)\b/.test(window.location.hash)) {
+    const r = parseEntry('', document.referrer, navigator.userAgent, false);
+    rememberEntry(r.entry, false);
+  }
+}
 
 // Password-reset email links: Supabase verifies the token and redirects to the app ROOT with the result in the
 // hash (it drops our "#/reset-password" route): "#access_token=…&type=recovery" or "#error=…&error_code=otp_expired".
