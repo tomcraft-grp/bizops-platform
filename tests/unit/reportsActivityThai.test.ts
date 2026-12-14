@@ -4,16 +4,19 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { TH } from '../../src/lib/i18n';
 import { REPORT_GROUPS, visibleGroups } from '../../src/reports/ReportHub';
+import { CSV_HEADER } from '../../src/lib/channelReport';
 
 const THAI = /[ก-๿]/;
 const read = (f: string) => readFileSync(f, 'utf8');
 const quoted = (s: string, re: RegExp) => [...s.matchAll(re)].map((m) => m[1].replace(/\\'/g, "'"));
-const SOURCES = ['src/activity/ActivityPage.tsx', 'src/ui/ReportTools.tsx', 'src/pages/Reports.tsx'].map(read);
+const SOURCES = ['src/activity/ActivityPage.tsx', 'src/ui/ReportTools.tsx', 'src/pages/Reports.tsx', 'src/reports/ChannelReport.tsx'].map(read);
 const texts = [...new Set([
   ...REPORT_GROUPS.flatMap((g) => [g.title, ...g.items.flatMap((r) => [r.title, r.desc])]),
   ...SOURCES.flatMap((s) => quoted(s, /<Tx>([^<{]+)<\/Tx>/g)),
   ...SOURCES.flatMap((s) => quoted(s, /\b(?:title|desc|sub|label)="([^"]+)"/g)),
   ...SOURCES.flatMap((s) => quoted(s, /\blabel: '((?:[^'\\]|\\.)*)'/g)),
+  // Sales by channel: the CSV header and the row names (lib/channelReport.ts)
+  ...CSV_HEADER, 'All channels', 'Before channel tracking', 'Unknown', '(no campaign)',
   // the texts left in Settings and Team & access where the logs used to be, and the menu
   'Delivery log', 'The messages sent and their results are in Activity log.', 'Open the delivery log', 'Nothing has failed.',
   'Who did what on this computer is now in Activity log.', 'Open Activity log', 'Activity log',

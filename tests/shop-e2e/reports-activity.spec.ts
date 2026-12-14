@@ -31,7 +31,7 @@ test.describe('Reports', () => {
     const hub = page.getByTestId('report-hub');
     await expect(hub).toBeVisible();
     for (const g of ['Sales', 'Money', 'Who owes what', 'Stock']) await expect(hub.getByRole('heading', { name: g })).toBeVisible();
-    await expect(hub.getByTestId('report-link')).toHaveCount(17);
+    await expect(hub.getByTestId('report-link')).toHaveCount(18);
     await expect(page.getByRole('tab', { name: 'All reports' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('report-print')).toHaveCount(0);       // nothing to print on the list itself
     // a report of this page: the tab opens and the address says which

@@ -17,9 +17,10 @@ import type { DB } from '../domain/types';
 import { DataCsvButton, PrintButton } from '../ui/ReportTools';
 import { ReportHub } from '../reports/ReportHub';
 import ScheduledReports from '../reports/ScheduledReports';
+import ChannelReport from '../reports/ChannelReport';
 
-type Tab = 'all' | 'daily' | 'sales' | 'ar' | 'ap' | 'inventory' | 'scheduled';
-const TABS: Tab[] = ['all', 'daily', 'sales', 'ar', 'ap', 'inventory', 'scheduled'];
+type Tab = 'all' | 'daily' | 'sales' | 'channels' | 'ar' | 'ap' | 'inventory' | 'scheduled';
+const TABS: Tab[] = ['all', 'daily', 'sales', 'channels', 'ar', 'ap', 'inventory', 'scheduled'];
 export default function Reports() {
   return <Gate perm="reports:view"><Inner /></Gate>;
 }
@@ -36,10 +37,11 @@ function Inner() {
   return (
     <>
       <PageHead title="Reports" desc="What happened in the business: every report in one place. Each report states its period, currency, scope and whether figures are provisional or posted/closed." actions={tab !== 'all' && tab !== 'scheduled' && <PrintButton />} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'all', label: 'All reports' }, { v: 'daily', label: 'Daily: yesterday → today → now' }, { v: 'sales', label: 'Sales' }, { v: 'ar', label: 'Receivables aging' }, { v: 'ap', label: 'Payables aging' }, ...(canCost ? [{ v: 'inventory' as Tab, label: 'Inventory valuation' }] : []), ...(canSchedule ? [{ v: 'scheduled' as Tab, label: 'Scheduled reports' }] : [])]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'all', label: 'All reports' }, { v: 'daily', label: 'Daily: yesterday → today → now' }, { v: 'sales', label: 'Sales' }, { v: 'channels', label: 'Sales by channel' }, { v: 'ar', label: 'Receivables aging' }, { v: 'ap', label: 'Payables aging' }, ...(canCost ? [{ v: 'inventory' as Tab, label: 'Inventory valuation' }] : []), ...(canSchedule ? [{ v: 'scheduled' as Tab, label: 'Scheduled reports' }] : [])]} />
       {tab === 'all' && <ReportHub />}
       {tab === 'daily' && <Daily />}
       {tab === 'sales' && <Sales />}
+      {tab === 'channels' && <ChannelReport />}
       {tab === 'ar' && <AR />}
       {tab === 'ap' && <AP />}
       {tab === 'inventory' && <Inventory />}

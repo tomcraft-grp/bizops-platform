@@ -16,6 +16,7 @@ export const REPORT_GROUPS: HubGroup[] = [
   { title: 'Sales', icon: <BarChart3 size={18} />, items: [
     { title: 'Daily: yesterday → today → now', desc: 'One day: opening, movements and closing of cash, receivables, stock and payables, with the day\'s sales.', to: '/reports?tab=daily', perm: 'reports:view' },
     { title: 'Sales', desc: 'Orders, gross sales, discounts, returns and net sales by day and channel.', to: '/reports?tab=sales', perm: 'reports:view' },
+    { title: 'Sales by channel', desc: 'Where customers came from: visits, sign-ups, orders and revenue per channel and campaign.', to: '/reports?tab=channels', perm: 'reports:view' },
     { title: 'Profit engine', desc: 'Profit by product, channel and order after every cost.', to: '/profit', perm: 'profit:view' },
   ] },
   { title: 'Money', icon: <Landmark size={18} />, items: [
