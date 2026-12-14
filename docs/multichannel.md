@@ -1,7 +1,8 @@
 # One customer app for every channel (LINE, Facebook, Instagram, web)
 
-**Status (2026-12-14): built, NOT live.** Branch `feat/multichannel-storefront`. Migration `20261214100000_multichannel_access` is not applied, the Edge Functions
-`customer-signup` and `customer-admin` are not deployed, the app is not published. Design: `docs/superpowers/specs/2026-12-14-multichannel-storefront-design.md`
+**Status (2026-12-14): LIVE.** Migration `20261214100000_multichannel_access` applied at 21:21, Edge Functions `customer-signup` (v1, verify_jwt off) and
+`customer-admin` (v1, verify_jwt on) deployed, app published (main 5f8ca11, gh-pages 6c86838; rollback gh-pages 8517d23, keep `ocr/`). Every existing member was approved by
+the migration. No real e-mail sign-up yet. The project's public sign-up stays off (`disable_signup`), so `customer-signup` is the only way in without LINE. Design: `docs/superpowers/specs/2026-12-14-multichannel-storefront-design.md`
 (owner decisions O1–O8). This is round 1: entry, accounts, approval, channel attribution. Round 2 (a LINE member adds an e-mail login, merging empty duplicates) and
 round 3 (sales by channel report) come later.
 
