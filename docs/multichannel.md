@@ -66,7 +66,7 @@ shown once, and the customer must choose a new password at the next sign-in. Eve
 ## Limits (round 1)
 
 * E-mails and phones are not verified, so they never join two accounts by themselves.
-* A person who signs in with LINE and also signs up with e-mail has two accounts until round 2.
+* A person who signs in with LINE and also signs up with e-mail has two accounts until staff merge them (round 2, below; only when one of them is empty).
 * No Telegram message for a new waiting member yet: the menu number is the signal.
 * No CAPTCHA (paid plan) and no reset e-mail (the free mailer reaches only team addresses).
 * Staff accounts are never blocked by the approval rule.
@@ -109,3 +109,57 @@ In this order: publish the previous app; delete the two functions (left in place
 `supabase/rollbacks/20261214100000_multichannel_access_down.sql` and delete version `20261214100000` from `supabase_migrations.schema_migrations`. The down file refuses while
 visits, order channels or real acquisition rows exist (set `app.multichannel_down_force = 'on'` in the same transaction to drop them). After it, members who were waiting see
 everything (the old rule), so refuse or delete them first. E-mail accounts stay as accounts.
+
+# Round 2: one person, one account
+
+**Status (2026-12-15): built, NOT live.** Migration `20261215100000_customer_identities` is not applied; `line-auth` (changed), `customer-account` (new) and
+`customer-admin` (changed) are not deployed; the app is not published. Design §5.5; plan `docs/superpowers/plans/2026-12-14-multichannel-round2.md`.
+
+## What it adds
+
+* **A LINE member adds an e-mail sign-in to the same account.** Account tab → *เข้าระบบจากเว็บด้วยอีเมล* → e-mail, password (same rules and note as sign-up), confirm.
+  Afterwards they can sign in from a browser, Facebook or Instagram with the e-mail, into the same account (same points, orders, approval). Being signed in with LINE is
+  the proof; no e-mail is sent. If another account already has the address: "contact the shop to join the two accounts". The Account tab then offers *เปลี่ยนรหัสผ่าน*.
+* **LINE sign-in finds the member by the LINE id first** (`line-auth`), so a LINE account whose sign-in e-mail became a real address still opens with LINE. A LINE id
+  that no profile has makes a new account as before; a disabled profile is refused; it never makes a second account for a LINE id a profile already has.
+* **Sign-in history** (`customer_identities`): every LINE id and real e-mail an account uses, when it was linked or unlinked, by whom and why (สมัคร, ข้อมูลเดิม,
+  เพิ่มเอง, รวมบัญชี). Written by a trigger on `profiles`, so every path records it the same way. Existing members got their current LINE id / e-mail as `backfill`.
+  Members page → *ประวัติการเข้า* on a row. LINE ids are shown shortened.
+* **Accounts that may be the same person**: Members page → *บัญชีที่อาจซ้ำ (n)*: active customer accounts with the same phone (9+ digits) or the same e-mail. Names
+  are never compared. Nothing merges by itself.
+* **Merge an empty duplicate** (ADMIN or SUPER_ADMIN): choose which account stays. Allowed only when the account that is closed has nothing in it: no orders, points or
+  loyalty card, finance customer, deposits, customer link, feedback or anything else that points at it (the database reads the list of tables at run time; visits,
+  channel rows, product tags, bind codes and addresses do not count, addresses move). Refused when both have LINE or both have an e-mail sign-in. The duplicate's LINE id
+  or e-mail moves to the main account, the duplicate is disabled (signed out everywhere, `merged_into` set) and the auth user is banned. When an e-mail moves, the main
+  account gets a temporary password shown once; the customer must choose a new one at the next sign-in. Written to the history and the activity log
+  (`customer_merge`). It cannot be undone from the screen.
+* *ตั้งรหัสผ่านชั่วคราว* now also works for a LINE member who added an e-mail sign-in.
+
+## Rules in the database (migration 20261215100000)
+
+* `profiles.email` changes only inside `customer_set_login_email` and `customer_merge_finish` (service role only, through the Edge Functions); the merge may disable the
+  duplicate. Everything else keeps the old `protect_profile_columns` rules.
+* `customer_merge_check(main, dup, actor)`: the actor is an active ADMIN / SUPER_ADMIN, both are customers, the main account is active, the duplicate is not merged and
+  is empty, not both LINE, not both e-mail, something to move. `customer_merge_finish` checks again and moves.
+* Staff read through `shop_member_identities(profile)` and `shop_member_duplicates()`; the history table itself is closed to everyone signed in.
+
+## Tests (round 2)
+
+* `bash scripts/run-customer-identity-sql-tests.sh`: the migration and 48 checks on the real data, always rolled back (`applied` after it is applied).
+* `bash scripts/run-customer-identity-down-proof.sh` (+ `control`): the rollback restores the schema exactly.
+* Unit: `tests/unit/lineAccount.test.ts` (which account a LINE sign-in opens), `tests/unit/customerAccount.test.ts` (`validateLogin`).
+* Browser (fake backend): `tests/shop-e2e/add-email-login.spec.ts`, `tests/shop-e2e/members-merge.spec.ts`.
+
+## Going live (round 2; each step needs the owner's OK) — the order matters
+
+1. Apply the migration (`scripts/apply-migrations.sh 20261215100000:customer_identities:supabase/migrations/20261215100000_customer_identities.sql`).
+2. Deploy **`line-auth` first** (`--no-verify-jwt`, as before). It must be live before any LINE account gets a real sign-in e-mail.
+3. Deploy `customer-account` (verify_jwt on) and `customer-admin` (verify_jwt on).
+4. Publish the app (keep `ocr/`).
+5. Try with a test LINE account: add an e-mail on the Account tab, sign out, sign in on the web with it (same account), open the app in LINE again (same account).
+
+## Rollback (round 2)
+
+Publish the previous app, then delete `customer-account` and put the previous `customer-admin` back. **Keep the new `line-auth`** once any LINE member added an e-mail
+sign-in or was merged: the old one would make a new, empty account for them. Then `supabase/rollbacks/20261215100000_customer_identities_down.sql` (refuses while such
+members or merged accounts exist unless `app.identity_down_force = 'on'`), and delete version `20261215100000` from `supabase_migrations.schema_migrations`.
