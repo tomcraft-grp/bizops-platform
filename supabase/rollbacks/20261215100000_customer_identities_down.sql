@@ -46,6 +46,7 @@ $function$;
 
 drop trigger if exists profiles_identity_history on public.profiles;
 drop function if exists public.profiles_identity_history();
+drop function if exists public.customer_identity_link(uuid, text, text, uuid, text);
 drop function if exists public.shop_member_duplicates();
 drop function if exists public.shop_member_identities(uuid);
 drop function if exists public.customer_merge_finish(uuid, uuid, uuid, text);

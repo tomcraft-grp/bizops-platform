@@ -57,6 +57,16 @@ select pg_temp.chk('H1 an e-mail sign-up gets an open e-mail row (sign_up)',
   exists (select 1 from public.customer_identities where profile_id = pg_temp.u('E1') and kind = 'email' and value = pg_temp.c('E1_mail') and reason = 'sign_up' and unlinked_at is null));
 select pg_temp.chk('H2 a LINE sign-up gets an open LINE row and no e-mail row', pg_temp.open_rows(pg_temp.u('L1'), 'line') = 1 and pg_temp.open_rows(pg_temp.u('L1'), 'email') = 0);
 
+-- a stale open row (e.g. an address changed by hand in the dashboard) must never stop a sign-up or a LINE sign-in: the history skips it
+insert into public.customer_identities (profile_id, kind, value, reason) values (pg_temp.u('E1'), 'email', 'ci-stale@example.com', 'test');
+create or replace function pg_temp.signup_ok(p_mail text) returns text language plpgsql as $f$
+declare u uuid := gen_random_uuid(); begin
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
+    values ('00000000-0000-0000-0000-000000000000', u, 'authenticated', 'authenticated', p_mail, '', now(), now(), now(), '{}', '{}');
+  return case when exists (select 1 from public.profiles where id = u) then 'ok' else 'no profile' end;
+exception when others then return sqlerrm; end $f$;
+select pg_temp.chk('H3 a sign-up with an address that an old history row still holds works', pg_temp.signup_ok('ci-stale@example.com') = 'ok', pg_temp.signup_ok('ci-stale2@example.com') || ' / ' || pg_temp.signup_ok('ci-stale@example.com'));
+
 -- ================================================================================================ P the e-mail is still protected
 set local role authenticated; select pg_temp.act('E1');
 select pg_temp.err_like('P1 a customer cannot change their e-mail on the profile', format('update public.profiles set email = %L where id = %L', 'x@example.com', pg_temp.c('E1')), '%permission denied%');   -- the column right refuses it before the trigger would

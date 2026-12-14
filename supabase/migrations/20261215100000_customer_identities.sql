@@ -27,6 +27,17 @@ revoke all on public.customer_identities from public, anon, authenticated;
 alter table public.profiles add column merged_into uuid references public.profiles(id), add column merged_at timestamptz;
 
 -- ------------------------------------------------------------------------------------------------------------- 2 history by trigger
+-- Linking a value: an open row that another account still holds for it (e.g. an address changed by hand in the dashboard) is closed first (taken_over), so the
+-- history stays true and NEVER stops a sign-up or a LINE sign-in.
+create function public.customer_identity_link(p_profile uuid, p_kind text, p_value text, p_by uuid, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.customer_identities set unlinked_at = now(), unlinked_by = p_by, unlink_reason = 'taken_over'
+   where kind = p_kind and value = p_value and unlinked_at is null and profile_id <> p_profile;
+  insert into public.customer_identities (profile_id, kind, value, linked_by, reason) values (p_profile, p_kind, p_value, p_by, p_reason)
+    on conflict (kind, value) where unlinked_at is null do nothing;
+end $$;
+revoke all on function public.customer_identity_link(uuid, text, text, uuid, text) from public, anon, authenticated;
 create function public.profiles_identity_history() returns trigger language plpgsql security definer set search_path = public as $$
 declare
   v_reason text := nullif(current_setting('app.identity_reason', true), '');
@@ -36,10 +47,10 @@ begin
   if tg_op = 'INSERT' then
     v_reason := coalesce(v_reason, 'sign_up');
     if new.line_user_id is not null then
-      insert into public.customer_identities (profile_id, kind, value, linked_by, reason) values (new.id, 'line', new.line_user_id, v_by, v_reason);
+      perform public.customer_identity_link(new.id, 'line', new.line_user_id, v_by, v_reason);
     end if;
     if new.email is not null and lower(new.email) not like '%.invalid' then
-      insert into public.customer_identities (profile_id, kind, value, linked_by, reason) values (new.id, 'email', lower(new.email), v_by, v_reason);
+      perform public.customer_identity_link(new.id, 'email', lower(new.email), v_by, v_reason);
     end if;
     return null;
   end if;
@@ -50,7 +61,7 @@ begin
         where profile_id = new.id and kind = 'line' and value = old.line_user_id and unlinked_at is null;
     end if;
     if new.line_user_id is not null then
-      insert into public.customer_identities (profile_id, kind, value, linked_by, reason) values (new.id, 'line', new.line_user_id, v_by, v_reason);
+      perform public.customer_identity_link(new.id, 'line', new.line_user_id, v_by, v_reason);
     end if;
   end if;
   v_old_mail := case when old.email is not null and lower(old.email) not like '%.invalid' then lower(old.email) end;
@@ -61,7 +72,7 @@ begin
         where profile_id = new.id and kind = 'email' and value = v_old_mail and unlinked_at is null;
     end if;
     if v_new_mail is not null then
-      insert into public.customer_identities (profile_id, kind, value, linked_by, reason) values (new.id, 'email', v_new_mail, v_by, v_reason);
+      perform public.customer_identity_link(new.id, 'email', v_new_mail, v_by, v_reason);
     end if;
   end if;
   return null;

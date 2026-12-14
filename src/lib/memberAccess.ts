@@ -34,7 +34,7 @@ export interface DuplicatePair { why: 'phone' | 'email'; a: DuplicateSide; b: Du
 
 /** a real sign-in e-mail (an e-mail member, or a LINE member who added one); LINE-only accounts have line_…@line.invalid */
 export const realEmail = (email?: string | null) => !!email && !email.toLowerCase().endsWith('.invalid');
-export const IDENTITY_REASON: Record<string, string> = { sign_up: 'สมัคร', backfill: 'ข้อมูลเดิม', added_by_customer: 'เพิ่มเอง', merge: 'รวมบัญชี', change: 'เปลี่ยน' };
+export const IDENTITY_REASON: Record<string, string> = { sign_up: 'สมัคร', backfill: 'ข้อมูลเดิม', added_by_customer: 'เพิ่มเอง', merge: 'รวมบัญชี', change: 'เปลี่ยน', taken_over: 'บัญชีอื่นใช้ค่านี้แทน' };
 /** what keeps an account from being merged, in words staff understand */
 export function foundLabel(found: string[]): string[] {
   const out = new Set<string>();
