@@ -130,6 +130,14 @@ export const Avatar = ({ name, color, size = 28 }: { name: string; color: string
     <span className="avatar" aria-hidden="true" style={{ background: p.bg, color: p.fg, width: size, height: size, fontSize: size * 0.42 }}>{name.split(' ').map((s) => s[0]).slice(0, 2).join('').toUpperCase()}</span>
   );
 };
+/**
+ * A loyalty tier as a small pill in the tier's own colour. The text colour is worked out from the background (readablePair, contrast ≥ 4.5), so a light tier
+ * colour such as gold or silver stays readable, in the light and the dark theme alike (plain coloured text did not: axe colour-contrast).
+ */
+export function TierChip({ name, color, suffix }: { name: ReactNode; color: string; suffix?: ReactNode }) {
+  const p = readablePair(color);
+  return <span className="badge" data-testid="tier-chip" style={{ background: p.bg, color: p.fg }}>{name}{suffix}</span>;
+}
 export const Money = ({ v, bold, tone }: { v: number; bold?: boolean; tone?: boolean }) => (
   <span className={cx('num', bold && 'b', tone && (v < 0 ? 'bad' : v > 0 ? 'good' : ''))} style={bold ? { fontWeight: 650 } : undefined}>{money(v)}</span>
 );
