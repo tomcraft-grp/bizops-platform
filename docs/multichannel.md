@@ -112,8 +112,11 @@ everything (the old rule), so refuse or delete them first. E-mail accounts stay 
 
 # Round 2: one person, one account
 
-**Status (2026-12-15): built, NOT live.** Migration `20261215100000_customer_identities` is not applied; `line-auth` (changed), `customer-account` (new) and
-`customer-admin` (changed) are not deployed; the app is not published. Design §5.5; plan `docs/superpowers/plans/2026-12-14-multichannel-round2.md`.
+**Status (2026-12-15): LIVE.** Owner OK for all four steps. Migration `20261215100000_customer_identities` applied (data fingerprint unchanged; history backfilled:
+12 LINE + 2 e-mail rows; after-apply SQL: identity 49/49, security 75/75, multichannel 55/55, member_visibility 48/48, customer_line 63/63, payment_notice 45/45).
+Functions: `line-auth` v4 (was v3 of 2026-11-13, verify_jwt off), `customer-account` v1 (new, verify_jwt on), `customer-admin` v2 (was v1, verify_jwt on).
+App: main 11ede82 (merge 6243526), gh-pages 643ccfd (rollback 6c86838, keep `ocr/`). Not yet tried with a real LINE account (step 5 below).
+Design §5.5; plan `docs/superpowers/plans/2026-12-14-multichannel-round2.md`.
 
 ## What it adds
 
