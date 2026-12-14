@@ -33,6 +33,8 @@ import { ShopHost, useShopNav, useTabRoot } from '../shop/nav';
 import { clearShopCache } from '../shop/api';
 import { accessOf, Waiting } from '../shop/Waiting';
 import { ChangePassword } from '../shop/ChangePassword';
+import { AddEmailLogin } from '../shop/AddEmailLogin';
+import { hasEmailLogin } from '../lib/customerAuth';
 import { currentEntry, takePendingTarget, visitorKey } from '../lib/channel';
 
 type Tab = TabKey;
@@ -64,8 +66,11 @@ export default function CustomerApp() {
   // a new member waits until staff approve them (the database shows them no product; this only explains it)
   const access = accessOf(profile);
   const waiting = !!profile && !needsSignup && access !== 'approved';
-  // an e-mail member (no LINE) has a password; after a staff reset it must be replaced before anything else
-  const emailAccount = !!uid && !lineId && !!profile && !profile.line_user_id && !isStaff;
+  // an account with an e-mail sign-in (an e-mail member, or a LINE member who added one) has a password; after a staff reset it must be replaced first.
+  // A LINE member without one may add it on the Account tab (round 2).
+  const [addedLogin, setAddedLogin] = useState<string | null>(null);
+  const emailAccount = !!uid && !!profile && !isStaff && (hasEmailLogin(session?.user.email) || !!addedLogin);
+  const canAddLogin = !!uid && !!profile && !isStaff && !emailAccount && (!!lineId || !!profile.line_user_id);
   const [mustChange, setMustChange] = useState(false);
   useEffect(() => {
     if (!emailAccount) { setMustChange(false); return; }
@@ -149,7 +154,7 @@ export default function CustomerApp() {
       case 'payCore': return <OrdersCore />;
       case 'rewardsCore': return <RewardsTab id={id} />;
       case 'eventsCore': return <EventsTab id={id} />;
-      case 'profileCore': return <ProfileCore showFeedback={!!lineId} lastArea={lastArea} notes={fbNotes} password={emailAccount} />;
+      case 'profileCore': return <ProfileCore showFeedback={!!lineId} lastArea={lastArea} notes={fbNotes} password={emailAccount} addLogin={canAddLogin} added={addedLogin} onAdded={setAddedLogin} />;
     }
   };
 
@@ -208,7 +213,10 @@ export default function CustomerApp() {
 }
 
 /** The Account tab: summary + shortcuts, the member's own details, and (LINE members) the feedback centre. */
-function ProfileCore({ showFeedback, lastArea, notes, password }: { showFeedback: boolean; lastArea: string; notes: ReturnType<typeof useFeedbackNotifications>; password?: boolean }) {
+function ProfileCore({ showFeedback, lastArea, notes, password, addLogin, added, onAdded }: {
+  showFeedback: boolean; lastArea: string; notes: ReturnType<typeof useFeedbackNotifications>; password?: boolean;
+  addLogin?: boolean; added?: string | null; onAdded?: (email: string) => void;
+}) {
   const t = useT();
   const [pwOpen, setPwOpen] = useState(false);
   // the wallet opens from the account card, or from "Add money" elsewhere (peek for the first render, consume in an effect: StrictMode-safe)
@@ -225,8 +233,10 @@ function ProfileCore({ showFeedback, lastArea, notes, password }: { showFeedback
     <>
       <AccountSummary onOpenWallet={() => setInWallet(true)} />
       <div className="sp-panel"><MemberForm mode="edit" /></div>
+      {addLogin && onAdded && <AddEmailLogin onDone={onAdded} />}
       {password && (
         <div className="sp-panel col gap-12">
+          {added && <Banner tone="good">{t('al.done', { email: added })}</Banner>}
           <Button type="button" onClick={() => setPwOpen((o) => !o)} aria-expanded={pwOpen}>{t('pw.change')}</Button>
           {pwOpen && <ChangePassword />}
         </div>

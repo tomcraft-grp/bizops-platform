@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeTempPassword, sha256Hex, validateSignup } from '../../supabase/functions/_shared/customerAccount';
+import { makeTempPassword, sha256Hex, validateSignup, validateLogin } from '../../supabase/functions/_shared/customerAccount';
 
 const good = { email: 'A@Mail.com ', password: 'goodpass1', name: ' Somchai ', phone: '081-234-5678', consent: true };
 
@@ -26,6 +26,18 @@ describe('validateSignup', () => {
   it('refuses something that is not an object', () => {
     expect(validateSignup(null)).toEqual({ ok: false, code: 'email' });
     expect(validateSignup('x')).toEqual({ ok: false, code: 'email' });
+  });
+});
+
+describe('validateLogin (a LINE member adds an e-mail login)', () => {
+  it('takes e-mail and password with the sign-up rules, nothing else', () => {
+    expect(validateLogin({ email: ' A@B.co ', password: 'longenough1' })).toEqual({ ok: true, value: { email: 'a@b.co', password: 'longenough1' } });
+  });
+  it('refuses what sign-up refuses', () => {
+    expect(validateLogin({ email: 'line_x@line.invalid', password: 'longenough1' })).toEqual({ ok: false, code: 'email' });
+    expect(validateLogin({ email: 'a@b.co', password: 'short' })).toEqual({ ok: false, code: 'password' });
+    expect(validateLogin({ email: 'somebody@b.co', password: 'somebody' })).toEqual({ ok: false, code: 'password_like_email' });
+    expect(validateLogin(null)).toEqual({ ok: false, code: 'email' });
   });
 });
 

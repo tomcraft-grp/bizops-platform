@@ -223,6 +223,18 @@ export const CODE_MESSAGES: Record<string, Pair> = {
   CHOOSE_ONE: ['Choose one of the two.', 'กรุณาเลือกอย่างใดอย่างหนึ่ง'],
   NAME_REQUIRED: ['A name is required.', 'ต้องมีชื่อ'],
   BANK_IDEMPOTENCY_CONFLICT: ['This request key was already used for a different bank movement.', 'รหัสคำขอนี้ถูกใช้กับรายการธนาคารอื่นไปแล้ว'],
+  // ---- one person, one account (20261215100000_customer_identities; reach the screens through customer-account / customer-admin)
+  BAD_EMAIL: ['The e-mail address is not valid.', 'อีเมลไม่ถูกต้อง'],
+  NOT_CUSTOMER: ['Only customer accounts can be changed here.', 'ทำได้เฉพาะบัญชีลูกค้า'],
+  NOT_ALLOWED: ['Only an ADMIN or SUPER_ADMIN can do this.', 'เฉพาะ ADMIN หรือ SUPER_ADMIN เท่านั้นที่ทำได้'],
+  SAME: ['The same account was chosen twice.', 'เลือกบัญชีเดียวกันสองครั้ง'],
+  MAIN_INACTIVE: ['The account to keep is switched off or merged.', 'บัญชีที่จะเก็บไว้ถูกปิดหรือถูกรวมไปแล้ว'],
+  ALREADY_MERGED: ['This account was already merged.', 'บัญชีนี้ถูกรวมไปแล้ว'],
+  NOT_EMPTY: ['The account to close already has orders, points or money, so it cannot be merged.', 'บัญชีที่จะปิดมีข้อมูลอยู่แล้ว (ออเดอร์ แต้ม หรือการเงิน) จึงรวมไม่ได้'],
+  BOTH_LINE: ['Both accounts have LINE, so they cannot be merged.', 'ทั้งสองบัญชีมี LINE จึงรวมกันไม่ได้'],
+  BOTH_EMAIL: ['Both accounts have an e-mail sign-in, so they cannot be merged.', 'ทั้งสองบัญชีมีอีเมลสำหรับเข้าระบบ จึงรวมกันไม่ได้'],
+  NOTHING_TO_MOVE: ['The account to close has no LINE or e-mail sign-in to move.', 'บัญชีที่จะปิดไม่มี LINE หรืออีเมลให้ย้าย'],
+  EMAIL_MISMATCH: ['The accounts changed during the merge. Try again.', 'ข้อมูลบัญชีเปลี่ยนระหว่างรวม กรุณาลองอีกครั้ง'],
 };
 
 export const DB_MESSAGES: Pair[] = [

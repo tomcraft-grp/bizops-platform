@@ -1,10 +1,11 @@
 // Supabase Edge Function: exchange a LINE ID token (from LIFF) for a Supabase session.
 // Supabase Auth has no built-in LINE provider, so this function is the bridge:
 //   1. verify the ID token with LINE (signature, audience = our LINE Login channel, expiry)
-//   2. find-or-create a Supabase user for that LINE account (role USER via the handle_new_user trigger)
+//   2. find the account by the LINE id saved on the profile; only a new LINE id makes a user (role USER via the handle_new_user trigger)
 //   3. mint a session server-side (admin magic-link token, verified immediately — no email is sent)
 // Deploy with verify_jwt = false: callers are not signed in yet; the LINE ID token is the credential.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
+import { resolveLineUser } from '../_shared/lineAccount.ts';
 
 const LINE_CHANNEL_ID = Deno.env.get('LINE_CHANNEL_ID') ?? '2012605932';
 const ALLOWED_ORIGINS = ['https://tomcraft-grp.github.io', 'http://localhost:5173'];
@@ -46,12 +47,15 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // 2. One Supabase user per LINE account, keyed by a synthetic, non-deliverable address derived from the LINE user ID.
-  const email = `line_${lineUserId.toLowerCase()}@line.invalid`;
-  const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: meta });
-  if (created.error && !/already|exists|registered/i.test(created.error.message)) {
-    return reply(500, { error: `Could not create user: ${created.error.message}` });
-  }
+  // 2. One account per LINE account. Found by the LINE id on the profile first (its login e-mail may be a real address since round 2:
+  //    an e-mail login added by the member, or a merge); a new LINE id gets a synthetic, non-deliverable address (_shared/lineAccount.ts).
+  const found = await resolveLineUser({
+    profileByLine: async (id) => (await admin.from('profiles').select('id, status').eq('line_user_id', id).maybeSingle()).data ?? null,
+    authEmail: async (uid) => (await admin.auth.admin.getUserById(uid)).data.user?.email ?? null,
+    createUser: async (email, m) => { const r = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: m }); return { error: r.error?.message }; },
+  }, lineUserId, meta);
+  if (!found.ok) return reply(found.status, { error: found.error });
+  const email = found.email;
 
   // 3. Mint a session: generate a magic-link token (not emailed) and redeem it right away.
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
@@ -59,6 +63,7 @@ Deno.serve(async (req) => {
     return reply(500, { error: `Could not create session: ${link.error?.message ?? 'no token'}` });
   }
   const userId = link.data.user.id;
+  if (found.userId && userId !== found.userId) return reply(500, { error: 'Could not create session: the sign-in record does not match this LINE account' });
 
   const { data: profile } = await admin.from('profiles').select('status, line_user_id').eq('id', userId).maybeSingle();
   if (profile?.status === 'disabled') return reply(403, { error: 'This account has been disabled. Please contact the shop.' });

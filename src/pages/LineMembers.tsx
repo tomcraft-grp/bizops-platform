@@ -21,14 +21,18 @@ import { CustomerPickerModal, MemberAvatar, RelHistory, refreshLine, useLineLink
 import { fmtPhone, lineApi, lineErrText, lineMissing, maskLineId, memberNo, type LineMember, type LineRel } from '../lib/customerLine';
 import { CustomerForm } from './Customers';
 import { ApproveMember } from '../ui/ApproveMember';
-import { ACCESS_LABEL, channelLabel, memberAccessApi, resetCustomerPassword, type MemberChannel, type ShopAccess } from '../lib/memberAccess';
+import { ACCESS_LABEL, channelLabel, foundLabel, memberAccessApi, realEmail, resetCustomerPassword, type DuplicatePair, type MemberChannel, type ShopAccess } from '../lib/memberAccess';
+import { MemberIdentities } from '../ui/MemberIdentities';
+import { MergeMembers } from '../ui/MergeMembers';
 import { Modal } from '../ui/kit';
 
 interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole; line_user_id?: string | null; email?: string | null; shop_access?: ShopAccess }
 type LinkFilter = '' | 'linked' | 'unlinked';
 type AccessFilter = '' | ShopAccess;
 type WayFilter = '' | 'line' | 'email';
-const isEmailMember = (m: Member) => !m.line_user_id && m.role === 'USER';
+/** has an e-mail sign-in: an e-mail member, or (round 2) a LINE member who added one */
+const isEmailMember = (m: Member) => m.role === 'USER' && (!m.line_user_id || realEmail(m.email));
+const WHY: Record<DuplicatePair['why'], string> = { phone: 'เบอร์โทรเดียวกัน', email: 'อีเมลเดียวกัน' };
 
 const asLineMember = (m: Member): LineMember => ({ id: m.id, display_name: m.display_name, phone: m.phone, line_user_id: m.line_user_id ?? null, status: m.status, role: m.role, created_at: m.created_at });
 
@@ -56,6 +60,11 @@ export default function LineMembers() {
   const [approving, setApproving] = useState<{ m: Member; mode: 'approve' | 'refuse' } | null>(null);
   const [resetting, setResetting] = useState<{ m: Member; pw: string | null; busy: boolean; err: string | null } | null>(null);
   const firstLoad = useRef(true);
+  // round 2 (migration 20261215100000): accounts that may be the same person, sign-in history, merging an empty duplicate
+  const [dups, setDups] = useState<DuplicatePair[] | null>(null);
+  const [historyOf, setHistoryOf] = useState<Member | null>(null);
+  const [merging, setMerging] = useState<DuplicatePair | null>(null);
+  const loadDups = () => { memberAccessApi.duplicates().then(setDups, () => setDups(null)); };
 
   const loadLinks = async () => {
     if (!staff) return;
@@ -85,7 +94,7 @@ export default function LineMembers() {
     if (firstLoad.current) { firstLoad.current = false; if (withAccess && list.some((r) => r.shop_access === 'pending' && r.role === 'USER')) setAccessFilter('pending'); }
   };
   const loadChannels = () => { memberAccessApi.channels().then(setChannels, () => setChannels(null)); };
-  useEffect(() => { void load(); loadChannels(); }, []);
+  useEffect(() => { void load(); loadChannels(); loadDups(); }, []);
   useEffect(() => { void loadLinks(); }, [staff]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setStatus = async (m: Member, status: Member['status']) => {
@@ -155,7 +164,7 @@ export default function LineMembers() {
   const staffCount = rows?.filter((r) => r.role !== 'USER').length ?? 0;
   const linkedCount = links && rows ? rows.filter((r) => links[r.id]).length : null;
   const open = openId ? rows?.find((r) => r.id === openId) : undefined;
-  const reloadAll = () => { void load(); void loadVis(); void loadLinks(); loadChannels(); };
+  const reloadAll = () => { void load(); void loadVis(); void loadLinks(); loadChannels(); loadDups(); };
 
   return (
     <>
@@ -164,6 +173,24 @@ export default function LineMembers() {
       {err && <Banner tone="bad">{err}</Banner>}
       {linkErr && <Banner tone={linkErr.missing ? 'warn' : 'bad'}>{linkErr.text}</Banner>}
       {isSuper && <Banner tone="info">ปุ่ม "ให้สิทธิ์หลังบ้าน" ให้บัญชี LINE ของคนนั้นเข้าหลังบ้านได้จากลิงก์เดียวกับที่ลูกค้าใช้ (เฉพาะ SUPER_ADMIN เห็นปุ่มนี้ ทุกครั้งที่ให้หรือถอนสิทธิ์มีบันทึกไว้ในประวัติ)</Banner>}
+      {isStaff && dups && dups.length > 0 && (
+        <div data-testid="member-duplicates">
+          <Card title={`บัญชีที่อาจซ้ำ (${dups.length})`}>
+            <div className="col gap-8">
+              <div className="muted">บัญชีที่ใช้เบอร์โทรหรืออีเมลเดียวกัน (ไม่ดูจากชื่อ) ตรวจกับลูกค้าก่อนรวม รวมได้เมื่อบัญชีที่จะปิดยังไม่มีข้อมูล</div>
+              {dups.map((p) => (
+                <div key={`${p.a.id}-${p.b.id}`} className="row gap-10 wrap" data-testid="dup-pair" style={{ alignItems: 'center', borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                  <Badge>{WHY[p.why]}</Badge>
+                  {[p.a, p.b].map((s) => (
+                    <span key={s.id}><b>{s.name ?? '—'}</b> <span className="muted">({s.way === 'both' ? 'LINE + อีเมล' : s.way === 'line' ? 'LINE' : 'อีเมล'}) · {s.empty ? 'ยังไม่มีข้อมูล' : foundLabel(s.found).join(', ')}</span></span>
+                  ))}
+                  <Button size="sm" onClick={() => setMerging(p)} disabled={!p.a.empty && !p.b.empty}>รวมบัญชี</Button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
       <Card title={rows ? `${rows.length} คน · ใช้งาน ${active} · มีสิทธิ์หลังบ้าน ${staffCount}${linkedCount != null ? ` · เชื่อมกับลูกค้าแล้ว ${linkedCount}` : ''}` : 'กำลังโหลด…'}>
         <DataTable<Member>
           rows={shown}
@@ -192,10 +219,10 @@ export default function LineMembers() {
             </span>
           ) : undefined}
           cols={[
-            { key: 'name', header: 'ชื่อ', render: (r) => <div><b>{r.display_name ?? '—'}</b>{isEmailMember(r) && r.email && <div className="sub">{r.email}</div>}</div>, sort: (r) => r.display_name ?? '' },
+            { key: 'name', header: 'ชื่อ', render: (r) => <div><b>{r.display_name ?? '—'}</b>{isEmailMember(r) && realEmail(r.email) && <div className="sub">{r.email}</div>}</div>, sort: (r) => r.display_name ?? '' },
             ...(hasAccess ? [{ key: 'way', header: 'เข้าด้วย / มาจาก', sort: (r: Member) => channels?.[r.id]?.source ?? '', render: (r: Member) => {
               const c = channels?.[r.id];
-              return <div><Badge>{r.line_user_id ? 'LINE' : 'อีเมล'}</Badge>{c && !c.backfilled && <div className="sub" data-testid="member-source">{channelLabel(c.source, c.campaign)}</div>}</div>;
+              return <div><Badge>{r.line_user_id ? (realEmail(r.email) ? 'LINE + อีเมล' : 'LINE') : 'อีเมล'}</Badge>{c && !c.backfilled && <div className="sub" data-testid="member-source">{channelLabel(c.source, c.campaign)}</div>}</div>;
             } }] : []),
             { key: 'phone', header: 'เบอร์โทร', render: (r) => <span className="mono">{fmtPhone(r.phone)}</span>, sort: (r) => r.phone ?? '' },
             ...(links ? [{ key: 'cust', header: 'ลูกค้าที่เชื่อม', sort: (r: Member) => links[r.id]?.local_name ?? '', render: (r: Member) => {
@@ -216,6 +243,7 @@ export default function LineMembers() {
                   {isStaff && a !== 'approved' && r.status === 'active' && <Button size="sm" variant="primary" onClick={() => setApproving({ m: r, mode: 'approve' })}>อนุมัติ</Button>}
                   {isStaff && a === 'pending' && r.status === 'active' && <Button size="sm" onClick={() => setApproving({ m: r, mode: 'refuse' })}>ปฏิเสธ</Button>}
                   {isStaff && isEmailMember(r) && r.status === 'active' && <Button size="sm" variant="ghost" onClick={() => setResetting({ m: r, pw: null, busy: false, err: null })}>ตั้งรหัสผ่านชั่วคราว</Button>}
+                  {isStaff && dups && <Button size="sm" variant="ghost" onClick={() => setHistoryOf(r)}>ประวัติการเข้า</Button>}
                 </span>
               );
             } }] : []),
@@ -235,6 +263,8 @@ export default function LineMembers() {
           ]}
         />
       </Card>
+      {historyOf && <MemberIdentities member={{ id: historyOf.id, name: historyOf.display_name ?? 'สมาชิกคนนี้' }} onClose={() => setHistoryOf(null)} />}
+      {merging && <MergeMembers pair={merging} onClose={() => setMerging(null)} onDone={() => { void load(); loadDups(); }} />}
       {open && <MemberDrawer m={open} rel={links?.[open.id]} linksReady={!!links} canLink={canLink} device={device} onClose={() => setSp({})}
         onLink={() => setPicking(open)} onUnlink={(rel) => void unlink(open, rel)} />}
       {picking && <CustomerPickerModal member={asLineMember(picking)} current={links?.[picking.id]} onClose={() => { setPicking(null); void loadLinks(); }}

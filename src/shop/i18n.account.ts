@@ -23,4 +23,13 @@ export const ACCESS_D = {
   'pw.done': ['เปลี่ยนรหัสผ่านแล้ว', 'Password changed'],
   'pw.reauth': ['กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่ ก่อนเปลี่ยนรหัสผ่าน', 'Please sign out and sign in again before changing the password'],
   'pw.failed': ['เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองอีกครั้ง', 'Could not change the password. Please try again.'],
+  // a LINE member adds an e-mail login (round 2)
+  'al.title': ['เข้าระบบจากเว็บด้วยอีเมล', 'Sign in on the web with e-mail'],
+  'al.text': ['เพิ่มอีเมลและรหัสผ่านให้บัญชีนี้ เพื่อเข้าระบบจากเบราว์เซอร์ Facebook หรือ Instagram ได้ด้วยบัญชีเดียวกัน แต้มและออเดอร์อยู่ที่เดิม', 'Add an e-mail and a password to this account to sign in from a browser, Facebook or Instagram with the same account. Your points and orders stay the same.'],
+  'al.open': ['เพิ่มการเข้าระบบด้วยอีเมล', 'Add an e-mail sign-in'],
+  'al.confirm': ['ยืนยันรหัสผ่าน', 'Confirm the password'], 'al.save': ['บันทึก', 'Save'],
+  'al.done': ['เข้าระบบจากเว็บด้วย {email} ได้แล้ว', 'You can now sign in on the web with {email}'],
+  'al.exists': ['อีเมลนี้มีบัญชีอยู่แล้ว กรุณาติดต่อร้านเพื่อรวมบัญชี', 'This e-mail already has an account. Please contact the shop to join the two accounts.'],
+  'al.has_login': ['บัญชีนี้มีอีเมลสำหรับเข้าระบบแล้ว', 'This account already has an e-mail sign-in'],
+  'al.unavailable': ['ยังใช้ไม่ได้ในขณะนี้ กรุณาลองใหม่ภายหลัง', 'Not available yet. Please try again later.'],
 } as const;

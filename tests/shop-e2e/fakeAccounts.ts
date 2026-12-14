@@ -4,7 +4,7 @@
 // (no parameter properties: Playwright loads this file with Node's strip-only TypeScript)
 import type { FakeShop } from './fakeBackend';
 import { NOT_HANDLED } from './fakeWallet';
-import { validateSignup } from '../../supabase/functions/_shared/customerAccount.ts';
+import { validateLogin, validateSignup } from '../../supabase/functions/_shared/customerAccount.ts';
 
 export interface FAccount { email: string; password: string }
 
@@ -25,15 +25,63 @@ export class FakeAccounts {
   /** shop_admin_order_source per order id */
   orderSources: Record<string, { source: string; campaign: string | null }> = {};
   accessCalls: { p_profile: unknown; p_access: unknown; p_categories: unknown; p_reason: unknown }[] = [];
+  /** round 2: the e-mail login a LINE member added (null = none: the LINE member's sign-in record has the synthetic address) */
+  loginEmail: string | null = null;
+  /** false = a database without migration 20261215100000 (round 2): identities and duplicates answer "not found" */
+  identitiesInstalled = true;
+  /** how customer-account answers besides the rules: 'exists' = another account has the address, 'gone' = the function is not deployed */
+  addLoginMode: 'ok' | 'exists' | 'too_many' | 'fail' | 'gone' = 'ok';
+  addLoginCalls: Record<string, unknown>[] = [];
   constructor(shop: FakeShop) { this.shop = shop; }
 
+  /** the e-mail of the signed-in person's sign-in record, as Supabase Auth has it */
+  sessionEmail(): string {
+    const line = this.shop.userMeta.line_user_id;
+    if (this.loginEmail) return this.loginEmail;
+    return line ? `line_${line.toLowerCase()}@line.invalid` : this.shop.profile.email;
+  }
+  /** POST functions/v1/customer-account {action:'add_login', email, password} */
+  account(body: Record<string, unknown>): { status: number; body: unknown } {
+    this.addLoginCalls.push(body);
+    if (this.addLoginMode === 'gone') return { status: 404, body: { code: 'NOT_FOUND', message: 'Requested function was not found' } };
+    if (body.action !== 'add_login') return { status: 400, body: { code: 'bad_request' } };
+    const v = validateLogin(body);
+    if (!v.ok) return { status: 400, body: { code: v.code } };
+    if (!this.shop.userMeta.line_user_id) return { status: 403, body: { code: 'not_line_member' } };
+    if (this.loginEmail) return { status: 409, body: { code: 'has_login' } };
+    if (this.addLoginMode === 'exists') return { status: 409, body: { code: 'exists' } };
+    if (this.addLoginMode === 'too_many') return { status: 429, body: { code: 'too_many' } };
+    if (this.addLoginMode === 'fail') return { status: 500, body: { code: 'failed' } };
+    this.loginEmail = v.value.email;
+    this.add(v.value.email, v.value.password);
+    return { status: 200, body: { email: v.value.email } };
+  }
+
   private staffOnly() { if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') throw new Error('You are not allowed to see members'); }
-  /** POST functions/v1/customer-admin {action:'reset_password', profile_id} */
+  /** round 2: shop_member_identities per profile, shop_member_duplicates, and the merge calls to customer-admin */
+  identities: Record<string, Record<string, unknown>[]> = {};
+  duplicates: Record<string, unknown>[] = [];
+  /** how a merge answers: 'ok', or a refusal code (e.g. 'not_empty', 'both_line') */
+  mergeMode: string = 'ok';
+  mergeCalls: Record<string, unknown>[] = [];
+  resetCalls: Record<string, unknown>[] = [];
+
+  /** POST functions/v1/customer-admin {action:'reset_password', profile_id} | {action:'merge', main_id, dup_id} */
   admin(body: Record<string, unknown>): { status: number; body: unknown } {
     if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') return { status: 403, body: { code: 'not_allowed' } };
+    if (body.action === 'merge') {
+      this.mergeCalls.push(body);
+      if (this.mergeMode !== 'ok') return { status: 400, body: { code: this.mergeMode, ...(this.mergeMode === 'not_empty' ? { found: 'shop_orders' } : {}) } };
+      const dup = this.shop.members.find((x) => x.id === body.dup_id) as { email?: string | null; line_user_id?: string | null; status: string } | undefined;
+      const movedEmail = !!dup?.email && !dup.email.endsWith('.invalid');
+      if (dup) dup.status = 'disabled';
+      this.duplicates = this.duplicates.filter((d) => ![(d.a as { id: string }).id, (d.b as { id: string }).id].includes(String(body.dup_id)));
+      return { status: 200, body: { moved: { email: movedEmail, line: !!dup?.line_user_id }, ...(movedEmail ? { temp_password: 'Mrg5Tp8Kx2' } : {}) } };
+    }
+    this.resetCalls.push(body);
     const m = this.shop.members.find((x) => x.id === body.profile_id) as { line_user_id?: string | null; role: string } | undefined;
     if (!m) return { status: 404, body: { code: 'not_found' } };
-    if (m.role !== 'USER' || m.line_user_id) return { status: 400, body: { code: 'not_email_account' } };
+    if (m.role !== 'USER' || !(m as { email?: string | null }).email || String((m as { email?: string | null }).email).endsWith('.invalid')) return { status: 400, body: { code: 'not_email_account' } };
     return { status: 200, body: { temp_password: 'Tmp4Ab7Cd9' } };
   }
   add(email: string, password: string) { this.accounts.push({ email: email.toLowerCase(), password }); }
@@ -71,6 +119,8 @@ export class FakeAccounts {
       case 'shop_must_change_password': if (!this.installed) gone(); return this.mustChange;
       case 'shop_password_changed': if (!this.installed) gone(); this.mustChange = false; return null;
       case 'shop_member_channels': if (!this.installed) gone(); this.staffOnly(); return this.channels;
+      case 'shop_member_identities': if (!this.installed || !this.identitiesInstalled) gone(); this.staffOnly(); return this.identities[String(a.p_profile)] ?? [];
+      case 'shop_member_duplicates': if (!this.installed || !this.identitiesInstalled) gone(); this.staffOnly(); return this.duplicates;
       case 'shop_admin_order_source': if (!this.installed) gone(); this.staffOnly(); return this.orderSources[String(a.p_order)] ?? null;
       case 'shop_member_set_access': {
         if (!this.installed) gone();

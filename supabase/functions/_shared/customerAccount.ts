@@ -26,6 +26,15 @@ export function validateSignup(input: unknown): SignupCheck {
   return { ok: true, value: { email, password, name, phone, consent: true } };
 }
 
+export type LoginCode = 'email' | 'password' | 'password_like_email';
+/** A LINE member adds an e-mail login to their own account (customer-account): the e-mail and password rules of sign-up. */
+export function validateLogin(input: unknown): { ok: true; value: { email: string; password: string } } | { ok: false; code: LoginCode } {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const r = validateSignup({ email: o.email, password: o.password, name: 'x', phone: '0800000000', consent: true });
+  if (!r.ok) return { ok: false, code: r.code as LoginCode };
+  return { ok: true, value: { email: r.value.email, password: r.value.password } };
+}
+
 /** No 0/O, 1/l/I: read aloud or typed from a note without mistakes. */
 const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 export function makeTempPassword(): string {
