@@ -16,6 +16,7 @@ import { preError } from '../preorders/view';
 import { pickupLabel } from './preorderView';
 import { StaffDelivery } from './geo/StaffDelivery';
 import { destinationUrl, readMapsInput } from './geo/geo';
+import { channelLabel, memberAccessApi } from '../lib/memberAccess';
 
 type Panel = 'orders' | 'products' | 'settings';
 const publicUrl = (path: string) => supabase.storage.from('shop-products').getPublicUrl(path).data.publicUrl;
@@ -104,6 +105,14 @@ function OrderDrawer({ id, T, onClose, onChanged }: { id: string; T: TFn; onClos
   const [busy, setBusy] = useState(false);
   const reload = useCallback(() => shopAdmin.order(id).then((r) => { setO(r); setError(null); }).catch((e) => setError(msg(e))), [id]);
   useEffect(() => { void reload(); }, [reload]);
+  // where the order came from (migration 20261214100000); an old database or an order without a source shows nothing
+  const [source, setSource] = useState<{ source: string; campaign: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSource(null);
+    memberAccessApi.orderSource(id).then((s) => { if (live) setSource(s && s.source ? s : null); }).catch(() => { /* leave it out */ });
+    return () => { live = false; };
+  }, [id]);
   const paid = !!o && [5, 6].includes(o.invoice.status_code);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -131,6 +140,7 @@ function OrderDrawer({ id, T, onClose, onChanged }: { id: string; T: TFn; onClos
             {o.order_type === 'preorder' && o.pickup_at && <span data-testid="drawer-pickup"><b>{T('Pickup')}: {pickupLabel(o.pickup_at, lang)}</b> · <Link to={`/preorders?order=${o.id}`}>{T('Manage in Preorders')}</Link></span>}
             <b>{o.contact_name}</b><span>{o.contact_phone}</span>
             {o.customer && <span className="muted">{T('Customer account')}: {o.customer.code}{o.customer.line_user_id ? ' · LINE' : ''}</span>}
+            {source && <span className="muted" data-testid="order-source">มาจาก: {channelLabel(source.source, source.campaign)}</span>}
             {!o.delivery && o.delivery_address && <span style={{ whiteSpace: 'pre-wrap' }}>{o.delivery_address}</span>}
             {!o.delivery && o.fulfilment === 'delivery' && !o.delivery_address && <span className="muted">{T('No delivery address given: please call the customer')}</span>}
             {!o.delivery && <StaffDelivery o={o} T={T} lang={lang} />}

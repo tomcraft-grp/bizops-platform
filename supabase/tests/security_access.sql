@@ -58,7 +58,7 @@ reset role;
 create temp view t_rights as select c.relname, c.relkind, r.r, p.p from pg_class c, unnest(array['anon', 'authenticated']) r(r), unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p(p)
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p') and has_table_privilege(r.r, c.oid, p.p);
 select pg_temp.chk('G2 a guest has no right at all on any business table (not only "no rows")', count(*) = 0, string_agg(distinct relname, ' ')) from t_rights where r = 'anon';
-select pg_temp.chk('G3 a guest can only call the sign-in helpers and the published page', string_agg(p.proname, ' ' order by p.proname) = 'get_published_customer_layout recent_login_failures record_login_attempt', string_agg(p.proname, ' ' order by p.proname))
+select pg_temp.chk('G3 a guest can only call the sign-in helpers, the published page and the landing counter', string_agg(p.proname, ' ' order by p.proname) = 'get_published_customer_layout recent_login_failures record_login_attempt shop_note_landing', string_agg(p.proname, ' ' order by p.proname))
   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and has_function_privilege('anon', p.oid, 'execute');
 select pg_temp.chk('G4 nobody who comes through the API can TRUNCATE a table (row security does not cover it)', count(*) = 0, string_agg(distinct relname, ' ')) from t_rights where p = 'TRUNCATE' and relkind <> 'v';
 select pg_temp.chk('G5 every table in public has row security on', count(*) = 0, string_agg(c.relname, ' ')) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity;
@@ -180,6 +180,7 @@ insert into t_open select unnest(array[
   'finance_deposit_create', 'finance_deposit_cancel', 'finance_deposit_qr', 'finance_deposit_qr_bank', 'finance_deposit_submit_slip', 'finance_invoice_state', 'finance_pay_invoice_with_wallet', 'finance_request_payment', 'finance_submit_evidence',
   -- the shop
   'shop_home', 'shop_catalog', 'shop_product', 'shop_items', 'shop_facets', 'shop_settings_public', 'shop_quote', 'shop_checkout_qr', 'shop_place_order', 'shop_my_order', 'shop_my_orders', 'shop_cancel_my_order',
+  'shop_note_visit', 'shop_note_landing', 'shop_must_change_password', 'shop_password_changed',   -- the person's own visit and password state (20261214100000)
   'shop_address_list', 'shop_address_save', 'shop_address_delete', 'shop_address_set_default', 'preorder_options', 'preorder_slots', 'preorder_change_my_order', 'preorder_request_change', 'gd_my', 'gd_close',
   -- points, rewards, boards
   'rw_settings_public', 'rw_my_rewards', 'rw_preview_cart', 'rw_board_state', 'rw_board_rev', 'rw_claim_number', 'rw_confirm_selection', 'rw_reward_catalog', 'rw_reward_redeem', 'rw_my_redemption', 'rw_my_redemptions', 'rw_redemption_mark_read',

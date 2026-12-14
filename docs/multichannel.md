@@ -1,0 +1,110 @@
+# One customer app for every channel (LINE, Facebook, Instagram, web)
+
+**Status (2026-12-14): built, NOT live.** Branch `feat/multichannel-storefront`. Migration `20261214100000_multichannel_access` is not applied, the Edge Functions
+`customer-signup` and `customer-admin` are not deployed, the app is not published. Design: `docs/superpowers/specs/2026-12-14-multichannel-storefront-design.md`
+(owner decisions O1–O8). This is round 1: entry, accounts, approval, channel attribution. Round 2 (a LINE member adds an e-mail login, merging empty duplicates) and
+round 3 (sales by channel report) come later.
+
+## What it does
+
+* The customer app (`#/app`) is no longer LINE-only. People who come from Facebook, Messenger, Instagram, a website or type the address can **sign up with an e-mail and a
+  password** and sign in the same way. LINE sign-in works as before.
+* Products and the cart are seen **only after signing in** (O2). There is no guest browsing.
+* **Every new member waits for approval** (O6), e-mail and new LINE members alike. Members who existed when the migration was applied are approved automatically, so nobody who
+  shops today is blocked (O7). An ADMIN or a SUPER_ADMIN approves (O8).
+* Approval is also where the product groups are chosen: **everything**, or **only the ticked groups** (the same tags as `docs/member-visibility.md`).
+* Every customer, visit and order records its channel, in three values that never overwrite each other:
+  * **acquisition**: where the customer first came from (`customer_attribution`, written once);
+  * **visit**: where this visit came from (`shop_visits`, one row per 30 minutes);
+  * **order**: the channel of the visit the order was placed in (`shop_order_attribution`, written by the database when the order is made).
+
+## Links per channel
+
+The address is the app's address with a few words after `?`. GitHub Pages cannot serve paths such as `/store/product/...`, so the words go in the query:
+
+| Word | Meaning | Example |
+|---|---|---|
+| `src` | channel: `line`, `facebook`, `messenger`, `instagram`, `fb_page`, `website`, or your own word (letters, digits, `_` `-`, up to 24) | `src=instagram` |
+| `cmp` | campaign, up to 40 characters | `cmp=summer2026` |
+| `p` | open this product (SKU) after sign-in | `p=KD-001` |
+| `c` | open this category after sign-in | `c=Kratom drink` |
+
+Examples (`https://tomcraft-grp.github.io/bizops-platform/`):
+
+* Instagram bio: `…/bizops-platform/?src=instagram`
+* Facebook page post for one product: `…/bizops-platform/?src=fb_page&cmp=xmas&p=KD-001`
+* Messenger reply: `…/bizops-platform/?src=messenger`
+* LINE rich menu: keep the LIFF link; the app knows it is LINE.
+
+Without `src` the app guesses from where the visitor came from (the referring site) and the browser's name; a link opened from nowhere counts as `direct`. Use `src`
+whenever you can: in-app browsers often hide where the visitor came from.
+
+The link opens the entry page `#/shop` (sign in with LINE, sign in with e-mail, sign up). After signing in the app opens the product or category of the link.
+
+## Sign-up (e-mail)
+
+Name, e-mail, phone (Thai, 9–10 digits, kept as information), password (8 to 72 characters, not the e-mail or the part before `@`; the note under the field asks for a password
+different from the e-mail password and one the customer remembers), and PDPA consent. No e-mail or SMS is sent (no cost, O1). The account is remembered on the device until the
+customer signs out (O5).
+
+Limits: 3 sign-ups a day per e-mail and 5 an hour per network address (only a hash of either is stored). Sign-in has the same lockout as the staff sign-in.
+In Facebook and Instagram the app shows a note with **คัดลอกลิงก์** to open the link in the phone's browser, because those in-app browsers may forget the sign-in.
+
+**Forgot password:** the customer contacts the shop. On **Members** an ADMIN or SUPER_ADMIN presses **ตั้งรหัสผ่านชั่วคราว**, tells the customer the 10-character password
+shown once, and the customer must choose a new password at the next sign-in. Every reset is in the activity log.
+
+## What staff do
+
+* The menu **Members** (was *LINE members*) shows a number when members are waiting. The page opens on the waiting members.
+* Each row shows the way in (LINE or e-mail) and where the member came from.
+* **อนุมัติ** → *เห็นสินค้าทั้งหมด* or *เฉพาะกลุ่มที่เลือก* (tick at least one group). **ปฏิเสธ** needs a reason. Both are in the activity log with who, whom, from, to.
+* A waiting or refused member sees a page saying so, can update their name and phone, and is let in as soon as the shop approves (the page checks again every minute and when
+  the customer comes back to it). The database returns no products to them in the meantime.
+* The order drawer (*Online shop → Orders*) shows **มาจาก: Messenger · xmas** when the order has a channel.
+
+## Limits (round 1)
+
+* E-mails and phones are not verified, so they never join two accounts by themselves.
+* A person who signs in with LINE and also signs up with e-mail has two accounts until round 2.
+* No Telegram message for a new waiting member yet: the menu number is the signal.
+* No CAPTCHA (paid plan) and no reset e-mail (the free mailer reaches only team addresses).
+* Staff accounts are never blocked by the approval rule.
+
+## Parts
+
+| What | Where |
+|---|---|
+| Approval, attribution tables, rate limit, password state, staff functions | `supabase/migrations/20261214100000_multichannel_access.sql` |
+| Sign-up / temporary password | `supabase/functions/customer-signup`, `supabase/functions/customer-admin`, rules in `supabase/functions/_shared/customerAccount.ts` |
+| Link words, channel guess, remembered entry | `src/lib/channel.ts`, `src/main.tsx` |
+| Entry page | `src/pages/auth/ShopEntry.tsx`, `src/lib/customerAuth.ts`, texts `src/shop/i18n.entry.ts` |
+| Waiting page, new password | `src/shop/Waiting.tsx`, `src/shop/ChangePassword.tsx`, `src/pages/CustomerApp.tsx` |
+| Members page, approval, menu number, order source | `src/pages/LineMembers.tsx`, `src/ui/ApproveMember.tsx`, `src/lib/memberAccess.ts`, `src/ui/Shell.tsx`, `src/shop/ShopAdmin.tsx` |
+
+The app works before and after the migration: without it the new parts are left out (e-mail sign-up then fails with "try again", so deploy the functions only after the migration).
+
+## Tests
+
+* `bash scripts/run-multichannel-sql-tests.sh`: the migration plus 55 checks on the real data, always rolled back (`applied` after it is applied).
+* `bash scripts/run-multichannel-down-proof.sh` (+ `control`): the rollback restores the public schema exactly.
+* `supabase/tests/security_access.sql` now expects the new functions in its lists (it fails G3 on a database without the migration).
+* Unit: `tests/unit/customerAccount.test.ts`, `tests/unit/channel.test.ts`.
+* Browser (fake backend): `tests/shop-e2e/shop-entry.spec.ts`, `shop-access.spec.ts`, `members-approval.spec.ts`.
+
+## Going live (each step needs the owner's OK)
+
+1. Apply the migration (SQL editor or MCP `apply_migration`). Existing members become approved; new members wait from then on.
+2. Deploy the functions from the main worktree:
+   `export SUPABASE_ACCESS_TOKEN=$(tr -d '\r\n' < ~/.supabase-token)`
+   `npx --yes supabase@latest functions deploy customer-signup --no-verify-jwt --project-ref hlvravynjalculvplrxc --use-api --yes`
+   `npx --yes supabase@latest functions deploy customer-admin --project-ref hlvravynjalculvplrxc --use-api --yes` (keeps verify_jwt on)
+   then `rm -rf supabase/.temp`. Optional secret `SIGNUP_HASH_SALT`.
+3. Publish the app (gh-pages, keep `ocr/`).
+4. Try: sign up from a phone browser with `?src=instagram`, see the waiting page, approve on Members, see products, place a test order, check *มาจาก* in the order drawer.
+
+## Rollback
+
+In this order: publish the previous app; delete the two functions (left in place, sign-up fails without the migration and the temporary password has no record table); run
+`supabase/rollbacks/20261214100000_multichannel_access_down.sql` and delete version `20261214100000` from `supabase_migrations.schema_migrations`. The down file refuses while
+visits, order channels or real acquisition rows exist (set `app.multichannel_down_force = 'on'` in the same transaction to drop them). After it, members who were waiting see
+everything (the old rule), so refuse or delete them first. E-mail accounts stay as accounts.

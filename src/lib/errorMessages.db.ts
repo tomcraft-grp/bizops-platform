@@ -246,6 +246,7 @@ export const DB_MESSAGES: Pair[] = [
   ['A relationship can only be ended', 'การเชื่อมที่ยังใช้อยู่ทำได้เพียงยกเลิกเท่านั้น'],
   ['Only a SUPER_ADMIN can give or take back back-office access', 'เฉพาะ SUPER_ADMIN เท่านั้นที่ให้หรือถอนสิทธิ์หลังบ้านได้'],
   ['Only a SUPER_ADMIN can choose which products a member sees', 'เฉพาะ SUPER_ADMIN เท่านั้นที่กำหนดสินค้าที่สมาชิกเห็นได้'],
+  ['Only an ADMIN or SUPER_ADMIN can approve members', 'เฉพาะ ADMIN หรือ SUPER_ADMIN เท่านั้นที่อนุมัติสมาชิกได้'],
   ['Only a SUPER_ADMIN can change the preorder settings', 'เฉพาะ SUPER_ADMIN เท่านั้นที่แก้ตั้งค่าพรีออเดอร์ได้'],
   // ---- central receivables (store credit sales billed centrally)
   ['A customer link is never deleted (link it to the right customer instead)', 'ลบการเชื่อมลูกค้าไม่ได้ (ให้เชื่อมกับลูกค้าที่ถูกต้องแทน)'],

@@ -9,7 +9,8 @@ import { DEPOSITS_D } from './i18n.deposits';
 import { DELIVERY_D } from './i18n.delivery';
 import { CHECKOUT_D } from './i18n.checkout';
 import { HOME_D } from './i18n.home';
-import { ACCOUNT_D } from './i18n.account';
+import { ACCESS_D, ACCOUNT_D } from './i18n.account';
+import { ENTRY_D } from './i18n.entry';
 
 export type ShopLang = 'th' | 'en';
 const KEY = 'tc.shop.lang';
@@ -29,6 +30,8 @@ const D = {
   ...CHECKOUT_D,
   ...HOME_D,
   ...ACCOUNT_D,
+  ...ENTRY_D,
+  ...ACCESS_D,
   // navigation and general
   'nav.home': ['หน้าหลัก', 'Home'], 'nav.shop': ['สินค้า', 'Products'], 'nav.cart': ['ตะกร้า', 'Cart'], 'nav.orders': ['คำสั่งซื้อ', 'Orders'], 'nav.account': ['บัญชีของฉัน', 'Account'],
   'common.back': ['ย้อนกลับ', 'Back'], 'common.retry': ['ลองอีกครั้ง', 'Try again'], 'common.close': ['ปิด', 'Close'], 'common.all': ['ทั้งหมด', 'All'],

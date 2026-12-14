@@ -18,7 +18,7 @@ async function open(page: Page, fake: FakeShop) {
   await fake.install(page);
   await page.addInitScript(() => { try { localStorage.setItem('bizops.lang', 'th'); } catch { /* ignore */ } });
   await page.goto('/#/members');
-  await expect(page.getByRole('heading', { name: 'สมาชิก LINE' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'สมาชิก', exact: true })).toBeVisible();
 }
 const row = (page: Page, name: string) => page.getByRole('row', { name: new RegExp(name) });
 

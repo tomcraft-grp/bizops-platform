@@ -22,6 +22,7 @@ import { DEMO_SEED } from '../domain/demo';
 import { BrandMark } from './Brand';
 import { BRAND } from '../brand';
 import { listNotifications, onFeedbackRead } from '../lib/feedbackApi';
+import { useWaitingMembers } from '../lib/memberAccess';
 import { useOtherTabs } from './tabGuard';
 import { LocalDbBlocked, LocalDbSaveWarning } from './LocalDbStatus';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -44,7 +45,7 @@ function useFeedbackUnread(enabled: boolean): { n: number; check: () => void } {
   return { n, check };
 }
 
-interface NavItem { to: string; label: string; icon: ReactNode; perm: string; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low'; hint?: string }
+interface NavItem { to: string; label: string; icon: ReactNode; perm: string; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low' | 'members'; hint?: string }
 /**
  * The side menu, one subject per group (owner 2026-12-09: "เป็นหมวดหมู่เดียวกัน ไม่กระจัดกระจาย"): selling → getting it ready → the customers →
  * the goods → the money → reports → settings → test screens. Money pages no longer sit under Customers, and fulfilment no longer under selling.
@@ -66,7 +67,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'Customers & marketing', items: [
     { to: '/customers', label: 'Customers', icon: <Users />, perm: 'customers:view' },
-    { to: '/members', label: 'LINE members', icon: <Smartphone />, perm: 'customers:view' },
+    { to: '/members', label: 'Members', icon: <Smartphone />, perm: 'customers:view', badge: 'members' },
     { to: '/loyalty', label: 'Loyalty & rewards', icon: <Heart />, perm: 'loyalty:view' },
     { to: '/get-reward', label: 'Get Reward', icon: <Gift />, perm: 'promotions:view' },
     { to: '/promotions', label: 'Promotions', icon: <Percent />, perm: 'promotions:view' },
@@ -156,7 +157,9 @@ export function Shell() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
-  const badges: Record<string, number> = { orders: alerts.newOrders, slips: alerts.slips.length, prints: alerts.failedPrints.length, sync: alerts.syncErrors.length, low: alerts.low.length };
+  // new members waiting for approval (migration 20261214100000; an old database answers nothing: no badge)
+  const waitingMembers = useWaitingMembers(!DEMO_SEED && signedIn && (profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN'));
+  const badges: Record<string, number> = { orders: alerts.newOrders, slips: alerts.slips.length, prints: alerts.failedPrints.length, sync: alerts.syncErrors.length, low: alerts.low.length, members: waitingMembers ?? 0 };
   const branches = user.branchIds.length ? db.branches.filter((b) => user.branchIds.includes(b.id)) : db.branches;
 
   return (

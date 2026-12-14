@@ -13,6 +13,8 @@ export interface Profile {
   created_at: string; updated_at: string;
   // LINE members (see lib/liff.ts): no email/password, just LINE + phone + PDPA consent.
   phone?: string | null; line_user_id?: string | null; pdpa_consent_at?: string | null;
+  /** customer shop: new members wait for staff approval (migration 20261214100000); missing = a database without it = approved */
+  shop_access?: 'pending' | 'approved' | 'refused';
 }
 interface AuthState {
   session: Session | null; profile: Profile | null; loading: boolean;

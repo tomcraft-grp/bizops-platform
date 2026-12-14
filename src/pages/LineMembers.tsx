@@ -3,7 +3,9 @@
 // disabling/enabling a member is enforced server-side as SUPER_ADMIN-only (protect_profile_columns trigger). Giving or taking back back-office access (the ADMIN role) is a SUPER_ADMIN-only
 // database function that also writes the audit log (line_member_set_access, src/lib/lineMemberAccess.ts).
 // The customer each member is tied to (docs/customer-line-links.md): customer_line_overview (every device), linked / changed / unlinked through the database functions.
-import { useEffect, useMemo, useState } from 'react';
+// Members without LINE (e-mail accounts) are listed too, with the approval of new members and where each came from (docs/multichannel.md, migration 20261214100000);
+// on a database without that migration the page reads and shows exactly what it did before.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RefreshCw, Link2, Link2Off, History } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -18,9 +20,15 @@ import { VisibilityTags } from '../ui/VisibilityTags';
 import { CustomerPickerModal, MemberAvatar, RelHistory, refreshLine, useLineLinks } from '../ui/CustomerLine';
 import { fmtPhone, lineApi, lineErrText, lineMissing, maskLineId, memberNo, type LineMember, type LineRel } from '../lib/customerLine';
 import { CustomerForm } from './Customers';
+import { ApproveMember } from '../ui/ApproveMember';
+import { ACCESS_LABEL, channelLabel, memberAccessApi, resetCustomerPassword, type MemberChannel, type ShopAccess } from '../lib/memberAccess';
+import { Modal } from '../ui/kit';
 
-interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole; line_user_id?: string | null }
+interface Member { id: string; display_name: string | null; phone: string | null; status: 'active' | 'disabled'; created_at: string; pdpa_consent_at: string | null; role: ProfileRole; line_user_id?: string | null; email?: string | null; shop_access?: ShopAccess }
 type LinkFilter = '' | 'linked' | 'unlinked';
+type AccessFilter = '' | ShopAccess;
+type WayFilter = '' | 'line' | 'email';
+const isEmailMember = (m: Member) => !m.line_user_id && m.role === 'USER';
 
 const asLineMember = (m: Member): LineMember => ({ id: m.id, display_name: m.display_name, phone: m.phone, line_user_id: m.line_user_id ?? null, status: m.status, role: m.role, created_at: m.created_at });
 
@@ -40,6 +48,14 @@ export default function LineMembers() {
   const [picking, setPicking] = useState<Member | null>(null);
   const [creating, setCreating] = useState<Member | null>(null);
   const openId = sp.get('m');
+  const isStaff = profile?.role === 'ADMIN' || profile?.role === 'SUPER_ADMIN';
+  const [hasAccess, setHasAccess] = useState(false);                     // the database has the approval column (migration 20261214100000)
+  const [channels, setChannels] = useState<Record<string, MemberChannel> | null>(null);
+  const [accessFilter, setAccessFilter] = useState<AccessFilter>('');
+  const [wayFilter, setWayFilter] = useState<WayFilter>('');
+  const [approving, setApproving] = useState<{ m: Member; mode: 'approve' | 'refuse' } | null>(null);
+  const [resetting, setResetting] = useState<{ m: Member; pw: string | null; busy: boolean; err: string | null } | null>(null);
+  const firstLoad = useRef(true);
 
   const loadLinks = async () => {
     if (!staff) return;
@@ -51,13 +67,25 @@ export default function LineMembers() {
   };
   const load = async () => {
     setErr(null);
-    const { data, error } = await supabase.from('profiles')
-      .select('id, display_name, phone, status, created_at, pdpa_consent_at, role, line_user_id')
-      .not('line_user_id', 'is', null)
+    // every customer (LINE or e-mail) with the approval state; a database without the migration has no such column: read the LINE members as before
+    const wide = await supabase.from('profiles')
+      .select('id, display_name, phone, status, created_at, pdpa_consent_at, role, line_user_id, email, shop_access')
+      .or('line_user_id.not.is.null,role.eq.USER')
       .order('created_at', { ascending: false });
-    if (error) setErr(error.message); else setRows((data ?? []) as Member[]);
+    let data = wide.data as Member[] | null; let error = wide.error;
+    if (error && /shop_access|42703|column/i.test(error.message)) {
+      const old = await supabase.from('profiles').select('id, display_name, phone, status, created_at, pdpa_consent_at, role, line_user_id')
+        .not('line_user_id', 'is', null).order('created_at', { ascending: false });
+      data = old.data as Member[] | null; error = old.error;
+    }
+    if (error) { setErr(error.message); return; }
+    const list = (data ?? []) as Member[];
+    const withAccess = list.some((r) => r.shop_access !== undefined);
+    setRows(list); setHasAccess(withAccess);
+    if (firstLoad.current) { firstLoad.current = false; if (withAccess && list.some((r) => r.shop_access === 'pending' && r.role === 'USER')) setAccessFilter('pending'); }
   };
-  useEffect(() => { void load(); }, []);
+  const loadChannels = () => { memberAccessApi.channels().then(setChannels, () => setChannels(null)); };
+  useEffect(() => { void load(); loadChannels(); }, []);
   useEffect(() => { void loadLinks(); }, [staff]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setStatus = async (m: Member, status: Member['status']) => {
@@ -113,16 +141,25 @@ export default function LineMembers() {
     catch (e) { toast('error', `สร้างลูกค้า ${c.name} แล้ว แต่เชื่อม LINE ไม่สำเร็จ: ${lineErrText((e as Error).message)}`); }
   };
 
-  const shown = useMemo(() => (rows ?? []).filter((r) => !filter || !links || (filter === 'linked' ? !!links[r.id] : !links[r.id])), [rows, links, filter]);
+  const doReset = async () => {
+    if (!resetting) return;
+    setResetting({ ...resetting, busy: true, err: null });
+    try { const pw = await resetCustomerPassword(resetting.m.id); setResetting({ ...resetting, pw, busy: false, err: null }); }
+    catch (e) { setResetting({ ...resetting, busy: false, err: (e as Error).message }); }
+  };
+
+  const shown = useMemo(() => (rows ?? []).filter((r) => (!filter || !links || (filter === 'linked' ? !!links[r.id] : !links[r.id]))
+    && (!accessFilter || (r.shop_access ?? 'approved') === accessFilter)
+    && (!wayFilter || (wayFilter === 'email' ? isEmailMember(r) : !!r.line_user_id))), [rows, links, filter, accessFilter, wayFilter]);
   const active = rows?.filter((r) => r.status === 'active').length ?? 0;
   const staffCount = rows?.filter((r) => r.role !== 'USER').length ?? 0;
   const linkedCount = links && rows ? rows.filter((r) => links[r.id]).length : null;
   const open = openId ? rows?.find((r) => r.id === openId) : undefined;
-  const reloadAll = () => { void load(); void loadVis(); void loadLinks(); };
+  const reloadAll = () => { void load(); void loadVis(); void loadLinks(); loadChannels(); };
 
   return (
     <>
-      <PageHead title="สมาชิก LINE" desc="ลูกค้าที่สมัครผ่าน LINE (ข้อมูลจริงจากฐานข้อมูลกลาง) และลูกค้าในระบบที่เชื่อมกับแต่ละคน"
+      <PageHead title="สมาชิก" desc="ลูกค้าที่สมัครผ่าน LINE หรืออีเมล (ข้อมูลจริงจากฐานข้อมูลกลาง) การอนุมัติสมาชิกใหม่ ช่องทางที่มา และลูกค้าในระบบที่เชื่อมกับแต่ละคน"
         actions={<Button onClick={reloadAll}><RefreshCw size={15} /> รีเฟรช</Button>} />
       {err && <Banner tone="bad">{err}</Banner>}
       {linkErr && <Banner tone={linkErr.missing ? 'warn' : 'bad'}>{linkErr.text}</Banner>}
@@ -132,16 +169,34 @@ export default function LineMembers() {
           rows={shown}
           rowKey={(r) => r.id}
           onRow={(r) => setSp({ m: r.id })}
-          search={(r) => `${r.display_name ?? ''} ${r.phone ?? ''} ${r.line_user_id ?? ''} ${memberNo(r.id)} ${links?.[r.id]?.local_name ?? ''} ${links?.[r.id]?.local_code ?? ''}`}
+          search={(r) => `${r.display_name ?? ''} ${r.phone ?? ''} ${r.line_user_id ?? ''} ${isEmailMember(r) ? r.email ?? '' : ''} ${memberNo(r.id)} ${links?.[r.id]?.local_name ?? ''} ${links?.[r.id]?.local_code ?? ''}`}
           initialSort={{ key: 'joined', dir: 'desc' }}
           empty={rows ? (filter ? 'ไม่มีสมาชิกในตัวกรองนี้' : 'ยังไม่มีสมาชิก') : 'กำลังโหลด…'}
-          toolbar={links ? (
-            <Select sm style={{ width: 'auto' }} aria-label="การเชื่อมกับลูกค้า" data-testid="member-link-filter" value={filter} onChange={(e) => setFilter(e.target.value as LinkFilter)}>
-              <option value="">สมาชิกทั้งหมด</option><option value="linked">เชื่อมกับลูกค้าแล้ว</option><option value="unlinked">ยังไม่เชื่อมกับลูกค้า</option>
-            </Select>
+          toolbar={links || hasAccess ? (
+            <span className="row gap-6">
+              {hasAccess && (
+                <Select sm style={{ width: 'auto' }} aria-label="การอนุมัติ" data-testid="member-access-filter" value={accessFilter} onChange={(e) => setAccessFilter(e.target.value as AccessFilter)}>
+                  <option value="">ทุกสถานะการอนุมัติ</option><option value="pending">รออนุมัติ</option><option value="approved">อนุมัติแล้ว</option><option value="refused">ปฏิเสธ</option>
+                </Select>
+              )}
+              {hasAccess && (
+                <Select sm style={{ width: 'auto' }} aria-label="เข้าด้วย" data-testid="member-way-filter" value={wayFilter} onChange={(e) => setWayFilter(e.target.value as WayFilter)}>
+                  <option value="">LINE และอีเมล</option><option value="line">LINE</option><option value="email">อีเมล</option>
+                </Select>
+              )}
+              {links && (
+                <Select sm style={{ width: 'auto' }} aria-label="การเชื่อมกับลูกค้า" data-testid="member-link-filter" value={filter} onChange={(e) => setFilter(e.target.value as LinkFilter)}>
+                  <option value="">สมาชิกทั้งหมด</option><option value="linked">เชื่อมกับลูกค้าแล้ว</option><option value="unlinked">ยังไม่เชื่อมกับลูกค้า</option>
+                </Select>
+              )}
+            </span>
           ) : undefined}
           cols={[
-            { key: 'name', header: 'ชื่อ', render: (r) => <b>{r.display_name ?? '—'}</b>, sort: (r) => r.display_name ?? '' },
+            { key: 'name', header: 'ชื่อ', render: (r) => <div><b>{r.display_name ?? '—'}</b>{isEmailMember(r) && r.email && <div className="sub">{r.email}</div>}</div>, sort: (r) => r.display_name ?? '' },
+            ...(hasAccess ? [{ key: 'way', header: 'เข้าด้วย / มาจาก', sort: (r: Member) => channels?.[r.id]?.source ?? '', render: (r: Member) => {
+              const c = channels?.[r.id];
+              return <div><Badge>{r.line_user_id ? 'LINE' : 'อีเมล'}</Badge>{c && !c.backfilled && <div className="sub" data-testid="member-source">{channelLabel(c.source, c.campaign)}</div>}</div>;
+            } }] : []),
             { key: 'phone', header: 'เบอร์โทร', render: (r) => <span className="mono">{fmtPhone(r.phone)}</span>, sort: (r) => r.phone ?? '' },
             ...(links ? [{ key: 'cust', header: 'ลูกค้าที่เชื่อม', sort: (r: Member) => links[r.id]?.local_name ?? '', render: (r: Member) => {
               const l = links[r.id];
@@ -152,6 +207,18 @@ export default function LineMembers() {
             { key: 'pdpa', header: 'PDPA', render: (r) => (r.pdpa_consent_at ? <Badge tone="good">ยินยอม</Badge> : <Badge tone="warn">ยังไม่กรอกข้อมูล</Badge>), hideSm: true },
             { key: 'role', header: 'สิทธิ์', render: (r) => (r.role === 'USER' ? <span className="muted">{ROLE_LABEL.USER}</span> : <Badge tone={r.role === 'SUPER_ADMIN' ? 'info' : 'good'}>{ROLE_LABEL[r.role]}</Badge>), sort: (r) => r.role },
             ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <span onClick={(e) => e.stopPropagation()}><VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /></span> }] : []),
+            ...(hasAccess ? [{ key: 'access', header: 'การอนุมัติ', sort: (r: Member) => r.shop_access ?? '', render: (r: Member) => {
+              if (r.role !== 'USER') return <span className="muted">—</span>;
+              const a = r.shop_access ?? 'approved';
+              return (
+                <span className="row gap-6 wrap" onClick={(e) => e.stopPropagation()}>
+                  <Badge tone={a === 'approved' ? 'good' : a === 'pending' ? 'warn' : 'bad'} dot>{ACCESS_LABEL[a]}</Badge>
+                  {isStaff && a !== 'approved' && r.status === 'active' && <Button size="sm" variant="primary" onClick={() => setApproving({ m: r, mode: 'approve' })}>อนุมัติ</Button>}
+                  {isStaff && a === 'pending' && r.status === 'active' && <Button size="sm" onClick={() => setApproving({ m: r, mode: 'refuse' })}>ปฏิเสธ</Button>}
+                  {isStaff && isEmailMember(r) && r.status === 'active' && <Button size="sm" variant="ghost" onClick={() => setResetting({ m: r, pw: null, busy: false, err: null })}>ตั้งรหัสผ่านชั่วคราว</Button>}
+                </span>
+              );
+            } }] : []),
             { key: 'status', header: 'สถานะ', render: (r) => (r.status === 'active' ? <Badge tone="good" dot>ใช้งาน</Badge> : <Badge tone="bad" dot>ปิดบัญชี</Badge>), sort: (r) => r.status },
             ...(isSuper ? [{ key: 'act', header: 'จัดการ', right: true, render: (r: Member) => {
               const a = accessAction(r, profile);
@@ -172,6 +239,24 @@ export default function LineMembers() {
         onLink={() => setPicking(open)} onUnlink={(rel) => void unlink(open, rel)} />}
       {picking && <CustomerPickerModal member={asLineMember(picking)} current={links?.[picking.id]} onClose={() => { setPicking(null); void loadLinks(); }}
         onCreate={() => { setCreating(picking); setPicking(null); }} />}
+      {approving && <ApproveMember member={{ id: approving.m.id, name: approving.m.display_name ?? 'สมาชิกคนนี้' }} mode={approving.mode} vis={vis}
+        onClose={() => setApproving(null)} onDone={() => { toast('success', approving.mode === 'approve' ? 'อนุมัติแล้ว' : 'ปฏิเสธแล้ว'); setApproving(null); void load(); void loadVis(); }} />}
+      {resetting && (
+        <Modal size="sm" title="ตั้งรหัสผ่านชั่วคราว" desc={resetting.m.display_name ?? undefined} onClose={() => setResetting(null)}
+          footer={resetting.pw ? <Button variant="primary" onClick={() => setResetting(null)}>เสร็จ</Button>
+            : <><Button onClick={() => setResetting(null)}>ยกเลิก</Button><Button variant="primary" loading={resetting.busy} disabled={resetting.busy} onClick={() => void doReset()}>ตั้งรหัสผ่านชั่วคราว</Button></>}>
+          <div className="col gap-12">
+            {resetting.err && <Banner tone="bad">{resetting.err}</Banner>}
+            {resetting.pw ? (
+              <>
+                <div className="row gap-6"><b className="mono" style={{ fontSize: 22, letterSpacing: 1 }} data-testid="temp-password">{resetting.pw}</b>
+                  <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(resetting.pw ?? '').then(() => toast('success', 'คัดลอกแล้ว'), () => undefined); }}>คัดลอก</Button></div>
+                <Banner tone="info">แจ้งรหัสนี้กับลูกค้า ลูกค้าจะต้องตั้งรหัสใหม่เมื่อเข้าสู่ระบบ รหัสนี้แสดงครั้งเดียว</Banner>
+              </>
+            ) : <div>ใช้เมื่อลูกค้าลืมรหัสผ่าน ระบบจะสร้างรหัสใหม่ให้ แล้วคุณแจ้งรหัสนั้นกับลูกค้า รหัสเดิมจะใช้ไม่ได้อีก</div>}
+          </div>
+        </Modal>
+      )}
       {creating && <CustomerForm lineFixed initial={{ name: creating.display_name ?? '', phone: creating.phone ?? '' }} onClose={() => setCreating(null)}
         onSaved={(id) => void linkNew(creating, id)} />}
     </>
