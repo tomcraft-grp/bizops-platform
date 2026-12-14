@@ -483,8 +483,12 @@ export class FakeShop {
       const req = route.request(); const url = new URL(req.url()); const p = url.pathname;
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (p === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') { const r = this.acc.token(JSON.parse(req.postData() || '{}'), USER_ID); return json(route, r.body, r.status); }
-      if (p === '/auth/v1/user' && req.method() === 'PUT') { const b = JSON.parse(req.postData() || '{}') as { password?: string }; if (b.password) this.acc.passwordChanges.push(b.password); return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.profile.email, user_metadata: this.userMeta, app_metadata: {} }); }
-      if (p === '/auth/v1/user') return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.profile.email, user_metadata: this.userMeta, app_metadata: {} });
+      if (p === '/auth/v1/user' && req.method() === 'PUT') { const b = JSON.parse(req.postData() || '{}') as { password?: string }; if (b.password) this.acc.passwordChanges.push(b.password); return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.acc.sessionEmail(), user_metadata: this.userMeta, app_metadata: {} }); }
+      if (p === '/auth/v1/user') return json(route, { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.acc.sessionEmail(), user_metadata: this.userMeta, app_metadata: {} });
+      if (p === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') {          // a refreshed session carries the sign-in record as it is now
+        const exp = Math.floor(Date.now() / 1000) + 3600;
+        return json(route, { access_token: 'r.e.f', refresh_token: 'r3', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: this.acc.sessionEmail(), user_metadata: this.userMeta, app_metadata: {}, created_at: '2026-01-01T00:00:00Z' } });
+      }
       if (p.startsWith('/auth/v1/')) return json(route, {});
       if (p === '/rest/v1/profiles') {
         if (url.searchParams.get('shop_access') === 'eq.pending') {                          // the waiting count of the menu (a HEAD request with count=exact)
@@ -507,6 +511,7 @@ export class FakeShop {
         this.invokes.push({ name, body });
         if (name === 'customer-signup') { const r = this.acc.signup(body); return json(route, r.body, r.status); }
         if (name === 'customer-admin') { const r = this.acc.admin(body); return json(route, r.body, r.status); }
+        if (name === 'customer-account') { const r = this.acc.account(body); return json(route, r.body, r.status); }
         if (name === 'line-dispatch') return json(route, this.ln.test());
         if (name === 'tg-dispatch') return json(route, this.tg.dispatch(body));
         if (name !== 'slip-analyze') return json(route, { error: `Unknown function ${name}` }, 404);
@@ -583,6 +588,6 @@ export class FakeShop {
     if (this.signedIn) await page.addInitScript(([uid, email, ref, meta]) => {
       const exp = Math.floor(Date.now() / 1000) + 3600 * 24;
       try { localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 86400, expires_at: exp, user: { id: uid, aud: 'authenticated', role: 'authenticated', email, user_metadata: JSON.parse(meta), app_metadata: {}, created_at: '2026-01-01T00:00:00Z' } })); } catch { /* ignore */ }
-    }, [USER_ID, this.profile.email, HOST.split('.')[0], JSON.stringify(this.userMeta)]);
+    }, [USER_ID, this.acc.sessionEmail(), HOST.split('.')[0], JSON.stringify(this.userMeta)]);
   }
 }

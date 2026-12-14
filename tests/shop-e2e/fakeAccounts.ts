@@ -4,7 +4,7 @@
 // (no parameter properties: Playwright loads this file with Node's strip-only TypeScript)
 import type { FakeShop } from './fakeBackend';
 import { NOT_HANDLED } from './fakeWallet';
-import { validateSignup } from '../../supabase/functions/_shared/customerAccount.ts';
+import { validateLogin, validateSignup } from '../../supabase/functions/_shared/customerAccount.ts';
 
 export interface FAccount { email: string; password: string }
 
@@ -25,7 +25,35 @@ export class FakeAccounts {
   /** shop_admin_order_source per order id */
   orderSources: Record<string, { source: string; campaign: string | null }> = {};
   accessCalls: { p_profile: unknown; p_access: unknown; p_categories: unknown; p_reason: unknown }[] = [];
+  /** round 2: the e-mail login a LINE member added (null = none: the LINE member's sign-in record has the synthetic address) */
+  loginEmail: string | null = null;
+  /** how customer-account answers besides the rules: 'exists' = another account has the address, 'gone' = the function is not deployed */
+  addLoginMode: 'ok' | 'exists' | 'too_many' | 'fail' | 'gone' = 'ok';
+  addLoginCalls: Record<string, unknown>[] = [];
   constructor(shop: FakeShop) { this.shop = shop; }
+
+  /** the e-mail of the signed-in person's sign-in record, as Supabase Auth has it */
+  sessionEmail(): string {
+    const line = this.shop.userMeta.line_user_id;
+    if (this.loginEmail) return this.loginEmail;
+    return line ? `line_${line.toLowerCase()}@line.invalid` : this.shop.profile.email;
+  }
+  /** POST functions/v1/customer-account {action:'add_login', email, password} */
+  account(body: Record<string, unknown>): { status: number; body: unknown } {
+    this.addLoginCalls.push(body);
+    if (this.addLoginMode === 'gone') return { status: 404, body: { code: 'NOT_FOUND', message: 'Requested function was not found' } };
+    if (body.action !== 'add_login') return { status: 400, body: { code: 'bad_request' } };
+    const v = validateLogin(body);
+    if (!v.ok) return { status: 400, body: { code: v.code } };
+    if (!this.shop.userMeta.line_user_id) return { status: 403, body: { code: 'not_line_member' } };
+    if (this.loginEmail) return { status: 409, body: { code: 'has_login' } };
+    if (this.addLoginMode === 'exists') return { status: 409, body: { code: 'exists' } };
+    if (this.addLoginMode === 'too_many') return { status: 429, body: { code: 'too_many' } };
+    if (this.addLoginMode === 'fail') return { status: 500, body: { code: 'failed' } };
+    this.loginEmail = v.value.email;
+    this.add(v.value.email, v.value.password);
+    return { status: 200, body: { email: v.value.email } };
+  }
 
   private staffOnly() { if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') throw new Error('You are not allowed to see members'); }
   /** POST functions/v1/customer-admin {action:'reset_password', profile_id} */
