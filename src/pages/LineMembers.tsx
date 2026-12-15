@@ -12,7 +12,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { toast, useStore } from '../domain/store';
 import { Badge, Banner, Button, Card, DataTable, Drawer, PageHead, Select, useConfirm, useHas } from '../ui/kit';
-import { dateTimeFmt } from '../lib/util';
+import { dateTimeFmt, shortDateFmt } from '../lib/util';
 import type { ProfileRole } from '../auth/AuthProvider';
 import { accessAction, accessMissing, ROLE_LABEL } from '../lib/lineMemberAccess';
 import { useVisibility } from '../lib/memberVisibility';
@@ -219,34 +219,40 @@ export default function LineMembers() {
             </span>
           ) : undefined}
           cols={[
-            { key: 'name', header: 'ชื่อ', render: (r) => <div><b>{r.display_name ?? '—'}</b>{isEmailMember(r) && realEmail(r.email) && <div className="sub">{r.email}</div>}</div>, sort: (r) => r.display_name ?? '' },
+            { key: 'name', header: 'ชื่อ', render: (r) => <div style={{ minWidth: 150 }}><b>{r.display_name ?? '—'}</b>{isEmailMember(r) && realEmail(r.email) && <div className="sub">{r.email}</div>}</div>, sort: (r) => r.display_name ?? '' },
             ...(hasAccess ? [{ key: 'way', header: 'เข้าด้วย / มาจาก', sort: (r: Member) => channels?.[r.id]?.source ?? '', render: (r: Member) => {
               const c = channels?.[r.id];
               return <div><Badge>{r.line_user_id ? (realEmail(r.email) ? 'LINE + อีเมล' : 'LINE') : 'อีเมล'}</Badge>{c && !c.backfilled && <div className="sub" data-testid="member-source">{channelLabel(c.source, c.campaign)}</div>}</div>;
             } }] : []),
-            { key: 'phone', header: 'เบอร์โทร', render: (r) => <span className="mono">{fmtPhone(r.phone)}</span>, sort: (r) => r.phone ?? '' },
-            ...(links ? [{ key: 'cust', header: 'ลูกค้าที่เชื่อม', sort: (r: Member) => links[r.id]?.local_name ?? '', render: (r: Member) => {
-              const l = links[r.id];
-              if (!l) return <span className="row gap-6"><Badge>ยังไม่เชื่อม</Badge>{canLink && r.status === 'active' && <Button size="sm" data-testid="member-link" onClick={(e) => { e.stopPropagation(); setPicking(r); }}><Link2 size={13} /> เชื่อมลูกค้า</Button>}</span>;
-              return <div data-testid="member-customer"><Badge tone="good" dot>เชื่อมแล้ว</Badge> <b>{l.local_name ?? '—'}</b><div className="sub">{l.local_code ?? ''}{l.device_id !== device ? ' · บันทึกจากเครื่องอื่น' : ''}</div></div>;
-            } }] : []),
-            { key: 'joined', header: 'สมัครเมื่อ', render: (r) => dateTimeFmt(r.created_at), sort: (r) => r.created_at, hideSm: true },
-            { key: 'pdpa', header: 'PDPA', render: (r) => (r.pdpa_consent_at ? <Badge tone="good">ยินยอม</Badge> : <Badge tone="warn">ยังไม่กรอกข้อมูล</Badge>), hideSm: true },
-            { key: 'role', header: 'สิทธิ์', render: (r) => (r.role === 'USER' ? <span className="muted">{ROLE_LABEL.USER}</span> : <Badge tone={r.role === 'SUPER_ADMIN' ? 'info' : 'good'}>{ROLE_LABEL[r.role]}</Badge>), sort: (r) => r.role },
-            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <span onClick={(e) => e.stopPropagation()}><VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /></span> }] : []),
+            { key: 'phone', header: 'เบอร์โทร', render: (r) => <span className="mono nowrap">{fmtPhone(r.phone)}</span>, sort: (r) => r.phone ?? '' },
+            // the approval comes early: it is the main work of this page and must be in view without scrolling sideways
             ...(hasAccess ? [{ key: 'access', header: 'การอนุมัติ', sort: (r: Member) => r.shop_access ?? '', render: (r: Member) => {
               if (r.role !== 'USER') return <span className="muted">—</span>;
               const a = r.shop_access ?? 'approved';
               return (
-                <span className="row gap-6 wrap" onClick={(e) => e.stopPropagation()}>
-                  <Badge tone={a === 'approved' ? 'good' : a === 'pending' ? 'warn' : 'bad'} dot>{ACCESS_LABEL[a]}</Badge>
-                  {isStaff && a !== 'approved' && r.status === 'active' && <Button size="sm" variant="primary" onClick={() => setApproving({ m: r, mode: 'approve' })}>อนุมัติ</Button>}
-                  {isStaff && a === 'pending' && r.status === 'active' && <Button size="sm" onClick={() => setApproving({ m: r, mode: 'refuse' })}>ปฏิเสธ</Button>}
-                  {isStaff && isEmailMember(r) && r.status === 'active' && <Button size="sm" variant="ghost" onClick={() => setResetting({ m: r, pw: null, busy: false, err: null })}>ตั้งรหัสผ่านชั่วคราว</Button>}
-                  {isStaff && dups && <Button size="sm" variant="ghost" onClick={() => setHistoryOf(r)}>ประวัติการเข้า</Button>}
-                </span>
+                <div onClick={(e) => e.stopPropagation()}>
+                  {/* the state and its two answers on one line; the less used actions on the line under it */}
+                  <span className="row gap-6" style={{ flexWrap: 'nowrap' }}>
+                    <Badge tone={a === 'approved' ? 'good' : a === 'pending' ? 'warn' : 'bad'} dot>{ACCESS_LABEL[a]}</Badge>
+                    {isStaff && a !== 'approved' && r.status === 'active' && <Button size="sm" variant="primary" onClick={() => setApproving({ m: r, mode: 'approve' })}>อนุมัติ</Button>}
+                    {isStaff && a === 'pending' && r.status === 'active' && <Button size="sm" onClick={() => setApproving({ m: r, mode: 'refuse' })}>ปฏิเสธ</Button>}
+                  </span>
+                  <span className="row gap-6" style={{ flexWrap: 'nowrap' }}>
+                    {isStaff && isEmailMember(r) && r.status === 'active' && <Button size="sm" variant="ghost" onClick={() => setResetting({ m: r, pw: null, busy: false, err: null })}>ตั้งรหัสผ่านชั่วคราว</Button>}
+                    {isStaff && dups && <Button size="sm" variant="ghost" onClick={() => setHistoryOf(r)}>ประวัติการเข้า</Button>}
+                  </span>
+                </div>
               );
             } }] : []),
+            ...(links ? [{ key: 'cust', header: 'ลูกค้าที่เชื่อม', sort: (r: Member) => links[r.id]?.local_name ?? '', render: (r: Member) => {
+              const l = links[r.id];
+              if (!l) return <span className="row gap-6">{!(canLink && r.status === 'active') && <Badge>ยังไม่เชื่อม</Badge>}{canLink && r.status === 'active' && <Button size="sm" data-testid="member-link" onClick={(e) => { e.stopPropagation(); setPicking(r); }}><Link2 size={13} /> เชื่อมลูกค้า</Button>}</span>;
+              return <div data-testid="member-customer"><Badge tone="good" dot>เชื่อมแล้ว</Badge> <b>{l.local_name ?? '—'}</b><div className="sub">{l.local_code ?? ''}{l.device_id !== device ? ' · บันทึกจากเครื่องอื่น' : ''}</div></div>;
+            } }] : []),
+            { key: 'joined', header: 'สมัครเมื่อ', render: (r) => <span className="nowrap" title={dateTimeFmt(r.created_at)}>{shortDateFmt(r.created_at)}</span>, sort: (r) => r.created_at, hideSm: true },
+            { key: 'pdpa', header: 'PDPA', render: (r) => (r.pdpa_consent_at ? <Badge tone="good">ยินยอม</Badge> : <Badge tone="warn">ยังไม่กรอกข้อมูล</Badge>), hideSm: true },
+            { key: 'role', header: 'สิทธิ์', render: (r) => (r.role === 'USER' ? <span className="muted">{ROLE_LABEL.USER}</span> : <Badge tone={r.role === 'SUPER_ADMIN' ? 'info' : 'good'}>{ROLE_LABEL[r.role]}</Badge>), sort: (r) => r.role },
+            ...(vis ? [{ key: 'sees', header: 'สินค้าที่เห็น', render: (r: Member) => <span onClick={(e) => e.stopPropagation()}><VisibilityTags member={{ id: r.id, name: r.display_name ?? 'สมาชิกคนนี้' }} data={vis} canEdit={isSuper} onSaved={loadVis} /></span> }] : []),
             { key: 'status', header: 'สถานะ', render: (r) => (r.status === 'active' ? <Badge tone="good" dot>ใช้งาน</Badge> : <Badge tone="bad" dot>ปิดบัญชี</Badge>), sort: (r) => r.status },
             ...(isSuper ? [{ key: 'act', header: 'จัดการ', right: true, render: (r: Member) => {
               const a = accessAction(r, profile);
