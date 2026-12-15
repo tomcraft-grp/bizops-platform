@@ -16,4 +16,11 @@ export const DEPOSITS_D = {
   'gd.byShop': ['ร้านจบการฝาก', 'Ended by the shop'],
   'gd.err.closed': ['รายการฝากนี้จบไปแล้ว', 'This deposit has already been ended'],
   'gd.err.notFound': ['ไม่พบรายการฝากนี้', 'This deposit was not found'],
+  // pick-ups (20261217100000): staff record them at the shop, the customer sees what is left and the history
+  'gd.partly': ['ฝากอยู่ · รับไปบางส่วน', 'Kept · partly picked up'],
+  'gd.leftLine': ['{item} × เหลือ {left}', '{item} × {left} left'],
+  'gd.allTaken': ['{item} · รับครบแล้ว', '{item} · all picked up'],
+  'gd.ofLine': ['(ฝาก {qty} · รับแล้ว {out})', '(deposited {qty} · picked up {out})'],
+  'gd.history': ['ประวัติการรับสินค้า ({n} ครั้ง)', 'Pick-ups ({n})'],
+  'gd.allPickedUp': ['รับครบแล้ว', 'All picked up'],
 } as const;
