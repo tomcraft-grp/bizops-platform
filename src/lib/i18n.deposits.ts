@@ -23,4 +23,16 @@ export const TH_DEPOSITS: Record<string, string> = {
   'Choose a product or type a name on row {n}.': 'แถว {n}: เลือกสินค้าหรือพิมพ์ชื่อสินค้า',
   'Enter a quantity above 0 on row {n}.': 'แถว {n}: ใส่จำนวนที่มากกว่า 0',
   'Cancel': 'ยกเลิก', 'Refresh': 'รีเฟรช', 'Loading…': 'กำลังโหลด…', 'and {n} more': 'และอีก {n} รายการ', 'inactive': 'ปิดใช้งาน',
+  // pick-ups (20261217100000)
+  'Goods a customer leaves with the shop: what and how much. Record each pick-up, part or all; the deposit ends by itself when nothing is left.':
+    'สินค้าที่ลูกค้าฝากไว้กับร้าน ว่าฝากอะไร จำนวนเท่าไร เมื่อลูกค้ามารับ กด "บันทึกรับออก" รับทีละบางส่วนหรือทั้งหมดก็ได้ เมื่อรับครบระบบจะจบการฝากให้เอง',
+  'Kept · partly picked up': 'ฝากอยู่ · รับไปบางส่วน', 'All picked up': 'รับครบแล้ว', 'Still kept': 'คงเหลือ', 'Deposited': 'ฝาก', 'Picked up so far': 'รับไปแล้ว',
+  'Record pick-up': 'บันทึกรับออก', 'What is picked up now': 'รับออกครั้งนี้', 'Everything left': 'รับทั้งหมดที่เหลือ', 'Picked up now': 'รับครั้งนี้',
+  'Picked up now: {item}': 'จำนวนที่รับครั้งนี้: {item}', 'None left': 'ไม่เหลือแล้ว', 'Save pick-up': 'บันทึกรับออก', 'Save and end deposit': 'บันทึกและจบการฝาก',
+  'Nothing will be left: the deposit ends when this is saved.': 'รับครั้งนี้แล้วจะไม่เหลือสินค้า เมื่อบันทึกแล้วระบบจะจบการฝากให้เอง',
+  'Enter how many are picked up now on at least one item.': 'ใส่จำนวนที่รับครั้งนี้อย่างน้อย 1 รายการ',
+  'Enter a number above 0 (at most 2 decimals) for {item}.': '{item}: ใส่จำนวนที่มากกว่า 0 (ทศนิยมไม่เกิน 2 ตำแหน่ง)',
+  'Only {left} of {item} is left.': '{item} เหลืออยู่เพียง {left} รับเกินกว่านี้ไม่ได้',
+  'Everything picked up: deposit {no} ended': 'รับครบแล้ว จบการฝาก {no} ให้แล้ว', 'Pick-up recorded for {no}': 'บันทึกรับออกของ {no} แล้ว',
+  'Pick-ups': 'ประวัติการรับออก', '{at} by {who}': '{at} โดย {who}',
 };
