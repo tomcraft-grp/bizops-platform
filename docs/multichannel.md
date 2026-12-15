@@ -169,7 +169,9 @@ members or merged accounts exist unless `app.identity_down_force = 'on'`), and d
 
 # Round 3: Sales by channel
 
-**Status (2026-12-15): built, NOT live.** Migration `20261216100000_channel_report` is not applied and the app is not published. Design §5.6; plan
+**Status (2026-12-15): LIVE.** Owner OK for both steps. Migration `20261216100000_channel_report` applied (profiles 14, shop_orders 35, finance_invoices 35
+unchanged; version recorded); after-apply SQL on the live DB: channel_report 19/19, multichannel 55/55, security_access 75/75, report_schedules 43/43. App: merge
+e2f0709, main f715b5c (dist), gh-pages 5d0053d byte-identical, stamp 0.1.0+e2f0709 (rollback gh-pages 643ccfd, keep `ocr/`). No Edge Function changed. Design §5.6; plan
 `docs/superpowers/plans/2026-12-15-multichannel-round3.md`.
 
 ## What it adds
