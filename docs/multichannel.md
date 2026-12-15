@@ -166,3 +166,53 @@ Design §5.5; plan `docs/superpowers/plans/2026-12-14-multichannel-round2.md`.
 Publish the previous app, then delete `customer-account` and put the previous `customer-admin` back. **Keep the new `line-auth`** once any LINE member added an e-mail
 sign-in or was merged: the old one would make a new, empty account for them. Then `supabase/rollbacks/20261215100000_customer_identities_down.sql` (refuses while such
 members or merged accounts exist unless `app.identity_down_force = 'on'`), and delete version `20261215100000` from `supabase_migrations.schema_migrations`.
+
+# Round 3: Sales by channel
+
+**Status (2026-12-15): built, NOT live.** Migration `20261216100000_channel_report` is not applied and the app is not published. Design §5.6; plan
+`docs/superpowers/plans/2026-12-15-multichannel-round3.md`.
+
+## What it adds
+
+Reports → **Sales by channel** (tab `?tab=channels`, also under *Sales* in All reports; anyone with `reports:view` sees the tab, the database answers only ADMIN /
+SUPER_ADMIN). For a period of Bangkok days (default the last 30 days; *This month*, *Last month*; at most one year) one line per channel, and with *By campaign* the
+campaign lines under their channel, the all-channels total last. CSV and Print / PDF as every report.
+
+| Column | Counted |
+|---|---|
+| Landings | devices (`shop_visits.visitor_key`) that started a visit in the period, signed in or not |
+| Sign-ups | customer accounts (USER, not merged away) created in the period; channel = their acquisition source, none = *Unknown* |
+| Approved | of those sign-ups, the ones approved now |
+| Orders, Revenue | orders created in the period that are not cancelled, and their total; channel = the order's source, none = *Before channel tracking* (orders placed before round 1, 14 Dec 2026) |
+| Average order, Sign-ups per landing, Orders per sign-up | worked out by the app; "—" when there is nothing to divide by |
+| Customers, Returning | the people who placed those orders; returning = 2 or more orders that are not cancelled up to the end of the period (any channel) |
+
+Every order before 14 Dec 2026 shows as *Before channel tracking*: the shop did not record channels then, and the report does not guess.
+
+## Parts
+
+* `supabase/migrations/20261216100000_channel_report.sql`: `shop_channel_report(p_from date, p_to date)` (read-only, staff only, no table, no trigger).
+  Errors `CHANNEL_BAD_PERIOD`, `CHANNEL_PERIOD_TOO_LONG` (Thai in `errorMessages.db.ts`).
+* `src/lib/channelReport.ts` (fetch, rates, row names, CSV lines), `src/reports/ChannelReport.tsx` (the tab), `src/pages/Reports.tsx`, `src/reports/ReportHub.tsx`,
+  Thai in `src/lib/i18n.reports.ts`.
+
+## Tests (round 3)
+
+* `bash scripts/run-channel-report-sql-tests.sh` (`applied` after it is applied): the migration plus 19 checks, always rolled back. Made-up people, visits and orders
+  dated March 2001 prove each count, the Bangkok day edge, cancelled orders left out, the row order and the staff check; C13 checks the real last year against the
+  orders table.
+* Unit: `tests/unit/channelReport.test.ts`, `tests/unit/reportsActivityThai.test.ts` (Thai of the new texts).
+* Browser (fake backend): `tests/shop-e2e/channel-report.spec.ts`.
+
+## Going live (round 3; each step needs the owner's OK)
+
+1. Apply the migration (`scripts/apply-migrations.sh 20261216100000:channel_report:supabase/migrations/20261216100000_channel_report.sql`), then
+   `bash scripts/run-channel-report-sql-tests.sh applied`.
+2. Publish the app (keep `ocr/`). No Edge Function changes.
+
+Before step 1 the new tab says the database update is not installed; nothing else depends on it.
+
+## Rollback (round 3)
+
+Publish the previous app, then `supabase/rollbacks/20261216100000_channel_report_down.sql` (drops the one function) and delete version `20261216100000` from
+`supabase_migrations.schema_migrations`. No data is lost: the function only reads.

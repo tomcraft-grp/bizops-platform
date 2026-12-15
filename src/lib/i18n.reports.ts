@@ -3,6 +3,28 @@
 // Merged into the dictionary by lib/i18n.ts; an existing key elsewhere wins.
 export const TH_REPORTS: Record<string, string> = {
   // Reports
+  // Sales by channel (reports/ChannelReport.tsx, lib/channelReport.ts)
+  'Where customers came from: visits, sign-ups, orders and revenue per channel and campaign.': 'ลูกค้ามาจากช่องทางไหน: จำนวนผู้เข้าชม สมัครสมาชิก ออเดอร์ และยอดขาย แยกตามช่องทางและแคมเปญ',
+  'Where customers came from and what each channel brought, for Bangkok days.': 'ลูกค้ามาจากไหน และแต่ละช่องทางสร้างยอดเท่าไร (นับตามวันเวลาไทย)',
+  'This month': 'เดือนนี้',
+  'Last month': 'เดือนที่แล้ว',
+  'By campaign': 'แยกตามแคมเปญ',
+  'Landings': 'ผู้เข้าชม',
+  'Sign-ups': 'สมัครใหม่',
+  'Orders': 'ออเดอร์',
+  'Average order': 'ยอดเฉลี่ยต่อออเดอร์',
+  'Sign-ups per landing': 'สมัคร / ผู้เข้าชม',
+  'Orders per sign-up': 'ออเดอร์ / ผู้สมัคร',
+  'Sign-ups per landing %': 'สมัคร / ผู้เข้าชม %',
+  'Orders per sign-up %': 'ออเดอร์ / ผู้สมัคร %',
+  'Customers': 'ลูกค้า',
+  'Returning': 'ลูกค้าสั่งซ้ำ',
+  'Before channel tracking': 'ก่อนเริ่มเก็บช่องทาง',
+  'Unknown': 'ไม่ทราบ',
+  '(no campaign)': '(ไม่มีแคมเปญ)',
+  'No visits, sign-ups or orders in this period.': 'ช่วงเวลานี้ยังไม่มีผู้เข้าชม ผู้สมัคร หรือออเดอร์',
+  'This report needs a database update that is not installed yet.': 'รายงานนี้ต้องใช้การอัปเดตฐานข้อมูลที่ยังไม่ได้ติดตั้ง',
+  'Landings are devices that opened the shop; sign-ups are new customer accounts; revenue counts orders that are not cancelled; returning customers have 2 or more orders. Orders placed before channels were recorded (14 Dec 2026) show as "Before channel tracking".': 'ผู้เข้าชม = จำนวนเครื่องที่เปิดร้าน · สมัครใหม่ = บัญชีลูกค้าใหม่ · ยอดขายนับเฉพาะออเดอร์ที่ไม่ถูกยกเลิก · ลูกค้าสั่งซ้ำ = มีออเดอร์ตั้งแต่ 2 ครั้งขึ้นไป · ออเดอร์ก่อนเริ่มเก็บช่องทาง (14 ธ.ค. 2569) แสดงเป็น "ก่อนเริ่มเก็บช่องทาง"',
   'All reports': 'รายงานทั้งหมด',
   'What happened in the business: every report in one place. Each report states its period, currency, scope and whether figures are provisional or posted/closed.':
     'ธุรกิจเกิดอะไรขึ้นบ้าง: รวมรายงานทุกตัวไว้ที่เดียว ทุกรายงานระบุช่วงเวลา สกุลเงิน ขอบเขต และบอกว่าตัวเลขเป็นยอดชั่วคราวหรือปิดงวดแล้ว',

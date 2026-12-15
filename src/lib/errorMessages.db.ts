@@ -235,6 +235,8 @@ export const CODE_MESSAGES: Record<string, Pair> = {
   BOTH_EMAIL: ['Both accounts have an e-mail sign-in, so they cannot be merged.', 'ทั้งสองบัญชีมีอีเมลสำหรับเข้าระบบ จึงรวมกันไม่ได้'],
   NOTHING_TO_MOVE: ['The account to close has no LINE or e-mail sign-in to move.', 'บัญชีที่จะปิดไม่มี LINE หรืออีเมลให้ย้าย'],
   EMAIL_MISMATCH: ['The accounts changed during the merge. Try again.', 'ข้อมูลบัญชีเปลี่ยนระหว่างรวม กรุณาลองอีกครั้ง'],
+  CHANNEL_BAD_PERIOD: ['Choose a start date and an end date that is not before it.', 'กรุณาเลือกวันเริ่มและวันสิ้นสุด (วันสิ้นสุดต้องไม่ก่อนวันเริ่ม)'],
+  CHANNEL_PERIOD_TOO_LONG: ['At most one year at a time.', 'เลือกได้ไม่เกิน 1 ปีต่อครั้ง'],
 };
 
 export const DB_MESSAGES: Pair[] = [

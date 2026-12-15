@@ -58,6 +58,22 @@ export class FakeAccounts {
   }
 
   private staffOnly() { if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') throw new Error('You are not allowed to see members'); }
+  /** round 3: what shop_channel_report answers (Reports → Sales by channel), in the order the database gives (all first, campaigns after their channel).
+   *  The real counting is proved by supabase/tests/channel_report.sql; this only feeds the screen. */
+  channelReportInstalled = true;
+  channelCalls: { from: string; to: string }[] = [];
+  channelRows: Record<string, unknown>[] = [
+    { level: 'all', source: null, campaign: null, landings: 12, signups: 5, approved: 4, orders: 6, revenue: '3000.00', customers: 4, returning: 2 },
+    { level: 'source', source: 'instagram', campaign: null, landings: 8, signups: 3, approved: 3, orders: 4, revenue: '2400.00', customers: 3, returning: 2 },
+    { level: 'campaign', source: 'instagram', campaign: 'summer', landings: 6, signups: 2, approved: 2, orders: 3, revenue: '1800.00', customers: 2, returning: 1 },
+    { level: 'campaign', source: 'instagram', campaign: null, landings: 2, signups: 1, approved: 1, orders: 1, revenue: '600.00', customers: 1, returning: 1 },
+    { level: 'source', source: 'untracked', campaign: null, landings: 0, signups: 0, approved: 0, orders: 2, revenue: '600.00', customers: 1, returning: 0 },
+    { level: 'campaign', source: 'untracked', campaign: null, landings: 0, signups: 0, approved: 0, orders: 2, revenue: '600.00', customers: 1, returning: 0 },
+    { level: 'source', source: 'facebook', campaign: null, landings: 4, signups: 2, approved: 1, orders: 0, revenue: '0', customers: 0, returning: 0 },
+    { level: 'campaign', source: 'facebook', campaign: null, landings: 4, signups: 2, approved: 1, orders: 0, revenue: '0', customers: 0, returning: 0 },
+  ];
+  /** a period with nothing in it answers only the all-channels row of zeros */
+  channelEmptyFrom = '2001-01-01';
   /** round 2: shop_member_identities per profile, shop_member_duplicates, and the merge calls to customer-admin */
   identities: Record<string, Record<string, unknown>[]> = {};
   duplicates: Record<string, unknown>[] = [];
@@ -118,6 +134,16 @@ export class FakeAccounts {
       case 'shop_note_visit': if (!this.installed) gone(); this.visits.push(a); return { visit_id: `v-${this.visits.length}` };
       case 'shop_must_change_password': if (!this.installed) gone(); return this.mustChange;
       case 'shop_password_changed': if (!this.installed) gone(); this.mustChange = false; return null;
+      case 'shop_channel_report': {
+        if (!this.channelReportInstalled) gone();
+        if (this.shop.profile.role !== 'ADMIN' && this.shop.profile.role !== 'SUPER_ADMIN') throw new Error('You are not allowed to see sales by channel');
+        const from = String(a.p_from ?? ''), to = String(a.p_to ?? '');
+        if (!from || !to || to < from) throw new Error('CHANNEL_BAD_PERIOD: choose a start and an end date');
+        if ((Date.parse(to) - Date.parse(from)) / 864e5 > 366) throw new Error('CHANNEL_PERIOD_TOO_LONG: at most one year at a time');
+        this.channelCalls.push({ from, to });
+        if (from === this.channelEmptyFrom) return { from, to, rows: [{ level: 'all', source: null, campaign: null, landings: 0, signups: 0, approved: 0, orders: 0, revenue: 0, customers: 0, returning: 0 }] };
+        return { from, to, rows: this.channelRows };
+      }
       case 'shop_member_channels': if (!this.installed) gone(); this.staffOnly(); return this.channels;
       case 'shop_member_identities': if (!this.installed || !this.identitiesInstalled) gone(); this.staffOnly(); return this.identities[String(a.p_profile)] ?? [];
       case 'shop_member_duplicates': if (!this.installed || !this.identitiesInstalled) gone(); this.staffOnly(); return this.duplicates;
