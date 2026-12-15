@@ -41,7 +41,10 @@ export function isEmptyReport(rows: ChannelRow[]): boolean {
 
 /** the lines the screen shows, in its order: channels (each followed by its campaigns when asked), the all-channels total last */
 export function shownRows(rows: ChannelRow[], withCampaigns: boolean): ChannelRow[] {
-  return [...rows.filter((r) => r.level === 'source' || (withCampaigns && r.level === 'campaign')), ...rows.filter((r) => r.level === 'all')];
+  const campaigns = (src: string | null) => rows.filter((r) => r.level === 'campaign' && r.source === src);
+  // a channel whose only campaign line is "(no campaign)" would show the same numbers twice
+  const repeats = (r: ChannelRow) => r.campaign === null && campaigns(r.source).length === 1;
+  return [...rows.filter((r) => r.level === 'source' || (withCampaigns && r.level === 'campaign' && !repeats(r))), ...rows.filter((r) => r.level === 'all')];
 }
 
 export const CSV_HEADER = ['Channel', 'Campaign', 'Landings', 'Sign-ups', 'Approved', 'Orders', 'Revenue', 'Average order', 'Sign-ups per landing %', 'Orders per sign-up %', 'Customers', 'Returning'];

@@ -49,11 +49,13 @@ test.describe('Sales by channel', () => {
     await open(page, '/reports?tab=channels');
     await page.getByTestId('channel-by-campaign').check();
     const rows = page.getByTestId('channel-row');
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(5);
     await expect(rows.nth(1)).toHaveAttribute('data-level', 'campaign');
     await expect(rows.nth(1)).toContainText('summer');
     await expect(rows.nth(2)).toContainText('(no campaign)');
     await expect(rows.nth(3)).toHaveAttribute('data-level', 'source');
+    // a channel whose only campaign line would be "(no campaign)" shows no second line with the same numbers
+    await expect(rows.nth(4)).toHaveAttribute('data-level', 'source');
   });
 
   test('the period buttons and dates ask the server again; an empty period says so', async ({ page }) => {
@@ -101,7 +103,7 @@ test.describe('Sales by channel', () => {
   test('no serious accessibility problems', async ({ page }) => {
     await open(page, '/reports?tab=channels');
     await page.getByTestId('channel-by-campaign').check();
-    await expect(page.getByTestId('channel-row')).toHaveCount(7);
+    await expect(page.getByTestId('channel-row')).toHaveCount(5);
     const r = await new AxeBuilder({ page }).include('.content').analyze();
     expect(r.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
   });

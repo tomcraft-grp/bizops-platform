@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvRows, isEmptyReport, rates, rowLabel, type ChannelRow } from '../../src/lib/channelReport';
+import { csvRows, isEmptyReport, rates, rowLabel, shownRows, type ChannelRow } from '../../src/lib/channelReport';
 
 const row = (p: Partial<ChannelRow>): ChannelRow => ({ level: 'source', source: 'instagram', campaign: null, landings: 0, signups: 0, approved: 0, orders: 0, revenue: 0, customers: 0, returning: 0, ...p });
 
@@ -55,5 +55,24 @@ describe('csvRows', () => {
   it('leaves a rate empty when it cannot be worked out', () => {
     const out = csvRows([row({ level: 'all', source: null })], false);
     expect(out[1].slice(7, 10)).toEqual(['', '', '']);
+  });
+});
+
+describe('the refusal for someone who may not see the report', () => {
+  it('is explained in Thai (the database says it in English)', async () => {
+    const { thaiForError } = await import('../../src/lib/errorText');
+    expect(thaiForError('You are not allowed to see sales by channel')).toBe('คุณไม่มีสิทธิ์ดูยอดขายตามช่องทาง');
+  });
+});
+
+describe('shownRows by campaign', () => {
+  it('leaves out a "(no campaign)" line that only repeats its channel line', () => {
+    const rows = [
+      row({ level: 'all', source: null, orders: 5 }),
+      row({ source: 'instagram', orders: 3 }), row({ level: 'campaign', source: 'instagram', campaign: 'summer', orders: 2 }), row({ level: 'campaign', source: 'instagram', campaign: null, orders: 1 }),
+      row({ source: 'untracked', orders: 2 }), row({ level: 'campaign', source: 'untracked', campaign: null, orders: 2 }),
+    ];
+    const shown = shownRows(rows, true).map((r) => `${r.level}:${r.source}:${r.campaign}`);
+    expect(shown).toEqual(['source:instagram:null', 'campaign:instagram:summer', 'campaign:instagram:null', 'source:untracked:null', 'all:null:null']);
   });
 });
