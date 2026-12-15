@@ -51,6 +51,9 @@ export const dateTimeFmt = (iso?: string) =>
   iso
     ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
     : '–';
+/** A short date, day/month/year in Bangkok: 15/12/2026. */
+export const shortDateFmt = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Bangkok' }) : '–';
 export const timeFmt = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) : '–';
 export const shortDay = (k: string) => parseDay(k).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
