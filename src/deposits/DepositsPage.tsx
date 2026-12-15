@@ -131,7 +131,7 @@ function DepositDrawer({ d, busy, onEnd, onClose, onPicked }: { d: GoodsDeposit;
   };
   const preview = picking ? pickupToLines(d.lines, typed) : null;
   const footer = d.status !== 'active' ? undefined : picking
-    ? <><Button onClick={() => setPicking(false)} disabled={saving}><Tx>Cancel</Tx></Button>
+    ? <><Button onClick={() => { setPicking(false); setProblem(null); }} disabled={saving}><Tx>Cancel</Tx></Button>
         <Button variant="primary" loading={saving} disabled={saving} onClick={() => void save()} data-testid="pickup-save">
           {preview?.ok && takesEverything(d.lines, preview.lines) ? t(lang, 'Save and end deposit') : t(lang, 'Save pick-up')}</Button></>
     : <><Button loading={busy} onClick={onEnd} data-testid="deposit-end-drawer">{t(lang, 'End deposit')}</Button>
