@@ -219,7 +219,14 @@ Before step 1 the new tab says the database update is not installed; nothing els
 Publish the previous app, then `supabase/rollbacks/20261216100000_channel_report_down.sql` (drops the one function) and delete version `20261216100000` from
 `supabase_migrations.schema_migrations`. No data is lost: the function only reads.
 
-## Round 3 follow-up: report fixes (built, NOT live)
+## Round 3 follow-up: report fixes
+
+**Status (2026-12-15): LIVE.** Owner OK for both steps. Migration `20261216110000_channel_report_no_staff` applied after Supabase maintenance (profiles 15,
+shop_orders 35, finance_invoices 35, shop_visits 7 unchanged; version recorded; 4 of the 5 visiting devices were staff devices). After-apply SQL on the live DB:
+channel_report 20/20, security_access 75/75, activity_log 39/39; multichannel_access 53/55: its two B1 backfill checks (every profile approved, every LINE
+member backfilled) no longer hold because a real new LINE member joined at 21:16 and is waiting, as designed. App: merge e179630, main 409cb05, gh-pages
+15df25a byte-identical, stamp 0.1.0+e179630 (rollback gh-pages 5d0053d, keep `ocr/`). Before publishing: shop e2e 936/937 (the one failure was a full disk
+while saving a screenshot; that file alone 7/7), main e2e 49/49.
 
 Four small points found after round 3 went live.
 
