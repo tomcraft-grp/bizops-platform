@@ -107,7 +107,10 @@ select pg_temp.chk('X2 anon can call neither function', not has_function_privile
   and not has_function_privilege('anon', 'public.activity_note(text)', 'execute'));
 select pg_temp.chk('X3 RLS is on the new table, the inner trigger function is not callable', (select relrowsecurity from pg_class where oid = 'public.settings_changes'::regclass)
   and not has_function_privilege('authenticated', 'public.settings_change_log()', 'execute'));
-select pg_temp.chk('X4 the 13 watched tables carry the trigger', (select count(*) from pg_trigger where tgname = 'settings_change_log' and not tgisinternal) = 13);
+-- later migrations may watch more tables (report_schedules, 2026-12-09), so this checks the 13 tables of this migration by name
+select pg_temp.chk('X4 the 13 watched tables carry the trigger', (select count(distinct c.relname) from pg_trigger g join pg_class c on c.oid = g.tgrelid where g.tgname = 'settings_change_log' and not g.tgisinternal
+  and c.relname in ('shop_settings', 'finance_settings', 'expense_settings', 'line_settings', 'tg_settings', 'preorder_settings', 'rw_settings', 'rw_redeem_settings',
+                    'rw_transfer_settings', 'doc_number_settings', 'finance_bank_accounts', 'finance_cash_wallets', 'finance_payment_accounts')) = 13);
 
 -- the result
 do $$ declare r text; begin

@@ -218,3 +218,24 @@ Before step 1 the new tab says the database update is not installed; nothing els
 
 Publish the previous app, then `supabase/rollbacks/20261216100000_channel_report_down.sql` (drops the one function) and delete version `20261216100000` from
 `supabase_migrations.schema_migrations`. No data is lost: the function only reads.
+
+## Round 3 follow-up: report fixes (built, NOT live)
+
+Four small points found after round 3 went live.
+
+| Point | Change | Where |
+|---|---|---|
+| Staff trying the shop counted as visitors | a device that a staff member (role other than USER) ever signed in on is not a landing, before or after the sign-in | migration `20261216110000_channel_report_no_staff` (same function, one filter; read-only) |
+| "(no campaign)" line repeating its channel with "By campaign" on | left out when it is the channel's only campaign line (table and CSV) | `src/lib/channelReport.ts` `shownRows` |
+| Refusal for someone who may not see the report was the generic Thai line | now "คุณไม่มีสิทธิ์ดูยอดขายตามช่องทาง" | `src/lib/errorMessages.db.ts` |
+| `activity_log.sql` X4 expected 13 watched tables, live has 14 since report_schedules (2026-12-09) | checks the 13 tables of that migration by name | `supabase/tests/activity_log.sql` |
+
+On 2026-12-15 the live database had no shop visits yet, so the first point changes no number today.
+
+Tests: `scripts/run-channel-report-sql-tests.sh` (now sends 20261216110000 with the tests) 20/20 with the new C14, RED 16/20 against the live function first;
+rollback file checked both ways (filter present after the migration, gone after the down file; grants kept); security_access 75/75, multichannel_access 55/55,
+activity_log 39/39 (test only); unit 2179/2179, `tsc -b` clean; shop e2e channel-report 8/8 (row count with "By campaign" 7 → 5), reports-activity 7/7.
+
+Going live (owner's OK): `scripts/apply-migrations.sh 20261216110000:channel_report_no_staff:supabase/migrations/20261216110000_channel_report_no_staff.sql`,
+then `scripts/run-channel-report-sql-tests.sh applied`, then publish the app. Rollback: `supabase/rollbacks/20261216110000_channel_report_no_staff_down.sql` and
+delete version `20261216110000`; the app needs no change for either order.

@@ -746,6 +746,7 @@ export const DB_MESSAGES: Pair[] = [
   ['Operator {1} needs a number or date field', 'เงื่อนไข {1} ต้องใช้ช่องตัวเลขหรือวันที่'],
   ['Operator {1} needs a yes/no field', 'เงื่อนไข {1} ต้องใช้ช่องใช่/ไม่ใช่'],
   ['The id must look like db:my_view (lowercase letters, digits, _)', 'รหัสต้องเป็นรูปแบบ db:my_view (ตัวพิมพ์เล็ก ตัวเลข _)'],
+  ['You are not allowed to see sales by channel', 'คุณไม่มีสิทธิ์ดูยอดขายตามช่องทาง'],
   ['This data is for staff only', 'ข้อมูลนี้สำหรับพนักงานเท่านั้น'],
   ['This version is already live', 'รุ่นนี้ใช้งานจริงอยู่แล้ว'],
   ['Too many fields', 'ช่องข้อมูลมากเกินไป'],

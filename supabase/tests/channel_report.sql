@@ -58,6 +58,9 @@ insert into public.customer_attribution (profile_id, source, campaign, first_see
 insert into public.shop_visits (profile_id, visitor_key, source, campaign, started_at) values
   (pg_temp.c('A')::uuid, 'k-a', 'instagram', 'summer', '2001-03-10 10:00+07'), (pg_temp.c('A')::uuid, 'k-a', 'instagram', 'summer', '2001-03-10 11:00+07'),
   (null, 'k-anon', 'facebook', null, '2001-03-10 08:00+07');
+-- a staff device (S) that opened a facebook link, once before and once after signing in: not a landing (C14)
+insert into public.shop_visits (profile_id, visitor_key, source, campaign, started_at) values
+  (null, 'k-staff', 'facebook', null, '2001-03-10 07:00+07'), (pg_temp.c('S')::uuid, 'k-staff', 'facebook', null, '2001-03-10 07:05+07');
 select pg_temp.order_(pg_temp.c('A')::uuid, 100, '2001-03-10 10:05+07', 'confirmed', 'instagram', 'summer');
 select pg_temp.order_(pg_temp.c('A')::uuid, 200, '2001-03-10 23:30+07', 'new', 'instagram', 'summer');
 select pg_temp.order_(pg_temp.c('A')::uuid, 999, '2001-03-10 12:00+07', 'cancelled', 'instagram', 'summer');
@@ -115,6 +118,10 @@ select pg_temp.chk('C13 real data: orders and revenue of the last year equal the
   and (select sum((r ->> 'orders')::int) from jsonb_array_elements(pg_temp.c('Y')::jsonb -> 'rows') r where r ->> 'level' = 'source')
     = (pg_temp.row_(pg_temp.c('Y')::jsonb, 'all', '-', '-') ->> 'orders')::int,
   (select string_agg(concat_ws(':', r ->> 'level', r ->> 'source', r ->> 'campaign', r ->> 'orders', r ->> 'revenue', r ->> 'signups', r ->> 'landings'), ' ') from jsonb_array_elements(pg_temp.c('Y')::jsonb -> 'rows') r where r ->> 'level' <> 'campaign'));
+
+select pg_temp.chk('C14 a device a staff member signed in on is not counted as a landing, before or after the sign-in',
+  pg_temp.row_(pg_temp.c('D')::jsonb, 'source', 'facebook', '-') ->> 'landings' = '1' and pg_temp.row_(pg_temp.c('D')::jsonb, 'all', '-', '-') ->> 'landings' = '2',
+  pg_temp.row_(pg_temp.c('D')::jsonb, 'source', 'facebook', '-')::text);
 
 -- grants
 select pg_temp.chk('C12 a guest cannot call it; it runs as its owner and reads nothing for a customer',
