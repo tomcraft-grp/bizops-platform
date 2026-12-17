@@ -4,6 +4,7 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ProfileRole, useAuth } from './AuthProvider';
+import MfaScreen from '../pages/auth/MfaScreen';
 
 function Splash() {
   return <div className="auth-shell"><div className="spinner" /></div>;
@@ -23,10 +24,11 @@ export const returnTo = (loc: { pathname: string; search: string }) => '/' + loc
 
 /** `to` = where a signed-out person goes: the staff sign-in by default, the customer entry page for the customer app. */
 export function RequireAuth({ children, to = '/login' }: { children: ReactNode; to?: string }) {
-  const { session, loading } = useAuth();
+  const { session, loading, mfa } = useAuth();
   const loc = useLocation();
   if (loading) return <Splash />;
   if (!session) return <Navigate to={to} state={{ from: returnTo(loc) }} replace />;
+  if (mfa !== 'ok') return <MfaScreen mode={mfa} />;      // a SUPER_ADMIN who has not passed the 6-digit code yet (docs/mfa.md); the server refuses them until then
   return <>{children}</>;
 }
 

@@ -7,6 +7,8 @@ export const CODE_MESSAGES: Record<string, Pair> = {
   AR_ACCOUNT_REQUIRED: ['Choose the account that received the money.', 'กรุณาเลือกบัญชีรับเงิน'],
   AR_ACCOUNT_KIND: ['This account does not suit the payment method.', 'บัญชีรับเงินไม่ตรงกับวิธีชำระ'],
   AR_ACCOUNT_INACTIVE: ['This receiving account is not in use.', 'บัญชีรับเงินนี้ปิดใช้งานแล้ว'],
+  // two-step sign-in for SUPER_ADMIN (20261217110000): a tab opened before it, or a session that has not passed the code yet
+  MFA_REQUIRED: ['Two-step sign-in is needed: reload the page and enter the 6-digit code from your authenticator app.', 'ต้องยืนยันตัวตน 2 ขั้นก่อน กรุณาโหลดหน้าใหม่ แล้วใส่รหัส 6 หลักจากแอป Authenticator'],
   DELIVERY_PIN_REQUIRED: ['A delivery order needs a confirmed pin on the map.', 'ออเดอร์จัดส่งต้องปักหมุดและยืนยันตำแหน่งบนแผนที่'],
   PIN_NOT_CONFIRMED: ['The delivery location was not confirmed.', 'ยังไม่ได้ยืนยันตำแหน่งจัดส่ง'],
   PIN_INVALID: ['The delivery location is not valid.', 'ตำแหน่งจัดส่งไม่ถูกต้อง'],

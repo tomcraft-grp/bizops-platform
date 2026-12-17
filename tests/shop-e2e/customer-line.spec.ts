@@ -157,7 +157,8 @@ test.describe('LINE members page', () => {
     await page.goto('/#/members');
     await expect(row(page, 'มาลี LINE').getByTestId('member-customer')).toContainText('ลูกค้าเครื่องอื่น');
     await expect(row(page, 'มาลี LINE')).toContainText('บันทึกจากเครื่องอื่น');
-    await expect(row(page, 'สมชาย LINE')).toContainText('ยังไม่เชื่อม');
+    // not linked yet: the row offers the link button (the separate "not linked" badge only shows when the button cannot)
+    await expect(row(page, 'สมชาย LINE').getByTestId('member-link')).toBeVisible();
     await expect(page.getByText(/เชื่อมกับลูกค้าแล้ว 1/)).toBeVisible();
     await page.getByTestId('member-link-filter').selectOption('unlinked');
     await expect(row(page, 'มาลี LINE')).toHaveCount(0);

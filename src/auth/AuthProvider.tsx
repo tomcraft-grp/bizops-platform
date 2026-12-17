@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { noteLogout } from '../lib/activityApi';
 import { clearShopCache } from '../shop/api';
+import { isMfaRequired, mfaStepFor, type MfaStep } from './mfa';
 
 export type ProfileRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
 export interface Profile {
@@ -25,6 +26,8 @@ interface AuthState {
   /** Password reset from an email link: verify the one-time token, set the new password, then sign out every session. */
   completePasswordReset: (tokenHash: string | null, newPassword: string) => Promise<{ error: string | null; expired?: boolean; verified?: boolean }>;
   refreshProfile: () => Promise<void>;
+  /** two-step sign-in (docs/mfa.md): 'ok', or which code screen a SUPER_ADMIN must pass before anything else (the server refuses them until then) */
+  mfa: MfaStep;
 }
 const AuthContext = createContext<AuthState | null>(null);
 export function useAuth(): AuthState {
@@ -45,9 +48,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mfa, setMfa] = useState<MfaStep>('ok');
 
   const loadProfile = async (uid: string) => {
     const { data, error } = await supabase.from('profiles').select('*').eq('id', uid).single();
+    if (isMfaRequired(error)) {                       // a SUPER_ADMIN who has typed only the password: set the app up, or type its code
+      const { data: f } = await supabase.auth.mfa.listFactors();
+      setProfile(null); setMfa(mfaStepFor(f?.all));
+      return;
+    }
+    setMfa('ok');
     setProfile(error ? null : (data as Profile));
   };
 
@@ -68,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'PASSWORD_RECOVERY') openReset();
       setSession(newSession);
       if (newSession) void loadProfile(newSession.user.id);
-      else setProfile(null);
+      else { setProfile(null); setMfa('ok'); }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -124,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = async () => { if (session) await loadProfile(session.user.id); };
 
   return (
-    <AuthContext.Provider value={{ session, profile, loading, signIn, signOut, requestPasswordReset, updatePassword, completePasswordReset, refreshProfile }}>
+    <AuthContext.Provider value={{ session, profile, loading, signIn, signOut, requestPasswordReset, updatePassword, completePasswordReset, refreshProfile, mfa }}>
       {children}
     </AuthContext.Provider>
   );

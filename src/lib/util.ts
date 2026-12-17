@@ -49,6 +49,8 @@ export const parseDay = (k: string) => {
 // Shown dates are DD/MM/YYYY everywhere (lib/dates.ts). A 'yyyy-mm-dd' day is formatted from its digits, never moved by a time zone.
 export const dateFmt = (iso?: string | null) => fmtDate(iso) || '–';
 export const dateTimeFmt = (iso?: string | null) => fmtDateTime(iso) || '–';
+/** A short date, day/month/year in Bangkok: 15/12/2026. */
+export const shortDateFmt = (iso?: string | null) => fmtDate(iso, 'Asia/Bangkok') || '–';
 export const timeFmt = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) : '–';
 export const shortDay = (k: string) => fmtDayMonth(k);

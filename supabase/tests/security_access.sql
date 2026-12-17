@@ -58,7 +58,7 @@ reset role;
 create temp view t_rights as select c.relname, c.relkind, r.r, p.p from pg_class c, unnest(array['anon', 'authenticated']) r(r), unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p(p)
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p') and has_table_privilege(r.r, c.oid, p.p);
 select pg_temp.chk('G2 a guest has no right at all on any business table (not only "no rows")', count(*) = 0, string_agg(distinct relname, ' ')) from t_rights where r = 'anon';
-select pg_temp.chk('G3 a guest can only call the sign-in helpers, the published page and the landing counter', string_agg(p.proname, ' ' order by p.proname) = 'get_published_customer_layout recent_login_failures record_login_attempt shop_note_landing', string_agg(p.proname, ' ' order by p.proname))
+select pg_temp.chk('G3 a guest can only call the sign-in helpers, the two-step sign-in check, the published page and the landing counter', string_agg(p.proname, ' ' order by p.proname) = 'get_published_customer_layout mfa_pre_request mfa_satisfied recent_login_failures record_login_attempt shop_note_landing', string_agg(p.proname, ' ' order by p.proname))
   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype) and has_function_privilege('anon', p.oid, 'execute');
 select pg_temp.chk('G4 nobody who comes through the API can TRUNCATE a table (row security does not cover it)', count(*) = 0, string_agg(distinct relname, ' ')) from t_rights where p = 'TRUNCATE' and relkind <> 'v';
 select pg_temp.chk('G5 every table in public has row security on', count(*) = 0, string_agg(c.relname, ' ')) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity;
@@ -175,6 +175,8 @@ insert into t_open select unnest(array[
   -- unlinking works on the caller's own LINE / Telegram only (another person's: M4)
   'line_unlink', 'line_unlink_account', 'tg_unlink_account',
   'feedback_is_staff', 'feedback_actor_label', 'shop_is_staff', 'line_is_super', 'activity_note', 'recent_login_failures', 'record_login_attempt',
+  -- two-step sign-in (20261217110000): the check runs for every caller and only says whether the caller may go on
+  'mfa_satisfied',
   -- the customer's own money
   'finance_my_invoices', 'finance_my_evidence', 'finance_my_payment_notices', 'finance_my_payment_notice_seen', 'finance_my_wallet', 'finance_my_wallet_transactions', 'finance_my_deposits', 'finance_my_payment_policy', 'finance_my_slip_check', 'finance_payment_methods', 'finance_own_reader',
   'finance_deposit_create', 'finance_deposit_cancel', 'finance_deposit_qr', 'finance_deposit_qr_bank', 'finance_deposit_submit_slip', 'finance_invoice_state', 'finance_pay_invoice_with_wallet', 'finance_request_payment', 'finance_submit_evidence',
