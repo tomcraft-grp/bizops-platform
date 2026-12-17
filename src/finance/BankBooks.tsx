@@ -10,6 +10,7 @@ import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, Selec
 import { cx, dateFmt, dateTimeFmt, dayKey, money } from '../lib/util';
 import { moveTypeName, type BookMoveType } from './bookTypes';
 import { BookCheck } from './BookCheck';
+import { DateInput } from '../ui/DateInput';
 
 export interface BankBalance {
   id: string; code: string; bank_name_th: string; bank_name_en: string; account_name: string; last4: string; active: boolean; balance: number; updated_at: string | null;
@@ -145,7 +146,7 @@ function MoveForm({ kind, bank, onClose, onDone }: { kind: 'opening' | 'adjust';
           ? <div className="muted">{T('The balance shown by the bank on the day the bank book starts. It is entered once; later corrections are adjustments.', 'ยอดเงินตามธนาคาร ณ วันที่เริ่มใช้สมุดบัญชีนี้ ใส่ได้ครั้งเดียว หากต้องแก้ภายหลังให้ใช้ “ปรับปรุงยอด”')}</div>
           : <Field label={T('Direction', 'ประเภท')}><Select value={dir} onChange={(e) => setDir(e.target.value as 'in' | 'out')}><option value="in">{T('Money in (e.g. customer transfers)', 'เงินเข้า (เช่น ลูกค้าโอน)')}</option><option value="out">{T('Money out (e.g. bank fee)', 'เงินออก (เช่น ค่าธรรมเนียม)')}</option></Select></Field>}
         <Field label={T('Amount (฿)', 'จำนวนเงิน (บาท)')}><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} /></Field>
-        {kind === 'opening' && <Field label={T('As of', 'ณ วันที่')}><Input type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} /></Field>}
+        {kind === 'opening' && <Field label={T('As of', 'ณ วันที่')}><DateInput value={date} max={dayKey(new Date())} onChange={(v) => setDate(v)} /></Field>}
         <Field label={kind === 'opening' ? T('Note (optional)', 'หมายเหตุ (ไม่บังคับ)') : T('Reason (required)', 'เหตุผล (จำเป็น)')}><Textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
     </Modal>

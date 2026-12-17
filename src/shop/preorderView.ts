@@ -1,6 +1,7 @@
 // Pure helpers of the preorder screens (customer side): Asia/Bangkok date and time formatting, the day list, quick instructions. No React, no network.
 // The database stores every pickup time as an instant (timestamptz) and decides what is bookable; this file only shows it, always in shop time.
 import type { ShopLang } from './i18n';
+import { fmtDate, fmtDayMonth } from '../lib/dates';
 
 const TZ = 'Asia/Bangkok';
 const loc = (lang: ShopLang) => (lang === 'th' ? 'th-TH' : 'en-GB');
@@ -18,16 +19,16 @@ export function bkkDayKey(iso: string | Date): string {
 }
 /** A "YYYY-MM-DD" day as a date at midday shop time (so no time zone can move it to another day). */
 const dayDate = (day: string): Date => new Date(`${day}T12:00:00+07:00`);
-/** The weekday and the date of a day key, e.g. { weekday: 'จ.', date: '30 พ.ย.' }. */
+/** The weekday and the date of a day key, e.g. { weekday: 'จ.', date: '30/11' }. */
 export function dayParts(day: string, lang: ShopLang): { weekday: string; date: string } {
   const d = dayDate(day);
   if (isNaN(d.getTime())) return { weekday: '', date: day };
   return {
     weekday: new Intl.DateTimeFormat(loc(lang), { timeZone: TZ, weekday: 'short' }).format(d),
-    date: new Intl.DateTimeFormat(loc(lang), { timeZone: TZ, day: 'numeric', month: 'short' }).format(d),
+    date: fmtDayMonth(day),
   };
 }
-/** "จ. 30 พ.ย. 10:30 น." / "Mon 30 Nov, 10:30": the whole pickup time in one line. */
+/** "จ. 30/11 10:30 น." / "Mon 30/11, 10:30": the whole pickup time in one line. */
 export function pickupLabel(iso: string | null | undefined, lang: ShopLang): string {
   if (!iso) return '';
   const day = bkkDayKey(iso);
@@ -35,12 +36,12 @@ export function pickupLabel(iso: string | null | undefined, lang: ShopLang): str
   const p = dayParts(day, lang);
   return lang === 'th' ? `${p.weekday} ${p.date} ${bkkTime(iso)} น.` : `${p.weekday} ${p.date}, ${bkkTime(iso)}`;
 }
-/** The pickup time with a long weekday ("วันจันทร์ที่ 30 พฤศจิกายน 2569 เวลา 10:30 น."), for the confirmation. */
+/** The pickup time with a long weekday ("วันจันทร์ 30/11/2026 เวลา 10:30 น."), for the confirmation. */
 export function pickupLong(iso: string | null | undefined, lang: ShopLang): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  const date = new Intl.DateTimeFormat(loc(lang), { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+  const date = `${new Intl.DateTimeFormat(loc(lang), { timeZone: TZ, weekday: 'long' }).format(d)} ${fmtDate(d, TZ)}`;
   return lang === 'th' ? `${date} เวลา ${bkkTime(iso)} น.` : `${date}, ${bkkTime(iso)}`;
 }
 

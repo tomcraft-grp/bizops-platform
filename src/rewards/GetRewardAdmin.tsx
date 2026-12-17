@@ -14,6 +14,7 @@ import {
   type RewardFilter, type RewardOverview,
 } from './getRewardApi';
 import * as AV from './getRewardAdminView';
+import { DateInput, DateTimeInput } from '../ui/DateInput';
 
 type Tab = 'rewards' | 'redemptions' | 'categories';
 
@@ -241,8 +242,8 @@ function RewardEditor({ reward, categories, canEdit, onClose, onSaved }: { rewar
           <Field label={T('Max per customer (empty = no limit)')}><Input inputMode="numeric" value={d.maxPer} disabled={ro} onChange={(e) => set('maxPer', e.target.value.replace(/[^0-9]/g, ''))} data-testid="gr-f-max" /></Field>
         </div>
         <div className="row wrap" style={{ gap: 10 }}>
-          <Field label={T('Start (optional)')}><Input type="datetime-local" value={d.starts} disabled={ro} onChange={(e) => set('starts', e.target.value)} data-testid="gr-f-start" /></Field>
-          <Field label={T('End (optional)')}><Input type="datetime-local" value={d.ends} disabled={ro} onChange={(e) => set('ends', e.target.value)} data-testid="gr-f-end" /></Field>
+          <Field label={T('Start (optional)')}><DateTimeInput value={d.starts} disabled={ro} onChange={(v) => set('starts', v)} data-testid="gr-f-start" /></Field>
+          <Field label={T('End (optional)')}><DateTimeInput value={d.ends} disabled={ro} onChange={(v) => set('ends', v)} data-testid="gr-f-end" /></Field>
           <Field label={T('Linked SKU (optional, information only)')}><Input value={d.sku} maxLength={40} disabled={ro} onChange={(e) => set('sku', e.target.value.toUpperCase())} placeholder="FG-000123" /></Field>
         </div>
         {!isNew && (
@@ -341,8 +342,8 @@ function RedemptionsTab({ filter, setFilter, canEdit, onChanged }: { filter: Red
           <option value="">{T('All rewards')}</option>
           {rewards.map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}
         </Select></Field>
-        <Field label={T('From')}><Input sm type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label={T('To')}><Input sm type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        <Field label={T('From')}><DateInput sm value={from} onChange={(v) => setFrom(v)} /></Field>
+        <Field label={T('To')}><DateInput sm value={to} onChange={(v) => setTo(v)} /></Field>
         <Field label={T('Customer, number or claim code')}><Input sm value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="RD-000001 / ABCD-EFGH" data-testid="gr-red-search" /></Field>
       </div>
       {err && <div style={{ padding: 12 }}><Banner tone="bad">{say(err)}</Banner></div>}

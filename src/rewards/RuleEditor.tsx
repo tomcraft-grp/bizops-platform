@@ -14,6 +14,7 @@ import {
   addToList, customerLabel, duplicateRuleForm, formToPatch, isRuleUsedError, newRuleForm, rewardsErrorMessage, ruleIsUsed, ruleSentences, ruleToForm, toBangkokDate, todayBangkok,
   validateFrozenRuleForm, validateRuleForm, type Msg, type RuleForm, type RuleTemplate,
 } from './ruleForm';
+import { DateInput } from '../ui/DateInput';
 
 type Vars = Record<string, string | number>;
 /** Translation helpers for the Online shop screens: `T` for English source text, `say` for a sentence made by ruleForm.ts. */
@@ -272,7 +273,7 @@ export function RuleEditor({ rule, template, events, eventsFailed, categories, c
 
   const endField = (
     <Field label="Ends" hint={err('endDate', frozen ? 'The end date can only be moved later, or removed.' : 'Optional. Bills are matched by the day they were placed.')}>
-      <Input type="date" value={f.endDate} min={frozen && base?.ends_at ? toBangkokDate(base.ends_at) : undefined} disabled={frozen && !base?.ends_at} onChange={(e) => set({ endDate: e.target.value })} />
+      <DateInput value={f.endDate} min={frozen && base?.ends_at ? toBangkokDate(base.ends_at) : undefined} disabled={frozen && !base?.ends_at} onChange={(v) => set({ endDate: v })} />
     </Field>
   );
 
@@ -343,11 +344,11 @@ export function RuleEditor({ rule, template, events, eventsFailed, categories, c
                     <span className="lbl-s"><Tx>Starts</Tx></span>
                     <Seg value={f.startDate ? 'date' : 'now'} onChange={(m) => set({ startDate: m === 'now' ? '' : todayBangkok() })} options={[{ v: 'now', label: 'From now' }, { v: 'date', label: 'From a date' }]} />
                     {f.startDate
-                      ? <Input type="date" aria-label={T('Start date')} value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} />
+                      ? <DateInput aria-label={T('Start date')} value={f.startDate} onChange={(v) => set({ startDate: v })} />
                       : <span className="hint"><Tx>Bills paid before this rule exists do not earn.</Tx></span>}
                   </div>
                 ) : (
-                  <Field label="Start date" hint={err('startDate', 'Bills placed before this day do not earn.')}><Input type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} /></Field>
+                  <Field label="Start date" hint={err('startDate', 'Bills placed before this day do not earn.')}><DateInput value={f.startDate} onChange={(v) => set({ startDate: v })} /></Field>
                 )}
                 {!frozen && endField}
                 {f.basis === 'per_bill' && <Field label="Most per bill" hint={err('maxPerOrder', 'Optional cap on one bill.')}><NumInput value={f.maxPerOrder} min={1} step={1} onChange={(n) => set({ maxPerOrder: isNaN(n) ? '' : n })} /></Field>}

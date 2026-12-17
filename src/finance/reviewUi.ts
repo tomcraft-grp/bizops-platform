@@ -6,6 +6,7 @@ import { thaiForError } from '../lib/errorText';
 import { t, type Lang } from '../lib/i18n';
 import { money } from '../lib/util';
 import { reasonValueText, type AiResult, type Bilingual, type Reason, type ReasonValue, type ReviewItem, type ReviewSettings, type SlipAnalysis } from './review';
+import { fmtDate } from '../lib/dates';
 
 // ------------------------------------------------------------------------------------------------ who may do what (a hint; the database enforces the same rules)
 /**
@@ -23,7 +24,7 @@ const fmt = (iso: string | null | undefined, o: Intl.DateTimeFormatOptions) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { timeZone: BKK, hourCycle: 'h23', ...o }).format(d);
 };
-export const dayText = (iso: string | null | undefined) => fmt(iso, { day: '2-digit', month: 'short', year: 'numeric' });
+export const dayText = (iso: string | null | undefined) => fmtDate(iso, BKK);
 export const timeText = (iso: string | null | undefined) => fmt(iso, { hour: '2-digit', minute: '2-digit' });
 /** The Bangkok calendar day of an instant, YYYY-MM-DD. */
 const dayKey = (iso: string | null | undefined) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10) : '');

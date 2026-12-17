@@ -10,6 +10,7 @@ import { Badge, Banner, Button, Card, DataTable, Empty, Field, Input, Modal, Num
 import type { Customer, ID } from '../domain/types';
 import { centralApi, describeCentralError, importOpenBalances, linkLocalCustomer, syncCentral, useCentralAr, type CentralCustomer, type CentralInvoice } from './centralAr';
 import { centralCandidates } from '../domain/centralAr';
+import { DateTimeInput } from '../ui/DateInput';
 
 // ---------------------------------------------------------------------------------------------- link a local customer
 export function LinkCustomerPanel({ local, onLinked }: { local: Customer; onLinked: (c: CentralCustomer) => void }) {
@@ -183,7 +184,7 @@ function CentralPaymentForm({ customer, invoices, onSaved }: { customer: Central
             <Field label="Amount received (฿)"><NumInput value={amount || ''} onChange={(n) => setAmount(isNaN(n) ? 0 : r2(n))} aria-label={T('Amount received (฿)')} /></Field>
             {method === 'transfer' ? <Field label="Bank transaction reference"><Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder={T('From the slip')} aria-label={T('Bank transaction reference')} /></Field>
               : <Field label="Where was the cash received?"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={T('e.g. counter 1, by Nok')} aria-label={T('Where was the cash received?')} /></Field>}
-            <Field label="Received at"><Input type="datetime-local" value={when} max={nowLocal()} onChange={(e) => setWhen(e.target.value)} aria-label={T('Received at')} /></Field>
+            <Field label="Received at"><DateTimeInput value={when} max={nowLocal()} onChange={(v) => setWhen(v)} aria-label={T('Received at')} /></Field>
             {method === 'transfer' && <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
           </div>
           <div className="row between"><b><Tx>Allocate to invoices</Tx></b><Seg value={mode} onChange={setMode} options={[{ v: 'fifo', label: 'Oldest first' }, { v: 'manual', label: 'Manual' }]} /></div>

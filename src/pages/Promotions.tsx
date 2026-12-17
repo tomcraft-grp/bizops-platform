@@ -11,6 +11,7 @@ import type { ChannelCode, PromoActionType, Promotion } from '../domain/types';
 import { t as tl } from '../lib/i18n';
 import { DEMO_SEED } from '../domain/demo';
 import PromotionsOnline from '../rewards/PromotionsOnline';
+import { DateInput, DateTimeInput } from '../ui/DateInput';
 
 const ACTIONS: { v: PromoActionType; label: string; hint: string }[] = [
   { v: 'percent', label: 'Percentage discount', hint: 'value = % off the eligible items' },
@@ -98,7 +99,7 @@ function Simulator() {
         <div className="form-grid">
           <Field label="Channel"><Select value={channel} onChange={(e) => setChannel(e.target.value as ChannelCode)}>{CHANNEL_LIST.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select></Field>
           <Field label="Customer"><Select value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Walk-in</option>{db.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
-          <Field label="Date & time"><Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
+          <Field label="Date & time"><DateTimeInput value={when} onChange={(v) => setWhen(v)} /></Field>
           <Field label="Promo code"><Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={tl(lang, 'WELCOME50')} /></Field>
         </div>
         <div className="col mt16">
@@ -138,8 +139,8 @@ function PromoModal({ p, onClose }: { p: Promotion | null; onClose: () => void }
         <Field label="Description" full><Textarea style={{ minHeight: 50 }} value={f.description} onChange={(e) => set({ description: e.target.value })} /></Field>
         <Field label="Status"><Select value={f.status} onChange={(e) => set({ status: e.target.value as Promotion['status'] })}><option value="draft">Draft</option><option value="active">Active</option><option value="paused">Paused</option></Select></Field>
         <Field label="Promo code (optional)"><Input value={f.code ?? ''} onChange={(e) => set({ code: e.target.value || undefined })} /></Field>
-        <Field label="Start"><Input type="date" value={dtl(f.startAt)} onChange={(e) => set({ startAt: new Date(e.target.value).toISOString() })} /></Field>
-        <Field label="End"><Input type="date" value={dtl(f.endAt)} onChange={(e) => set({ endAt: new Date(e.target.value + 'T23:59:00').toISOString() })} /></Field>
+        <Field label="Start"><DateInput value={dtl(f.startAt)} onChange={(v) => set({ startAt: new Date(v).toISOString() })} /></Field>
+        <Field label="End"><DateInput value={dtl(f.endAt)} onChange={(v) => set({ endAt: new Date(v + 'T23:59:00').toISOString() })} /></Field>
         <Field label="Priority" hint="Higher runs first"><NumInput value={f.priority} onChange={(n) => set({ priority: n || 0 })} /></Field>
         <Field label="Stacking"><Select value={f.stacking} onChange={(e) => set({ stacking: e.target.value as Promotion['stacking'] })}><option value="stackable">Stackable with other promotions</option><option value="exclusive">Exclusive (blocks lower-priority discounts)</option></Select></Field>
         <Field label="Channels (none = all)" full><div className="row wrap">{CHANNEL_LIST.map((c) => <Check key={c.code} checked={f.channels.includes(c.code)} onChange={() => set({ channels: toggle(f.channels, c.code) })}>{c.short}</Check>)}</div></Field>

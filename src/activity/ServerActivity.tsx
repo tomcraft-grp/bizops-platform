@@ -7,8 +7,10 @@ import { actionLabel, activityFeed, bkkDay, detailLines, isActivityMissing, item
   type ActivityCursor, type ActivityItem, type ActivityQuery, type ActivitySource } from '../lib/activityApi';
 import { Banner, Button, ErrText, Field, Input, Select, Tx } from '../ui/kit';
 import { DataCsvButton } from '../ui/ReportTools';
+import { DateInput } from '../ui/DateInput';
+import { fmtDateTime } from '../lib/dates';
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const when = (iso: string) => fmtDateTime(iso, 'Asia/Bangkok');
 
 /** The server's refusal in words people understand. */
 function problemText(message: string): string {
@@ -66,8 +68,8 @@ export default function ServerActivity() {
   return (
     <section className="col" style={{ gap: 12, minWidth: 0 }} data-testid="server-activity">
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <Field label="From"><Input type="date" value={qy.from} max={qy.to} onChange={(e) => set({ from: e.target.value })} data-testid="act-from" /></Field>
-        <Field label="To"><Input type="date" value={qy.to} min={qy.from} onChange={(e) => set({ to: e.target.value })} data-testid="act-to" /></Field>
+        <Field label="From"><DateInput value={qy.from} max={qy.to} onChange={(v) => set({ from: v })} data-testid="act-from" /></Field>
+        <Field label="To"><DateInput value={qy.to} min={qy.from} onChange={(v) => set({ to: v })} data-testid="act-to" /></Field>
         <Field label="Source">
           <Select value={qy.source} onChange={(e) => set({ source: e.target.value as ActivitySource | '' })} data-testid="act-source" aria-label={t(lang, 'Source')}>
             <option value="">All sources</option>

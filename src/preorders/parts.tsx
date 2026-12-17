@@ -10,6 +10,7 @@ import { STATUS as PAY } from '../finance/api';
 import { OrderStatus, ShopError, shopAdmin } from '../shop/api';
 import { pre, type Flag, type PreAdminOrder, type PreRow, type Schedule, type Staffer } from './api';
 import { ACTIVE, FLAGS, preError, slotInstant, sortFlags, STATUS_TONE, statusText, timeOf, todayKey, untilText, useTx, whenOf, addDays, type TFn } from './view';
+import { DateInput } from '../ui/DateInput';
 
 export function StatusPill({ s, kind }: { s: OrderStatus; kind?: PreRow['cancel_kind'] }) {
   const T = useTx();
@@ -130,7 +131,7 @@ export function RescheduleModal({ row, onClose, onDone }: { row: PreRow; onClose
     <Modal title={T('Change the pickup time')} onClose={onClose} size="sm" footer={<><Button onClick={onClose}>{T('Close')}</Button><Button variant="primary" loading={busy} disabled={!at || !reason.trim() || (full && !force)} onClick={save}>{T('Move it')}</Button></>}>
       <div className="col gap-12">
         <div className="muted">{T('Now')}: <b>{whenOf(row.pickup_at, lang)}</b> · {T('{n} items', { n: row.units })}</div>
-        <Field label={T('Day')}><Input type="date" value={day} min={todayKey()} onChange={(e) => { setDay(e.target.value); setAt(''); }} /></Field>
+        <Field label={T('Day')}><DateInput value={day} min={todayKey()} onChange={(v) => { setDay(v); setAt(''); }} /></Field>
         {!sch ? <Skeleton h={80} /> : sch.hours.closed ? <Banner tone="warn">{T('The shop is closed that day.')}</Banner> : (
           <div className="po-slotpick" role="radiogroup" aria-label={T('Time')}>
             {slots.map((s) => {

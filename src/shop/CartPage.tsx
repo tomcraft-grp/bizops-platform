@@ -31,6 +31,7 @@ import { removeOrderSlip, slipFingerprint, slipProblem, uploadOrderSlip } from '
 import { review } from '../finance/review';
 import { holdUp, IDLE, type LiveState, SlipLive, transferTimeProblem } from '../slipReader/SlipLive';
 import { fromLocalInput } from '../finance/reviewUi';
+import { DateTimeInput } from '../ui/DateInput';
 
 export function CartCore() {
   const t = useT();
@@ -385,8 +386,8 @@ function Checkout({ quote, loading, current, failed, fulfilment, setFulfilment, 
                 {slip.total !== quote.total && !loading && <Banner tone="warn">{t('co.slipTotalChanged', { was: baht(slip.total), now: baht(quote.total) })}</Banner>}
                 <SlipLive file={slip.file} total={quote.total} onState={setLive} typed={slipWhen} onReadTime={(v) => { if (!slipWhenNow.current) { patch({ slipWhen: v }); setWhenFromSlip(true); } }} />
                 {slipUrl ? <img src={slipUrl} alt={t('co.slipPreview')} className="wl-slip" /> : <div className="muted wl-slip-file">{slip.file.name}</div>}
-                <label>{t('co.slipWhen')} <span className="bad" aria-hidden>*</span><input type="datetime-local" required data-testid="slip-when" value={slipWhen} aria-invalid={touched && !!transferTimeProblem(slipWhen)}
-                  onChange={(e) => { patch({ slipWhen: e.target.value }); setWhenFromSlip(false); }} /></label>
+                <label>{t('co.slipWhen')} <span className="bad" aria-hidden>*</span><DateTimeInput required data-testid="slip-when" value={slipWhen} aria-invalid={touched && !!transferTimeProblem(slipWhen)}
+                  onChange={(v) => { patch({ slipWhen: v }); setWhenFromSlip(false); }} /></label>
                 {touched && transferTimeProblem(slipWhen) ? <p className="sp-note bad" role="alert">{t(transferTimeProblem(slipWhen) === 'future' ? 'co.slipWhenFuture' : 'co.slipWhenMissing')}</p>
                   : whenFromSlip ? <p className="sp-note" data-testid="slip-when-filled">{t('co.slipWhenFilled')}</p> : null}
                 <label>{t('co.slipRef')}<input value={slipRef} maxLength={80} onChange={(e) => patch({ slipRef: e.target.value })} /></label>

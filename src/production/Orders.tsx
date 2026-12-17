@@ -11,6 +11,7 @@ import { STATUS, bestWarehouse, bomListState, isRunning, orderMatches, shownVers
 import { useUnsaved } from './unsaved';
 import { Cost, Facts, Missing, Num, OrderBadge, Qty, nameOf, prodOf, unitOf, useKey, useMay, useT, whName, type Go } from './parts';
 import { NewBomButton } from './BomList';
+import { DateInput } from '../ui/DateInput';
 
 export function NewOrderButton({ go, bom }: { go: Go; bom?: ID }) { const T = useT(); return <Button variant="primary" onClick={() => go({ tab: 'orders', order: 'new', ...(bom ? { bom } : {}) })}><Plus size={15} /> {T('New production order')}</Button>; }
 export function NoOrders({ go }: { go: Go }) {
@@ -96,7 +97,7 @@ export function OrderForm({ id, bom, go }: { id?: ID; bom?: ID; go: Go }) {
               <Field label="BOM to use"><Select value={f.bomId} onChange={(e) => setF({ ...f, bomId: e.target.value, qty: boms.find((x) => x.b.id === e.target.value)?.v.yieldQty ?? f.qty })} data-testid="order-bom">{!f.bomId && <option value="">Choose a BOM…</option>}{same && !cur && p && v && <option value={old.bomId}>{p.name} (BOM v{v.version})</option>}{boms.map((x) => <option key={x.b.id} value={x.b.id}>{x.p.name} (BOM v{x.v.version})</option>)}</Select></Field>
               <Field label={p ? T('Planned quantity ({unit})', { unit: p.unit }) : T('Planned quantity')} hint={v ? T('One batch makes {n}', { n: qtyFmt(v.yieldQty) }) : undefined}><Num value={f.qty} onChange={(n) => setF({ ...f, qty: n })} data-testid="order-qty" /></Field>
               <Field label="Warehouse of materials and goods"><Select value={wh} onChange={(e) => setF({ ...f, wh: e.target.value })}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
-              <Field label="Due date (optional)"><Input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></Field>
+              <Field label="Due date (optional)"><DateInput value={f.due} onChange={(v) => setF({ ...f, due: v })} /></Field>
               <Field full label="Note (optional)"><Textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
             </div>
             {why && <div className="mt8" data-testid="order-bom-why"><Banner tone="warn">{why}</Banner></div>}

@@ -1,3 +1,4 @@
+import { fmtDate, fmtDateTime, fmtDayMonth } from './dates';
 // Small shared helpers (formatting, dates, math, csv, rng)
 
 export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -45,15 +46,12 @@ export const parseDay = (k: string) => {
   const [y, m, d] = k.split('-').map(Number);
   return new Date(y, m - 1, d);
 };
-export const dateFmt = (iso?: string) =>
-  iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '–';
-export const dateTimeFmt = (iso?: string) =>
-  iso
-    ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
-    : '–';
+// Shown dates are DD/MM/YYYY everywhere (lib/dates.ts). A 'yyyy-mm-dd' day is formatted from its digits, never moved by a time zone.
+export const dateFmt = (iso?: string | null) => fmtDate(iso) || '–';
+export const dateTimeFmt = (iso?: string | null) => fmtDateTime(iso) || '–';
 export const timeFmt = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) : '–';
-export const shortDay = (k: string) => parseDay(k).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+export const shortDay = (k: string) => fmtDayMonth(k);
 export const relTime = (iso: string, now = Date.now()) => {
   const s = Math.round((now - new Date(iso).getTime()) / 1000);
   if (s < 60) return 'just now';

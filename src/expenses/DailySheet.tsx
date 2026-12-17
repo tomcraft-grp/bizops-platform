@@ -20,6 +20,8 @@ import {
   blankRow, copyBill, dayTotals, fillFromSuggestion, formatAmount, formatPrice, formatQty, groupBills, parsePrice, parseQty, qtyAmount, isBlank, isDirty, isEditable, lineFor, matchSuggestion, mergeDay, newBillKey, newRowTaxType, parseAmount, pastBills,
   rowFromClaim, setBillHeader, shiftDay, stashOf, suggestionsFrom, validateHeader, validateRow, vendorsFrom, withDefaults, type Bill, type BillHeader, type PastBill, type RowErrors, type SheetRow, type Suggestion,
 } from './sheet';
+import { DateInput } from '../ui/DateInput';
+import { fmtDate, fmtDayMonth } from '../lib/dates';
 
 const STASH = 'expenseSheet.v1';
 const stashKey = (uid: string, day: string) => `${STASH}.${uid}.${day}`;
@@ -330,7 +332,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
             <Button icon aria-label={T('Previous day', 'วันก่อนหน้า')} onClick={() => changeDay(shiftDay(day, -1))}><ChevronLeft size={18} /></Button>
             <label className="xs-date-pick">
               <CalendarDays size={16} />
-              <input type="date" aria-label={T('Expense date', 'วันที่จ่ายเงิน')} value={day} max={today} onChange={(e) => changeDay(e.target.value)} />
+              <DateInput aria-label={T('Expense date', 'วันที่จ่ายเงิน')} value={day} max={today} onChange={(v) => changeDay(v)} />
             </label>
             <Button icon aria-label={T('Next day', 'วันถัดไป')} onClick={() => changeDay(shiftDay(day, 1))} style={isToday ? { visibility: 'hidden' } : undefined}><ChevronRight size={18} /></Button>
             {!isToday && <Button variant="soft" onClick={() => changeDay(today)}>{T('Today', 'วันนี้')}</Button>}
@@ -549,11 +551,10 @@ function CopyBill({ bills, onPick, onClose, lang, methodLabel, catLabel, thumbs 
   );
 }
 
-/** "Thursday 26 November 2026" / "วันพฤหัสบดีที่ 26 พฤศจิกายน 2569" (short: "26 Nov" / "26 พ.ย.") */
+/** "Thursday 26/11/2026" / "วันพฤหัสบดี 26/11/2026" (short: "26/11"): the one date format of the app, with the weekday */
 export function dateLabel(day: string, lang: string, short = false): string {
   const [y, m, d] = day.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
-  if (short) return dt.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' });
-  const s = dt.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  return lang === 'th' ? s.replace(/^(วัน\S+)\s+/, '$1ที่ ') : s;
+  if (short) return fmtDayMonth(day);
+  return `${dt.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { weekday: 'long' })} ${fmtDate(day)}`;
 }

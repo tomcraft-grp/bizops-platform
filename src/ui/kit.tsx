@@ -6,7 +6,7 @@ import { CHANNELS, STATUS_LABEL } from '../domain/meta';
 import { Ctx, can, hasPerm, userPerms, currentUser } from '../domain/core';
 import { act, dismissToast, inCustomerApp, toast, useDB, useLang, useStore } from '../domain/store';
 import { errorLines } from '../lib/errorText';
-import { cx, money } from '../lib/util';
+import { cx, dateFmt, dateTimeFmt, money } from '../lib/util';
 import { reconciliationMatrix } from '../domain/setup';
 import { t, t as tl, tr } from '../lib/i18n';
 
@@ -170,6 +170,8 @@ export function PasswordInput(p: Omit<React.InputHTMLAttributes<HTMLInputElement
     </div>
   );
 }
+/** Date fields in DD/MM/YYYY on every device (ui/DateInput.tsx). Use these instead of a native date input. */
+export { DateInput, DateTimeInput } from './DateInput';
 export const Input = (p: React.InputHTMLAttributes<HTMLInputElement> & { sm?: boolean }) => { const { sm, className, ...r } = p; return <input {...r} className={cx('input', sm && 'sm', className)} />; };
 export const Select = (p: React.SelectHTMLAttributes<HTMLSelectElement> & { sm?: boolean }) => {
   const { sm, className, children, ...r } = p;
@@ -418,11 +420,10 @@ export function ReportHead({ title, from, to, scope }: { title: ReactNode; from?
   const closed = !!db.meta.lockedUntil && !!to && to <= db.meta.lockedUntil;
   const diffs = recon.filter((r) => r.status === 'diff').length;
   const lang = useLang();
-  // Thai month names but Gregorian years, to match the ISO dates in the period
-  const generated = new Date().toLocaleString(lang === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  const generated = dateTimeFmt(new Date().toISOString());
   return (
     <div className="row wrap between" style={{ gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border)', background: 'var(--surface-2)', borderRadius: 'var(--radius) var(--radius) 0 0', fontSize: 12.5 }}>
-      <div className="text2"><b style={{ color: 'var(--text)' }}>{tr(lang, title)}</b> · {from ? `${from} → ${to}` : t(lang, 'as of {date}', { date: to ?? '' })} · THB · {t(lang, `${db.org.accountingBasis} basis`)} · {t(lang, 'costing: weighted average')}{scope ? <> · {tr(lang, scope)}</> : null} · {t(lang, 'generated {when}', { when: generated })}</div>
+      <div className="text2"><b style={{ color: 'var(--text)' }}>{tr(lang, title)}</b> · {from ? `${dateFmt(from)} → ${dateFmt(to)}` : t(lang, 'as of {date}', { date: to ? dateFmt(to) : '' })} · THB · {t(lang, `${db.org.accountingBasis} basis`)} · {t(lang, 'costing: weighted average')}{scope ? <> · {tr(lang, scope)}</> : null} · {t(lang, 'generated {when}', { when: generated })}</div>
       <div className="row gap-6"><Badge tone={closed ? 'good' : 'warn'} dot>{closed ? 'Posted · period closed' : 'Draft · period open'}</Badge><Badge tone={diffs ? 'bad' : 'good'} dot>{diffs ? t(lang, '{n} reconciliation difference(s)', { n: diffs }) : 'Reconciled'}</Badge></div>
     </div>
   );

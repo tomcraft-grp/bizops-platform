@@ -9,6 +9,7 @@ import { t } from '../lib/i18n';
 import { isLineMissing, line, lineErrorText, myLinks, parseReasons, validMaxAmount, validReasons, type LineEvent, type LineSettings, type OutboxEntry } from '../lib/lineApi';
 import { lineSendError } from '../finance/notice';
 import { Badge, Banner, Button, Card, Check, Field, Input, Seg, Switch, Textarea, Tx } from '../ui/kit';
+import { fmtDateTime } from '../lib/dates';
 
 const EVENTS: { k: LineEvent; label: string }[] = [
   { k: 'order_new', label: 'New order' },
@@ -22,7 +23,7 @@ const EVENTS: { k: LineEvent; label: string }[] = [
   { k: 'preorder_customer', label: 'Tell the customer on LINE about their preorder (confirmed, ready, reminder, changes)' },
 ];
 const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', customer_notify: 'Customer message', payment_verified: 'Payment confirmed (customer)', preorder: 'Preorder', preorder_staff: 'Preorder (employee)', preorder_customer: 'Preorder (customer)', report: 'Scheduled report' };
-const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const when = (iso: string | null | undefined) => fmtDateTime(iso, 'Asia/Bangkok');
 const tone = (s: OutboxEntry['status']) => (s === 'sent' ? 'good' : s === 'dead' ? 'bad' : s === 'failed' ? 'warn' : '');
 
 export function LineSettingsCard() {

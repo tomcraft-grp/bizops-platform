@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { t } from '../lib/i18n';
 import { isTgMissing, linkUrl, telegram, tgErrorText, validToken, type TgEvent, type TgOutboxEntry, type TgSettings } from '../lib/telegramApi';
 import { Badge, Banner, Button, Card, Check, Field, Input, Seg, Switch, Tx } from '../ui/kit';
+import { fmtDateTime } from '../lib/dates';
 
 const EVENTS: { k: TgEvent; label: string }[] = [
   { k: 'order_new', label: 'New order (card with Accept / Accept + approve / Reject)' },
@@ -18,7 +19,7 @@ const EVENTS: { k: TgEvent; label: string }[] = [
   { k: 'preorder_staff', label: 'Tell the assigned employee on Telegram about their preorders' },
 ];
 const EVENT_NAME: Record<string, string> = { order_new: 'New order', slip_new: 'New slip', order_status: 'Order status', payment_issue: 'Payment problem', preorder: 'Preorder', report: 'Scheduled report' };
-const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const when = (iso: string | null | undefined) => fmtDateTime(iso, 'Asia/Bangkok');
 const tone = (s: TgOutboxEntry['status']) => (s === 'sent' ? 'good' : s === 'dead' ? 'bad' : s === 'failed' ? 'warn' : '');
 
 export function TelegramSettingsCard() {

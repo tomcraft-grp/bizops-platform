@@ -1,4 +1,5 @@
 import type { ShopLang } from './i18n';
+import { fmtDate, fmtDateTime } from '../lib/dates';
 
 /** ฿1,010 / ฿1,010.50 — whole baht without decimals, satang only when there are some. */
 export const baht = (n: number | null | undefined): string => {
@@ -8,15 +9,12 @@ export const baht = (n: number | null | undefined): string => {
 /** "6,000 คำ" from pack quantity + unit, '' when either is missing. */
 export const packLabel = (pack: number | null | undefined, unit: string | null | undefined): string =>
   pack && unit ? `${Number(pack).toLocaleString('en-US')} ${unit}` : '';
-export const shopDate = (iso: string | undefined, lang: ShopLang): string => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? '' : d.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-};
+/** 17/12/2026: one date format in the whole app, in both languages ('' for nothing or not a date). */
+export const shopDate = (iso: string | undefined, _lang?: ShopLang): string => fmtDate(iso);
+/** 17/12/2026 10:30 (Thai adds น.). */
 export const shopDateTime = (iso: string | undefined, lang: ShopLang): string => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? '' : d.toLocaleString(lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const s = fmtDateTime(iso);
+  return s && lang === 'th' ? `${s} น.` : s;
 };
 /** Thai mobile numbers as typed by people: keep digits only. */
 export const digits = (s: string): string => s.replace(/\D/g, '');

@@ -7,6 +7,7 @@ import { dayKey, money0 } from '../lib/util';
 import { METHOD_META, STATUS_META, catName, dashboard, useT, type Claim, type ClaimFilters, type DashboardData, type PayMethod, type Status } from './api';
 import { useExpense } from './parts';
 import { ClaimList } from './ClaimList';
+import { DateInput } from '../ui/DateInput';
 
 const monthStart = () => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), 1)); };
 
@@ -48,8 +49,8 @@ export function Dashboard({ onOpen, refreshKey }: { onOpen: (c: Claim) => void; 
 
       <Card title={T('Filters', 'ตัวกรอง')}>
         <div className="exp-filters">
-          <Field label={T('From', 'ตั้งแต่วันที่')}><Input type="date" value={f.from} max={f.to} onChange={(e) => set({ from: e.target.value })} /></Field>
-          <Field label={T('To', 'ถึงวันที่')}><Input type="date" value={f.to} min={f.from} onChange={(e) => set({ to: e.target.value })} /></Field>
+          <Field label={T('From', 'ตั้งแต่วันที่')}><DateInput value={f.from} max={f.to} onChange={(v) => set({ from: v })} /></Field>
+          <Field label={T('To', 'ถึงวันที่')}><DateInput value={f.to} min={f.from} onChange={(v) => set({ to: v })} /></Field>
           <Field label={T('Status', 'สถานะ')}><Select value={f.status} onChange={(e) => set({ status: e.target.value as Status | '' })}><option value="">{T('All', 'ทั้งหมด')}</option>{(Object.keys(STATUS_META) as Status[]).map((s) => <option key={s} value={s}>{label(s)}</option>)}</Select></Field>
           <Field label={T('Category', 'หมวดหมู่')}><Select value={f.category} onChange={(e) => set({ category: e.target.value })}><option value="">{T('All', 'ทั้งหมด')}</option>{categories.map((c) => <option key={c.id} value={c.id}>{catName(lang, c)}</option>)}</Select></Field>
           <Field label={T('Payment method', 'วิธีชำระเงิน')}><Select value={f.method} onChange={(e) => set({ method: e.target.value as PayMethod | '' })}><option value="">{T('All', 'ทั้งหมด')}</option>{(Object.keys(METHOD_META) as PayMethod[]).map((m) => <option key={m} value={m}>{lang === 'th' ? METHOD_META[m].th : METHOD_META[m].en}</option>)}</Select></Field>

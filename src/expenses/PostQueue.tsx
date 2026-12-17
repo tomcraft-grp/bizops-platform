@@ -14,6 +14,7 @@ import {
 } from './api';
 import { CatIcon, StatusBadge, useExpense } from './parts';
 import { shiftDay } from './sheet';
+import { DateInput } from '../ui/DateInput';
 
 const PAGE = 50;
 const LIMIT = 500;   // the most one request may post (the database refuses more)
@@ -92,8 +93,8 @@ export function PostQueue({ refreshKey, onOpen, onChanged }: { refreshKey: numbe
       <Card title={T('Approve & post to accounting', 'อนุมัติและลงบัญชี')}
         sub={T('Recorded expenses go to the books in one step. Tick the rows (or all that can be posted), check the summary, confirm. Bank transfers and QR payments take the money off the chosen bank account at that moment.', 'รายจ่ายที่บันทึกแล้วลงบัญชีได้ในขั้นตอนเดียว เลือกรายการ (หรือเลือกทั้งหมดที่ลงบัญชีได้) ตรวจสรุป แล้วยืนยัน รายการโอนเงินและ QR จะตัดยอดบัญชีธนาคารที่เลือกทันที')}>
         <div className="pq-filters">
-          <Field label={T('From', 'ตั้งแต่วันที่')}><Input type="date" value={f.from ?? ''} max={today} onChange={(e) => set({ from: e.target.value || undefined })} /></Field>
-          <Field label={T('To', 'ถึงวันที่')}><Input type="date" value={f.to ?? ''} max={today} onChange={(e) => set({ to: e.target.value || undefined })} /></Field>
+          <Field label={T('From', 'ตั้งแต่วันที่')}><DateInput value={f.from ?? ''} max={today} onChange={(v) => set({ from: v || undefined })} /></Field>
+          <Field label={T('To', 'ถึงวันที่')}><DateInput value={f.to ?? ''} max={today} onChange={(v) => set({ to: v || undefined })} /></Field>
           <Field label={T('Status', 'สถานะ')}>
             <Select value={f.status ?? ''} onChange={(e) => set({ status: e.target.value as ClaimFilters['status'] })}>
               <option value="open">{T('Not posted yet', 'ยังไม่ลงบัญชี')}</option>

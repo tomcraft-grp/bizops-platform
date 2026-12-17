@@ -14,6 +14,7 @@ import { t as tl } from '../lib/i18n';
 import { PayFromPicker, useMoneyAccounts, type PayChoice } from '../finance/moneyUi';
 import { moneyRows } from '../finance/moneyMap';
 import { purchaseVatRate, roleCode } from '../domain/accounting';
+import { DateInput } from '../ui/DateInput';
 
 type Tab = 'orders' | 'suppliers' | 'payables' | 'returns';
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
@@ -236,7 +237,7 @@ function ReceiveModal({ id, onClose }: { id: ID; onClose: () => void }) {
         <tbody>{po.lines.map((l) => { const p = db.products.find((x) => x.id === l.productId)!; const out = r2(l.qty - l.receivedQty); return (
           <tr key={l.productId}><td>{p.name}<div className="sub">{money(l.unitCost)}{l.discountPct ? ` −${l.discountPct}%` : ''} / {p.unit}</div></td><td className="num">{qtyFmt(l.qty)}</td><td className="num">{qtyFmt(l.receivedQty)}</td>
             <td className="num"><NumInput style={{ width: 90 }} value={q[l.productId] ?? 0} disabled={out <= 0} aria-label={`${tl(lang, 'Receive now')} ${p.name}`} onChange={(n) => setQ({ ...q, [l.productId]: Math.min(out, Math.max(0, n || 0)) })} /></td>
-            <td>{p.trackLot ? <div className="row gap-4"><Input sm style={{ width: 100 }} placeholder={tl(lang, 'Lot')} value={lot[l.productId]?.lot ?? ''} onChange={(e) => setLot({ ...lot, [l.productId]: { lot: e.target.value, expiry: lot[l.productId]?.expiry ?? '' } })} /><Input sm type="date" style={{ width: 140 }} value={lot[l.productId]?.expiry ?? ''} onChange={(e) => setLot({ ...lot, [l.productId]: { lot: lot[l.productId]?.lot ?? '', expiry: e.target.value } })} /></div> : <span className="muted">–</span>}</td></tr>); })}</tbody></table>
+            <td>{p.trackLot ? <div className="row gap-4"><Input sm style={{ width: 100 }} placeholder={tl(lang, 'Lot')} value={lot[l.productId]?.lot ?? ''} onChange={(e) => setLot({ ...lot, [l.productId]: { lot: e.target.value, expiry: lot[l.productId]?.expiry ?? '' } })} /><DateInput sm style={{ width: 140 }} value={lot[l.productId]?.expiry ?? ''} onChange={(v) => setLot({ ...lot, [l.productId]: { lot: lot[l.productId]?.lot ?? '', expiry: v } })} /></div> : <span className="muted">–</span>}</td></tr>); })}</tbody></table>
       <div className="form-grid mt16">
         <Field label="Supplier invoice no." hint="The same number cannot be recorded twice for one supplier. Left empty, one is made up."><Input value={inv} onChange={(e) => setInv(e.target.value)} /></Field><div />
         <Field label="Freight (landed cost)" hint="Allocated across the received lines by value"><NumInput value={freight || ''} onChange={(n) => setFreight(Math.max(0, n || 0))} /></Field>

@@ -10,6 +10,8 @@ import { Badge, Banner, Button, Empty, Field, Input, Kpi, PageHead, SearchBox, S
 import { isPreorderMissing, pre, type Dashboard, type DayHours, type ListPage, type PreSettings, type Schedule, type SettingsPatch, type StaffNotice, type Staffer } from './api';
 import { FlagPills, OrderCard, PayPill, PreorderDrawer, PrepBar, Section, StatusPill } from './parts';
 import { addDays, FLAGS, preError, timeOf, todayKey, untilText, useTx, whenOf, ACTIVE } from './view';
+import { DateInput } from '../ui/DateInput';
+import { fmtDate, fmtDateTime } from '../lib/dates';
 
 type Panel = 'overview' | 'schedule' | 'list' | 'alerts' | 'settings';
 const PANELS: Panel[] = ['overview', 'schedule', 'list', 'alerts', 'settings'];
@@ -76,7 +78,7 @@ function Overview({ tick, go, onOpen, onMissing, onAttention }: { tick: number; 
       {d && !d.enabled && <Banner tone="warn">{T('Preorders are switched off, so customers cannot order ahead. Set the opening hours and switch them on in Settings.')} <button type="button" className="link" onClick={() => go('settings')}>{T('Open Settings')}</button></Banner>}
       <div className="row wrap gap-8 po-day">
         <Button size="sm" onClick={() => setDay(addDays(day, -1))} aria-label={T('Previous day')}><ChevronLeft size={15} /></Button>
-        <Input type="date" sm value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label={T('Day')} />
+        <DateInput sm value={day} onChange={(v) => v && setDay(v)} aria-label={T('Day')} />
         <Button size="sm" onClick={() => setDay(addDays(day, 1))} aria-label={T('Next day')}><ChevronRight size={15} /></Button>
         {!isToday && <Button size="sm" variant="ghost" onClick={() => setDay(todayKey())}>{T('Today')}</Button>}
       </div>
@@ -118,7 +120,7 @@ function SchedulePanel({ tick, initialDay, onOpen }: { tick: number; initialDay?
     <div className="col gap-12" style={{ marginTop: 12 }}>
       <div className="row wrap gap-8 po-day">
         <Button size="sm" onClick={() => setDay(addDays(day, -1))} aria-label={T('Previous day')}><ChevronLeft size={15} /></Button>
-        <Input type="date" sm value={day} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label={T('Day')} />
+        <DateInput sm value={day} onChange={(v) => v && setDay(v)} aria-label={T('Day')} />
         <Button size="sm" onClick={() => setDay(addDays(day, 1))} aria-label={T('Next day')}><ChevronRight size={15} /></Button>
         {day !== todayKey() && <Button size="sm" variant="ghost" onClick={() => setDay(todayKey())}>{T('Today')}</Button>}
       </div>
@@ -184,8 +186,8 @@ function ListPanel({ tick, initial, onOpen }: { tick: number; initial: Record<st
         <Select value={f.assigned} onChange={(e) => set({ assigned: e.target.value })} aria-label={T('Assigned to')}>
           <option value="">{T('Anyone')}</option><option value="none">{T('Nobody yet')}</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>
-        <label className="po-f"><span>{T('Pickup from')}</span><Input type="date" sm value={f.from} onChange={(e) => set({ from: e.target.value })} /></label>
-        <label className="po-f"><span>{T('to')}</span><Input type="date" sm value={f.to} onChange={(e) => set({ to: e.target.value })} /></label>
+        <label className="po-f"><span>{T('Pickup from')}</span><DateInput sm value={f.from} onChange={(v) => set({ from: v })} /></label>
+        <label className="po-f"><span>{T('to')}</span><DateInput sm value={f.to} onChange={(v) => set({ to: v })} /></label>
         <label className="po-f"><span>{T('Time from')}</span><Input type="time" sm value={f.timeFrom} onChange={(e) => set({ timeFrom: e.target.value })} /></label>
         <label className="po-f"><span>{T('to')}</span><Input type="time" sm value={f.timeTo} onChange={(e) => set({ timeTo: e.target.value })} /></label>
         <Select value={f.sort} onChange={(e) => set({ sort: e.target.value })} aria-label={T('Sort by')}>
@@ -202,7 +204,7 @@ function ListPanel({ tick, initial, onOpen }: { tick: number; initial: Record<st
               <tr key={r.id} className="click" tabIndex={0} data-order={r.order_no} onClick={() => onOpen(r.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.id); }}>
                 <td><b className="mono">{r.order_no}</b></td>
                 <td>{r.contact_name}<div className="muted">{r.contact_phone}</div></td>
-                <td>{new Date(r.created_at).toLocaleString(lang === 'th' ? 'th-TH' : 'en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                <td>{fmtDateTime(r.created_at, 'Asia/Bangkok')}</td>
                 <td><b>{whenOf(r.pickup_at, lang)}</b>{ACTIVE.includes(r.status) && <div className={cx('muted', untilText(r.pickup_at, T).late && 'bad')}>{untilText(r.pickup_at, T).text}</div>}</td>
                 <td className="r">{r.units}{r.lines > 1 ? <div className="muted">{T('{n} lines', { n: r.lines })}</div> : null}<PrepBar prep={r.prep} /></td>
                 <td className="r">{money(r.total)}</td>
@@ -246,7 +248,7 @@ function AlertsPanel({ tick, onOpen }: { tick: number; onOpen: (id: string) => v
         <div className="card table-wrap"><table className="t" data-testid="po-alerts"><thead><tr><th>{T('When')}</th><th>{T('Order')}</th><th>{T('For')}</th><th>{T('What')}</th><th>LINE</th></tr></thead>
           <tbody>{shown.map((r, i) => (
             <tr key={i} className="click" tabIndex={0} onClick={() => onOpen(r.order_id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.order_id); }}>
-              <td>{new Date(r.at).toLocaleString(lang === 'th' ? 'th-TH' : 'en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+              <td>{fmtDateTime(r.at, 'Asia/Bangkok')}</td>
               <td className="mono">{r.order_no}</td><td>{r.audience === 'customer' ? T('Customer') : r.for_profile ? T('Assigned employee') : T('Staff')}</td>
               <td><b>{T(KIND_LABEL[r.kind] ?? r.kind)}</b>{r.text_th ? <div className="muted">{r.text_th}</div> : null}</td>
               <td>{r.line ? <Badge tone={r.line === 'sent' ? 'good' : r.line === 'dead' ? 'bad' : r.line === 'failed' ? 'warn' : ''} dot>{r.line}</Badge> : <span className="muted">{T('app only')}</span>}{r.line_error ? <div className="muted bad">{r.line_error}</div> : null}</td>
@@ -364,7 +366,7 @@ function ClosuresPanel({ s, onChanged }: { s: PreSettings; onChanged: () => void
   return (
     <Section title={T('Holidays, closures and special hours')} hint={T('A closed date offers no pickup times. Special hours replace the weekly hours for that date.')}>
       <div className="po-fields">
-        <Field label={T('Date')}><Input type="date" value={d.day} min={todayKey()} onChange={(e) => setD({ ...d, day: e.target.value })} data-testid="day-date" /></Field>
+        <Field label={T('Date')}><DateInput value={d.day} min={todayKey()} onChange={(v) => setD({ ...d, day: v })} data-testid="day-date" /></Field>
         <Field label={T('Type')}><Select value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as 'closed' | 'special' })} data-testid="day-kind"><option value="closed">{T('Closed all day')}</option><option value="special">{T('Special hours')}</option></Select></Field>
         {d.kind === 'special' && <><Field label={T('Opens')}><Input type="time" value={d.open} onChange={(e) => setD({ ...d, open: e.target.value })} /></Field><Field label={T('Closes')}><Input type="time" value={d.close} onChange={(e) => setD({ ...d, close: e.target.value })} /></Field></>}
         <Field label={T('Reason (optional, customers see it)')}><Input value={d.reason} maxLength={200} onChange={(e) => setD({ ...d, reason: e.target.value })} data-testid="day-reason" /></Field>
@@ -373,7 +375,7 @@ function ClosuresPanel({ s, onChanged }: { s: PreSettings; onChanged: () => void
       <div className="row gap-8"><Button variant="primary" loading={busy} disabled={!d.day} onClick={() => save(false)} data-testid="day-save">{T('Save date')}</Button>{force && <Button variant="danger" loading={busy} onClick={() => save(true)}>{T('Save anyway (the orders will be flagged)')}</Button>}</div>
       {!s.days.length ? <div className="muted">{T('No special dates yet.')}</div> : (
         <div className="card table-wrap"><table className="t" data-testid="po-days"><thead><tr><th>{T('Date')}</th><th>{T('What')}</th><th>{T('Reason')}</th><th className="r">{T('Active preorders')}</th><th /></tr></thead>
-          <tbody>{s.days.map((x) => (<tr key={x.day}><td className="mono">{x.day}</td><td>{x.kind === 'closed' ? <Badge tone="bad">{T('Closed')}</Badge> : <Badge tone="info">{x.open}–{x.close}</Badge>}</td><td>{x.reason ?? '—'}</td><td className="r">{x.orders || '—'}</td><td className="r"><Button size="sm" variant="ghost" onClick={() => remove(x.day)}>{T('Remove')}</Button></td></tr>))}</tbody></table></div>
+          <tbody>{s.days.map((x) => (<tr key={x.day}><td className="mono">{fmtDate(x.day)}</td><td>{x.kind === 'closed' ? <Badge tone="bad">{T('Closed')}</Badge> : <Badge tone="info">{x.open}–{x.close}</Badge>}</td><td>{x.reason ?? '—'}</td><td className="r">{x.orders || '—'}</td><td className="r"><Button size="sm" variant="ghost" onClick={() => remove(x.day)}>{T('Remove')}</Button></td></tr>))}</tbody></table></div>
       )}
     </Section>
   );

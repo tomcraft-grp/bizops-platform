@@ -13,6 +13,7 @@ import {
   acceptBoard, changedBoardIds, emptyEventForm, eventPatchFor, eventStatusChanged, formFromEvent, isForbidden, LOCK_LABEL, mayEditEvents, mayOperate, MODE_LABEL, opErrorText, padNumber, POLL_MS, rangeLocked, ruleSummary, shouldPoll,
   STATUS_LABEL, statusActions, validateEventForm, whenText, windowState, WINDOW_LABEL, type EventForm, type FormErrorKey,
 } from './boardView';
+import { DateTimeInput } from '../ui/DateInput';
 
 const STATUS_TONE: Record<EventStatus, 'good' | 'warn' | 'info' | ''> = { draft: 'info', active: 'good', paused: 'warn', closed: '' };
 
@@ -240,8 +241,8 @@ function EventFormModal({ title, initial, editing, lockRange, T, onClose, onSave
       <div className="form-grid">
         <Field label={T('Name')} full hint={bad('name')}><Input autoFocus value={f.name} onChange={set('name')} maxLength={120} /></Field>
         <Field label={T('Description')} full><Textarea value={f.description} onChange={set('description')} maxLength={500} /></Field>
-        <Field label={T('Starts (Bangkok time)')} hint={bad('window', T('Leave empty for no start date.'))}><Input type="datetime-local" value={f.startsAt} onChange={set('startsAt')} /></Field>
-        <Field label={T('Ends (Bangkok time)')}><Input type="datetime-local" value={f.endsAt} onChange={set('endsAt')} /></Field>
+        <Field label={T('Starts (Bangkok time)')} hint={bad('window', T('Leave empty for no start date.'))}><DateTimeInput value={f.startsAt} onChange={(v) => set('startsAt')({ target: { value: v } })} /></Field>
+        <Field label={T('Ends (Bangkok time)')}><DateTimeInput value={f.endsAt} onChange={(v) => set('endsAt')({ target: { value: v } })} /></Field>
         <Field label={T('Number from')} hint={rangeHint}><Input type="number" inputMode="numeric" min={0} step={1} value={f.min} onChange={set('min')} disabled={lockRange} /></Field>
         <Field label={T('Number to')}><Input type="number" inputMode="numeric" min={0} step={1} value={f.max} onChange={set('max')} disabled={lockRange} /></Field>
         <Field label={T('Hold minutes')} hint={bad('hold', T('0 makes a pick final at once.'))}><Input type="number" inputMode="numeric" min={0} step={1} value={f.hold} onChange={set('hold')} /></Field>

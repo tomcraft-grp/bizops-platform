@@ -11,6 +11,7 @@ import { BomCostCard, BomFormView, BomView } from './BomForm';
 import { ProductPicker } from './ProductPicker';
 import { BOM_BADGE, TYPE_LABEL } from './BomList';
 import { useUnsaved } from './unsaved';
+import { DateInput } from '../ui/DateInput';
 
 const Back = ({ go }: { go: Go }) => { const T = useT(); return <div className="mb8"><Button size="sm" variant="ghost" onClick={() => go({ tab: 'boms' })}><ArrowLeft size={14} /> {T('Back to the BOM list')}</Button></div>; };
 /** A draft may be put into use only with production:approve, so a person who may only edit sees “Save as draft” alone. */
@@ -24,7 +25,7 @@ function SaveBar({ preview, onPreview, onBack, onSave, onActivate, extra }: { pr
         <>
           <Button onClick={onBack}>{T('Back to editing')}</Button>
           <Button onClick={onSave}>{T('Save as draft')}</Button>
-          {onActivate && <><Field label="In use from"><Input type="date" value={eff} onChange={(e) => setEff(e.target.value || today)} /></Field><Button variant="primary" onClick={() => onActivate(parseDay(eff).toISOString())}>{T('Save and activate')}</Button></>}
+          {onActivate && <><Field label="In use from"><DateInput value={eff} onChange={(v) => setEff(v || today)} /></Field><Button variant="primary" onClick={() => onActivate(parseDay(eff).toISOString())}>{T('Save and activate')}</Button></>}
         </>
       )}
     </div>

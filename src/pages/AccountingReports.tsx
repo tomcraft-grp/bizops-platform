@@ -9,10 +9,11 @@ import { CHANNEL_LIST } from '../domain/meta';
 import { dateFmt, dayKey, download, money, r2, toCSV, addDays } from '../lib/util';
 import { t as tl } from '../lib/i18n';
 import { DataCsvButton, ScreenCsvButton } from '../ui/ReportTools';
+import { DateInput } from '../ui/DateInput';
 
 const monthStart = () => dayKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 const Range = ({ from, to, setFrom, setTo }: { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) => { const lang = useLang(); return (
-  <><Input type="date" sm value={from} onChange={(e) => setFrom(e.target.value)} aria-label={tl(lang, 'From date')} /><Input type="date" sm value={to} onChange={(e) => setTo(e.target.value)} aria-label={tl(lang, 'To date')} /></>
+  <><DateInput sm value={from} onChange={(v) => setFrom(v)} aria-label={tl(lang, 'From date')} /><DateInput sm value={to} onChange={(v) => setTo(v)} aria-label={tl(lang, 'To date')} /></>
 ); };
 
 export function TrialBalance() {
@@ -23,7 +24,7 @@ export function TrialBalance() {
   const rows = db.accounts.filter((a) => a.posting).map((a) => { const net = netDebit(bal[a.code]); return { a, dr: net > 0 ? net : 0, cr: net < 0 ? -net : 0 }; }).filter((r) => r.dr || r.cr);
   const td = r2(rows.reduce((s, r) => s + r.dr, 0)), tc = r2(rows.reduce((s, r) => s + r.cr, 0));
   return (
-    <Card flush title="Trial balance" actions={<><Input type="date" sm value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label={tl(lang, 'As of date')} /><Button size="sm" onClick={() => download('trial-balance.csv', toCSV([['Code', 'Account', 'Debit', 'Credit'], ...rows.map((r) => [r.a.code, r.a.name, r.dr, r.cr])]))}><Download size={14} />{' '}<Tx>CSV</Tx></Button></>}>
+    <Card flush title="Trial balance" actions={<><DateInput sm value={asOf} onChange={(v) => setAsOf(v)} aria-label={tl(lang, 'As of date')} /><Button size="sm" onClick={() => download('trial-balance.csv', toCSV([['Code', 'Account', 'Debit', 'Credit'], ...rows.map((r) => [r.a.code, r.a.name, r.dr, r.cr])]))}><Download size={14} />{' '}<Tx>CSV</Tx></Button></>}>
       <ReportHead title="Trial balance" to={asOf} />
       <table className="t compact"><thead><tr><th><Tx>Code</Tx></th><th><Tx>Account</Tx></th><th className="num"><Tx>Debit</Tx></th><th className="num"><Tx>Credit</Tx></th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.a.code}><td className="mono">{r.a.code}</td><td>{r.a.name}<div className="sub">{r.a.nameTh}</div></td><td className="num">{r.dr ? money(r.dr) : ''}</td><td className="num">{r.cr ? money(r.cr) : ''}</td></tr>)}</tbody>
@@ -80,7 +81,7 @@ export function BalanceSheet() {
   return (
     <div className="col gap-16" data-report>
       <div className="card"><ReportHead title="Balance sheet" to={asOf} />
-        <div className="row card-b"><Field label="As of"><Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field><div style={{ alignSelf: 'flex-end' }}>{Math.abs(A - L - E) < 0.05 ? <Badge tone="good"><Tx>Assets = Liabilities + Equity</Tx></Badge> : <Badge tone="bad"><Tx>does not balance by</Tx>{' '}{money(A - L - E)}</Badge>}</div><div style={{ alignSelf: 'flex-end', marginLeft: 'auto' }}><ScreenCsvButton name="balance-sheet" /></div></div></div>
+        <div className="row card-b"><Field label="As of"><DateInput value={asOf} onChange={(v) => setAsOf(v)} /></Field><div style={{ alignSelf: 'flex-end' }}>{Math.abs(A - L - E) < 0.05 ? <Badge tone="good"><Tx>Assets = Liabilities + Equity</Tx></Badge> : <Badge tone="bad"><Tx>does not balance by</Tx>{' '}{money(A - L - E)}</Badge>}</div><div style={{ alignSelf: 'flex-end', marginLeft: 'auto' }}><ScreenCsvButton name="balance-sheet" /></div></div></div>
       <div className="grid g3"><Block title="Assets" rows={assets} total={A} /><Block title="Liabilities" rows={liab} total={L} /><Block title="Equity" rows={eq} extra={[['Current earnings (P&L to date)', earnings]]} total={E} /></div>
     </div>
   );
@@ -107,10 +108,10 @@ export function GeneralLedger() {
   }, [db.journals, a, from, to]);
   return (
     <Card flush title="General ledger" actions={<><Select sm style={{ width: 260 }} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label={tl(lang, 'Account')}>{db.accounts.filter((x) => x.posting).map((x) => <option key={x.code} value={x.code}>{x.code} {x.name}</option>)}</Select><Range from={from} to={to} setFrom={setFrom} setTo={setTo} />
-      <DataCsvButton name={`general-ledger-${a.code}`} rows={() => [['Account', `${a.code} ${a.name}`], ['Opening balance', opening], [], ['Date', 'Journal', 'Memo', 'Debit', 'Credit', 'Balance'], ...rows.map((r) => [dayKey(r.date), r.jn, r.memo, r.dr || '', r.cr || '', r.bal])]} /></>}>
+      <DataCsvButton name={`general-ledger-${a.code}`} rows={() => [['Account', `${a.code} ${a.name}`], ['Opening balance', opening], [], ['Date', 'Journal', 'Memo', 'Debit', 'Credit', 'Balance'], ...rows.map((r) => [dateFmt(dayKey(r.date)), r.jn, r.memo, r.dr || '', r.cr || '', r.bal])]} /></>}>
       <ReportHead title={<Tx vars={{ account: `${a.code} ${a.name}` }}>{'General ledger — {account}'}</Tx>} from={from} to={to} />
       <DataTable rows={rows} rowKey={(r) => r.key} pageSize={15} empty={<Empty title="No postings in this period" />}
-        cols={[{ key: 'd', header: 'Date', render: (r) => dayKey(r.date) }, { key: 'j', header: 'Journal', render: (r) => <>{r.jn}<div className="sub">{r.memo}</div></> }, { key: 'dr', header: 'Debit', num: true, render: (r) => (r.dr ? money(r.dr) : '') }, { key: 'cr', header: 'Credit', num: true, render: (r) => (r.cr ? money(r.cr) : '') }, { key: 'b', header: 'Balance', num: true, render: (r) => money(r.bal) }]} />
+        cols={[{ key: 'd', header: 'Date', render: (r) => dateFmt(dayKey(r.date)) }, { key: 'j', header: 'Journal', render: (r) => <>{r.jn}<div className="sub">{r.memo}</div></> }, { key: 'dr', header: 'Debit', num: true, render: (r) => (r.dr ? money(r.dr) : '') }, { key: 'cr', header: 'Credit', num: true, render: (r) => (r.cr ? money(r.cr) : '') }, { key: 'b', header: 'Balance', num: true, render: (r) => money(r.bal) }]} />
       <div className="card-f"><Tx>Opening balance</Tx>{' '}{money(opening)} · {a.nameTh} · {a.normal}<Tx>-normal</Tx></div>
     </Card>
   );
@@ -149,7 +150,7 @@ export function VatReport() {
   return (
     <div className="col gap-16">
       <div className="card"><ReportHead title="VAT report" from={from} to={to} scope="tax code, rate and rule version are read from each transaction (not today's setting)" />
-        <div className="row wrap card-b"><Range from={from} to={to} setFrom={setFrom} setTo={setTo} /><Button size="sm" onClick={() => download('vat-report.csv', toCSV([['Type', 'Document', 'Date', 'Tax code', 'Base', 'VAT'], ...r.sales.map((s) => ['Sale', s.doc, dayKey(s.date), s.code, s.base, s.vat]), ...r.returns.map((s) => ['Return', s.doc, dayKey(s.date), '', s.base, s.vat]), ...r.purchases.map((s) => ['Purchase', s.doc, dayKey(s.date), 'VAT7', s.base, s.vat]), ...r.expenses.map((s) => ['Expense', s.doc, dayKey(s.date), 'VAT7', s.base, s.vat])]))}><Download size={14} />{' '}<Tx>CSV</Tx></Button></div></div>
+        <div className="row wrap card-b"><Range from={from} to={to} setFrom={setFrom} setTo={setTo} /><Button size="sm" onClick={() => download('vat-report.csv', toCSV([['Type', 'Document', 'Date', 'Tax code', 'Base', 'VAT'], ...r.sales.map((s) => ['Sale', s.doc, dateFmt(dayKey(s.date)), s.code, s.base, s.vat]), ...r.returns.map((s) => ['Return', s.doc, dateFmt(dayKey(s.date)), '', s.base, s.vat]), ...r.purchases.map((s) => ['Purchase', s.doc, dateFmt(dayKey(s.date)), 'VAT7', s.base, s.vat]), ...r.expenses.map((s) => ['Expense', s.doc, dateFmt(dayKey(s.date)), 'VAT7', s.base, s.vat])]))}><Download size={14} />{' '}<Tx>CSV</Tx></Button></div></div>
       <div className="grid g4">
         <Kpi label="Output VAT (net of returns)" value={money(r.outputVat)} sub={<Tx vars={{ s: r.sales.length, r: r.returns.length }}>{'{s} sales · {r} returns'}</Tx>} />
         <Kpi label="Input VAT (purchases + expenses)" value={money(r.inputVat)} sub={<Tx vars={{ n: r.purchases.length + r.expenses.length }}>{'{n} documents'}</Tx>} />

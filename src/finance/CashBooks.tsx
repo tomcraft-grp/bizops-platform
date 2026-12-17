@@ -9,6 +9,7 @@ import { toast, useLang } from '../domain/store';
 import { Badge, Banner, Button, Card, Empty, ErrText, Field, Input, Modal, Select, Textarea } from '../ui/kit';
 import { cx, dateFmt, dateTimeFmt, dayKey, money } from '../lib/util';
 import { moveTypeName, type BookMoveType } from './bookTypes';
+import { DateInput } from '../ui/DateInput';
 
 export interface CashBalance {
   id: string; code: string; name: string; gl_account_code: string; active: boolean; balance: number; updated_at: string | null;
@@ -153,7 +154,7 @@ function MoveForm({ kind, wallet, onClose, onDone }: { kind: 'opening' | 'adjust
         {kind === 'opening' ? <>
           <div className="muted">{T('The cash in this wallet on the day its cash book starts. It is entered once; later corrections are cash count adjustments.', 'เงินสดในกระเป๋านี้ ณ วันที่เริ่มใช้สมุดเงินสด ใส่ได้ครั้งเดียว หากต้องแก้ภายหลังให้ใช้ “ปรับยอดตามเงินที่นับได้”')}</div>
           <Field label={T('Amount (฿)', 'จำนวนเงิน (บาท)')}><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} /></Field>
-          <Field label={T('As of', 'ณ วันที่')}><Input type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label={T('As of', 'ณ วันที่')}><DateInput value={date} max={dayKey(new Date())} onChange={(v) => setDate(v)} /></Field>
         </> : <>
           <div className="muted">{T(`In the book: ${money(book)}`, `ยอดในสมุด: ${money(book)}`)}</div>
           <Field label={T('How', 'วิธี')}><Select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} aria-label={T('How', 'วิธี')}>

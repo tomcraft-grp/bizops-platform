@@ -8,6 +8,7 @@ import { Download, Eye, Plus } from 'lucide-react';
 import { act, toast, useDB, useLang } from '../domain/store';
 import { t as tl } from '../lib/i18n';
 import { dateTimeFmt, money } from '../lib/util';
+import { fmtDate } from '../lib/dates';
 import { roleCode } from '../domain/accounting';
 import { eventLabel, expenseStockPlan, financeNetCredit, planFinanceRow, postFinanceRow, verifyPosted, type StockReceiveOpts } from '../domain/financeLedger';
 import { claimQuantities } from '../expenses/api';
@@ -20,6 +21,7 @@ import { ShopError } from '../shop/api';
 import { BankAccountRow, BankReportRow, FinanceSettings, GlRow, LedgerRow, newKey, PaymentRow, Reconciliation, walletAdmin, WalletReconcile, WalletRow } from './api';
 import { PoliciesPanel } from './PolicyAdmin';
 import { FinancialAccounts } from '../finance/FinancialAccounts';
+import { DateInput, DateTimeInput } from '../ui/DateInput';
 
 type Tab = 'payments' | 'wallets' | 'customers' | 'banks' | 'ledger' | 'reports';
 type TFn = (s: string, v?: Record<string, string | number>) => string;
@@ -144,7 +146,7 @@ function DepositReview({ p, T, role, onClose, onDone }: { p: PaymentRow; T: TFn;
         <div className="row wrap">
           <Field label={T('Amount received (฿)')}><Input type="number" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <Field label={T('Bank transaction reference')}><Input value={form.ref} onChange={(e) => setForm({ ...form, ref: e.target.value })} /></Field>
-          <Field label={T('Transfer date and time')}><Input type="datetime-local" value={form.when} onChange={(e) => setForm({ ...form, when: e.target.value })} /></Field>
+          <Field label={T('Transfer date and time')}><DateTimeInput value={form.when} onChange={(v) => setForm({ ...form, when: v })} /></Field>
         </div>
         <Field label={T('Note (optional)')}><Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
         <div className="row wrap">
@@ -388,7 +390,7 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
       <div className="row wrap">
         <div className="seg" role="tablist" onKeyDown={onTabKeys}><button type="button" role="tab" aria-selected={show === 'pending'} tabIndex={show === 'pending' ? 0 : -1} className={show === 'pending' ? 'on' : ''} onClick={() => setShow('pending')}>{T('Waiting')}</button><button type="button" role="tab" aria-selected={show === 'posted'} tabIndex={show === 'posted' ? 0 : -1} className={show === 'posted' ? 'on' : ''} onClick={() => setShow('posted')}>{T('Posted')}</button></div>
         {show === 'pending' && <>
-          <Field label={T('Post on date (optional)')}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label={T('Post on date (optional)')}><DateInput value={date} onChange={(v) => setDate(v)} /></Field>
           {hasStock && <Field label={T('Stock bought as an expense arrives in')}><Select value={stockWh} data-testid="expense-stock-wh" onChange={(e) => { const v = e.target.value; act((d) => { d.org.expenseWarehouseId = v; }, { perm: 'accounting:create' }); }}>{db.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>}
           <Button variant="primary" disabled={!canPost || !!busy || !ready} loading={busy === 'all'} onClick={() => void postAll()}>{T('Post all that are ready')} ({ready})</Button>
         </>}
@@ -463,7 +465,7 @@ function ReportsPanel({ T }: { T: TFn }) {
   const tot = (k: keyof BankReportRow) => (rows ?? []).reduce((s, r) => s + num(r[k]), 0);
   const csv = () => {
     const head = ['date', 'bank', 'deposits', 'deposit_amount', 'invoice_transfers', 'invoice_amount', 'total', 'in_ledger', 'waiting_for_ledger'];
-    const body = (rows ?? []).map((r) => [r.day, r.bank_code, r.deposits, r.deposit_amount, r.invoice_transfers, r.invoice_amount, r.total, r.in_ledger, r.waiting_for_ledger].join(','));
+    const body = (rows ?? []).map((r) => [fmtDate(r.day), r.bank_code, r.deposits, r.deposit_amount, r.invoice_transfers, r.invoice_amount, r.total, r.in_ledger, r.waiting_for_ledger].join(','));
     const url = URL.createObjectURL(new Blob(['﻿' + [head.join(','), ...body].join('\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `bank-report-${from}-${to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
@@ -471,8 +473,8 @@ function ReportsPanel({ T }: { T: TFn }) {
     <div className="col gap-12" style={{ marginTop: 12 }}>
       <Banner tone="info">{T('What should appear on each bank statement: verified deposits and verified invoice transfers, by day and account, and whether the accounting ledger already has them. Compare the totals with the bank statement.')}</Banner>
       <div className="row wrap" style={{ alignItems: 'flex-end' }}>
-        <Field label={T('From')}><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label={T('To')}><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        <Field label={T('From')}><DateInput value={from} onChange={(v) => setFrom(v)} /></Field>
+        <Field label={T('To')}><DateInput value={to} onChange={(v) => setTo(v)} /></Field>
         <Field label={T('Bank account')}><Select value={bank} onChange={(e) => setBank(e.target.value)}><option value="">{T('All bank accounts')}</option>{banks.map((b) => <option key={b.id} value={b.id}>{b.code}</option>)}</Select></Field>
         <Button onClick={csv} disabled={!rows?.length}><Download size={14} /> {T('Export CSV')}</Button>
       </div>
@@ -480,7 +482,7 @@ function ReportsPanel({ T }: { T: TFn }) {
       {!rows && !error ? <Skeleton h={120} /> : rows && !rows.length ? <Empty title={T('No verified payments in this period')} /> : rows && (
         <div className="card table-wrap"><table className="t"><thead><tr><th>{T('Date')}</th><th>{T('Bank account')}</th><th className="r">{T('Deposits')}</th><th className="r">{T('Invoice transfers')}</th><th className="r">{T('Total')}</th><th className="r">{T('In the ledger')}</th><th className="r">{T('Waiting for the ledger')}</th></tr></thead>
           <tbody>{rows.map((r, i) => (
-            <tr key={i}><td>{r.day}</td><td>{r.bank_code === 'CASH' ? T('Cash') : r.bank_code}</td><td className="r">{money(r.deposit_amount)}<div className="sub muted">{r.deposits}</div></td><td className="r">{money(r.invoice_amount)}<div className="sub muted">{r.invoice_transfers}</div></td>
+            <tr key={i}><td>{fmtDate(r.day)}</td><td>{r.bank_code === 'CASH' ? T('Cash') : r.bank_code}</td><td className="r">{money(r.deposit_amount)}<div className="sub muted">{r.deposits}</div></td><td className="r">{money(r.invoice_amount)}<div className="sub muted">{r.invoice_transfers}</div></td>
               <td className="r"><b>{money(r.total)}</b></td><td className="r">{money(r.in_ledger)}</td><td className="r">{r.waiting_for_ledger > 0 ? <Badge tone="warn">{money(r.waiting_for_ledger)}</Badge> : money(0)}</td></tr>))}
             <tr className="total"><td colSpan={2}>{T('Total')}</td><td className="r">{money(tot('deposit_amount'))}</td><td className="r">{money(tot('invoice_amount'))}</td><td className="r">{money(tot('total'))}</td><td className="r">{money(tot('in_ledger'))}</td><td className="r">{money(tot('waiting_for_ledger'))}</td></tr></tbody></table></div>
       )}

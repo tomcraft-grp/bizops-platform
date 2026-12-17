@@ -111,7 +111,7 @@ test.describe('critical journeys (QA addendum §3.4)', () => {
     await expect(toast(page, 'Approved and posted')).toBeVisible();
     // the Owner cannot approve their own draft
     await page.getByRole('button', { name: /New journal draft/ }).click();
-    await page.locator('.modal input').nth(1).fill('Owner test accrual');
+    await page.locator('.modal').getByLabel('Memo (reason / reference)').fill('Owner test accrual');
     await page.locator('.modal input[aria-label="Debit"]').first().fill('10');
     await page.locator('.modal input[aria-label="Credit"]').nth(1).fill('10');
     await page.getByRole('button', { name: 'Submit for approval' }).click();
@@ -214,8 +214,8 @@ test.describe('critical journeys (QA addendum §3.4)', () => {
     await page.keyboard.press('Escape');
     await go(page, '/accounting');
     await page.getByRole('button', { name: /New journal draft/ }).click();
-    await page.locator('.modal input[type=date]').fill('2026-10-05');
-    await page.locator('.modal input').nth(1).fill('Back-dated');
+    await page.locator('.modal').getByLabel('Date', { exact: true }).fill('05/10/2026');     // typed DD/MM/YYYY
+    await page.locator('.modal').getByLabel('Memo (reason / reference)').fill('Back-dated');
     await page.locator('.modal input[aria-label="Debit"]').first().fill('10');
     await page.locator('.modal input[aria-label="Credit"]').nth(1).fill('10');
     await page.getByRole('button', { name: 'Submit for approval' }).click();

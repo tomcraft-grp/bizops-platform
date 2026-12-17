@@ -8,6 +8,7 @@ import { byAccount, byCategory, dailySummary, expenseRows, monthlyComparison, re
 import { Badge, Banner, Button, Card, DataTable, Empty, Field, Input, Kpi } from '../ui/kit';
 import { dateFmt, dayKey, money, money0 } from '../lib/util';
 import { listClaims, useT, type Claim } from './api';
+import { DateInput } from '../ui/DateInput';
 
 const monthStart = () => { const d = new Date(); return dayKey(new Date(d.getFullYear(), d.getMonth(), 1)); };
 
@@ -39,7 +40,7 @@ export function Reports() {
     <div className="col gap-16">
       <Card title={T('Period', 'ช่วงเวลา')} sub={T('Reports use the ledger posting date. Reversed postings are excluded.', 'รายงานใช้วันที่ลงบัญชีในสมุดบัญชี และไม่นับรายการที่กลับรายการแล้ว')}
         actions={<div className="row wrap gap-8"><Button size="sm" onClick={() => { setFrom(dayKey(new Date())); setTo(dayKey(new Date())); }}>{T('Today', 'วันนี้')}</Button><Button size="sm" onClick={() => { setFrom(monthStart()); setTo(dayKey(new Date())); }}>{T('This month', 'เดือนนี้')}</Button></div>}>
-        <div className="exp-filters"><Field label={T('From', 'ตั้งแต่วันที่')}><Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></Field><Field label={T('To', 'ถึงวันที่')}><Input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field></div>
+        <div className="exp-filters"><Field label={T('From', 'ตั้งแต่วันที่')}><DateInput value={from} max={to} onChange={(v) => setFrom(v)} /></Field><Field label={T('To', 'ถึงวันที่')}><DateInput value={to} min={from} onChange={(v) => setTo(v)} /></Field></div>
       </Card>
       <div className="grid g4">
         <Kpi label={T('Expenses recognised', 'ค่าใช้จ่ายที่รับรู้')} value={money0(t.amount)} sub={T(`${t.n} postings`, `${t.n} รายการ`)} />

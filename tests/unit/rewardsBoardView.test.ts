@@ -196,7 +196,7 @@ describe('what an error says', () => {
 
 describe('times are the shop\'s own (Bangkok)', () => {
   it('a moment is shown as day and time in Bangkok, whatever the browser zone is; no moment is a dash', () => {
-    expect(whenText('2026-11-21T17:30:00Z')).toBe('22 Nov 2026 00:30');
+    expect(whenText('2026-11-21T17:30:00Z')).toBe('22/11/2026 00:30');
     expect(whenText(null)).toBe('—');
     expect(whenText('not a date')).toBe('—');
   });

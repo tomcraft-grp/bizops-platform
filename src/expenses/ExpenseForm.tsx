@@ -7,6 +7,7 @@ import { Button, Field, Input, Select, Textarea } from '../ui/kit';
 import { cx, dayKey, money } from '../lib/util';
 import { CLASS_META, METHOD_META, TAX_META, addAttachment, bankLabel, catName, listClaims, needsBank, removeAttachment, saveClaim, useT, type Attachment, type Claim, type PayMethod, type ProductOption } from './api';
 import { CatIcon, useExpense } from './parts';
+import { DateInput } from '../ui/DateInput';
 
 const todayKey = () => dayKey(new Date());
 
@@ -135,7 +136,7 @@ export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { cla
               onChange={(e) => { setAmount(e.target.value.replace(/[^0-9.,]/g, '')); setErrs((x) => ({ ...x, amount: '' })); }} />
             <E k="amount" />
           </div>
-          <div className="exp-date"><Field label={T('Expense date', 'วันที่จ่ายเงิน')}><Input type="date" value={date} max={todayKey()} onChange={(e) => { setDate(e.target.value); setErrs((x) => ({ ...x, date: '' })); }} /></Field><E k="date" /></div>
+          <div className="exp-date"><Field label={T('Expense date', 'วันที่จ่ายเงิน')}><DateInput value={date} max={todayKey()} onChange={(v) => { setDate(v); setErrs((x) => ({ ...x, date: '' })); }} /></Field><E k="date" /></div>
         </div>
         <div className="exp-methods" role="radiogroup" aria-label={T('Payment method', 'วิธีชำระเงิน')}>
           {(Object.keys(METHOD_META) as PayMethod[]).map((m) => (

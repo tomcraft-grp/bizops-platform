@@ -156,6 +156,18 @@ button.nav-title svg { flex: none; opacity: .7; transition: transform .15s; }
 .switch i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
 .switch.on { background: var(--good); border-color: var(--good); } .switch.on i { transform: translateX(16px); background: #fff; }
 .input[readonly] { background: var(--surface-3); cursor: default; }
+/* DD/MM/YYYY date fields (ui/DateInput.tsx): a text field and a calendar button; the browser picker sits invisibly under the button */
+.date-in { position: relative; display: inline-flex; align-items: center; width: 100%; min-width: 0; }
+.field .date-in, .date-in.full { width: 100%; }
+.date-in > .input { padding-right: 34px; font-variant-numeric: tabular-nums; }
+.date-in.sm > .input { padding-right: 28px; min-width: 118px; }
+.date-in > .input:not(.sm) { min-width: 140px; }
+.date-in-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); border-radius: 6px; }
+.date-in.sm .date-in-btn { width: 24px; height: 24px; right: 3px; }
+.date-in-btn:hover { color: var(--brand); background: var(--surface-3); }
+.date-in.disabled .date-in-btn { opacity: .5; }
+.date-in-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; margin: 0; font-size: 16px; }
+.date-in-native::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
 .filter-panel { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .filter-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .filter-search { flex: 1 1 260px; max-width: 420px; min-width: 0; }

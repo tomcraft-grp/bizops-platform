@@ -48,7 +48,7 @@ export default function Orders() {
 
   const exportCsv = () => download(`orders-${today}.csv`, toCSV([
     ['Order', 'Date', 'Channel', 'External ID', 'Customer', 'Status', 'Subtotal', 'Discount', 'Total', 'Paid', 'Balance'],
-    ...rows.map((o) => [o.no, o.createdAt, o.channel, o.externalId ?? '', db.customers.find((c) => c.id === o.customerId)?.name ?? '', o.status, o.subtotal, o.discountTotal, o.total, alloc[o.id] || 0, orderBalance(o, alloc[o.id] || 0)]),
+    ...rows.map((o) => [o.no, dateTimeFmt(o.createdAt), o.channel, o.externalId ?? '', db.customers.find((c) => c.id === o.customerId)?.name ?? '', o.status, o.subtotal, o.discountTotal, o.total, alloc[o.id] || 0, orderBalance(o, alloc[o.id] || 0)]),
   ]));
 
   return (

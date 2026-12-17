@@ -13,6 +13,7 @@ import { ratioOf } from './images';
 import { CategoryPicks, CategorySelect, LinkPicker, PickedProducts } from './Pickers';
 import { startDrag } from './sort';
 import { useSay } from './words';
+import { DateInput } from '../../ui/DateInput';
 
 /** Changes one part. `key` joins quick changes of the same field (typing) into one undo step. */
 export type Patch = (fn: (b: Block) => void, key?: string) => void;
@@ -34,7 +35,7 @@ function Days({ x, set }: { x: { from: string; to: string }; set: (k: 'from' | '
   return (
     <div className="col gap-6">
       <Toggle label={w('Show only on some days')} hint={w(open ? 'It appears and disappears by itself.' : 'Off = always shown.')} on={open} set={(v) => { setOpen(v); if (!v) { set('from', ''); set('to', ''); } }} />
-      {open && <div className="sfb-two"><Field label={w('First day')}><Input type="date" value={x.from} max={x.to || undefined} onChange={(e) => set('from', e.target.value)} /></Field><Field label={w('Last day')}><Input type="date" value={x.to} min={x.from || undefined} onChange={(e) => set('to', e.target.value)} /></Field></div>}
+      {open && <div className="sfb-two"><Field label={w('First day')}><DateInput value={x.from} max={x.to || undefined} onChange={(v) => set('from', v)} /></Field><Field label={w('Last day')}><DateInput value={x.to} min={x.from || undefined} onChange={(v) => set('to', v)} /></Field></div>}
       {open && x.from && x.to && x.from > x.to && <span className="hint sfb-bad" role="alert">{w('The last day is before the first day.')}</span>}
       {open && state !== 'now' && <span className="hint">{w(state === 'later' ? 'Not shown yet: it starts later.' : 'Not shown any more: its days are over.')}</span>}
     </div>

@@ -18,6 +18,7 @@ import { DataCsvButton, PrintButton } from '../ui/ReportTools';
 import { ReportHub } from '../reports/ReportHub';
 import ScheduledReports from '../reports/ScheduledReports';
 import ChannelReport from '../reports/ChannelReport';
+import { DateInput } from '../ui/DateInput';
 
 type Tab = 'all' | 'daily' | 'sales' | 'channels' | 'ar' | 'ap' | 'inventory' | 'scheduled';
 const TABS: Tab[] = ['all', 'daily', 'sales', 'channels', 'ar', 'ap', 'inventory', 'scheduled'];
@@ -82,7 +83,7 @@ function Daily() {
   const closed = db.meta.lockedUntil && day <= db.meta.lockedUntil;
   return (
     <div className="col gap-16">
-      <div className="row wrap"><Field label="Business day"><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></Field><div style={{ alignSelf: 'flex-end' }}><Badge tone={closed ? 'good' : 'warn'} dot>{closed ? <Tx>{'Posted & closed'}</Tx> : <Tx>{'Provisional (period open)'}</Tx>}</Badge></div></div>
+      <div className="row wrap"><Field label="Business day"><DateInput value={day} onChange={(v) => setDay(v)} /></Field><div style={{ alignSelf: 'flex-end' }}><Badge tone={closed ? 'good' : 'warn'} dot>{closed ? <Tx>{'Posted & closed'}</Tx> : <Tx>{'Provisional (period open)'}</Tx>}</Badge></div></div>
       <Banner><Tx>Brought-forward from</Tx>{' '}<b>{dateFmt(prev)}</b>{' '}<Tx>→ movements on</Tx>{' '}<b>{dateFmt(day)}</b>{' '}<Tx>→ carried-forward closing. Sales, receipts, settlement and profit are kept separate — never mixed into one figure.</Tx></Banner>
       <div className="grid g3">
         {sections.map((s) => { const x = acc(s.pred); const det = bySrc(s.pred); return (
@@ -115,7 +116,7 @@ function Sales() {
   const byDay = useMemo(() => Object.entries(groupEcon(orders, (e) => e.day)).sort((a, b) => a[0].localeCompare(b[0])), [orders]);
   const rows = byDay.map(([d, v]) => ({ d, ...v }));
   return (
-    <Card flush title="Daily sales" actions={<><Select sm style={{ width: 'auto' }} value={ch} onChange={(e) => setCh(e.target.value)}><option value="">All channels</option>{CHANNEL_LIST.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select><Input type="date" sm value={from} onChange={(e) => setFrom(e.target.value)} /><Input type="date" sm value={to} onChange={(e) => setTo(e.target.value)} /><Button size="sm" onClick={() => download('sales.csv', toCSV([['Day', 'Orders', 'Gross', 'Discount', 'Returns', 'Net', ...(canCost ? ['COGS', 'Gross profit'] : [])], ...rows.map((r) => [r.d, r.orders, r.gross, r.discount, r.returns, r.net, ...(canCost ? [r.cogs, r.grossProfit] : [])])]))}><Download size={14} />{' '}<Tx>CSV</Tx></Button></>}>
+    <Card flush title="Daily sales" actions={<><Select sm style={{ width: 'auto' }} value={ch} onChange={(e) => setCh(e.target.value)}><option value="">All channels</option>{CHANNEL_LIST.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}</Select><DateInput sm value={from} onChange={(v) => setFrom(v)} /><DateInput sm value={to} onChange={(v) => setTo(v)} /><Button size="sm" onClick={() => download('sales.csv', toCSV([['Day', 'Orders', 'Gross', 'Discount', 'Returns', 'Net', ...(canCost ? ['COGS', 'Gross profit'] : [])], ...rows.map((r) => [dateFmt(r.d), r.orders, r.gross, r.discount, r.returns, r.net, ...(canCost ? [r.cogs, r.grossProfit] : [])])]))}><Download size={14} />{' '}<Tx>CSV</Tx></Button></>}>
       <DataTable rows={rows} rowKey={(r) => r.d} pageSize={16}
         cols={[{ key: 'd', header: 'Day', sort: (r) => r.d, render: (r) => dateFmt(r.d) }, { key: 'o', header: 'Orders', num: true, render: (r) => r.orders }, { key: 'g', header: 'Gross', num: true, render: (r) => money0(r.gross) }, { key: 'di', header: 'Discounts', num: true, render: (r) => money0(r.discount) }, { key: 'r', header: 'Returns', num: true, render: (r) => money0(r.returns) }, { key: 'n', header: 'Net sales', num: true, sort: (r) => r.net, render: (r) => <b>{money0(r.net)}</b> },
           ...(canCost ? [{ key: 'c', header: 'COGS', num: true, render: (r: typeof rows[number]) => money0(r.cogs) }, { key: 'gp', header: 'Gross profit', num: true, render: (r: typeof rows[number]) => money0(r.grossProfit) }] : [])]} />

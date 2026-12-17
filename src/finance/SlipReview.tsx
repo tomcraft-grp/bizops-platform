@@ -23,6 +23,7 @@ import {
   amountOf, compareRows, confirmPrefill, dayText, expectedOf, fromLocalInput, hasDiscrepancy, isFutureInput, isMissingMigration, mayPost, percent, reasonValue, reviewErrorLine, reviewErrorText, SIGNAL_TEXT, SUSPICIOUS,
   summaryRange, timeText, transferredOf, UNRESOLVED, uniqueCodes, uniqueReasons, claimedTimeGap, CLAIMED_TIME_TOLERANCE_MIN,
 } from './reviewUi';
+import { DateInput, DateTimeInput } from '../ui/DateInput';
 
 const PAGE = 50;
 type Filters = { stage: '' | ReviewStage; ai: '' | AiResult; suspicious: boolean; from: string; to: string; reason: string; source: '' | 'customer_slip' | 'staff_entry'; method: '' | 'transfer' | 'cash'; showAll: boolean; search: string; lineQuick: boolean };
@@ -242,8 +243,8 @@ export default function SlipReview({ role, onChanged, initialOpenId }: { role: F
         </Select>
         <button type="button" className="chip sr-chip" aria-pressed={f.suspicious} onClick={() => set({ suspicious: !f.suspicious })}>{tl(lang, 'Suspicious')}{s ? ` (${s.suspicious})` : ''}</button>
         <button type="button" className="chip sr-chip" aria-pressed={f.lineQuick} onClick={() => set({ lineQuick: !f.lineQuick })}>{tl(lang, 'LINE quick approvals')}</button>
-        <Input sm type="date" style={{ width: 'auto' }} value={f.from} onChange={(e) => set({ from: e.target.value })} aria-label={tl(lang, 'From date')} />
-        <Input sm type="date" style={{ width: 'auto' }} value={f.to} onChange={(e) => set({ to: e.target.value })} aria-label={tl(lang, 'To date')} />
+        <DateInput sm style={{ width: 'auto' }} value={f.from} onChange={(v) => set({ from: v })} aria-label={tl(lang, 'From date')} />
+        <DateInput sm style={{ width: 'auto' }} value={f.to} onChange={(v) => set({ to: v })} aria-label={tl(lang, 'To date')} />
         <Select sm style={{ width: 'auto', maxWidth: 200 }} value={f.reason} onChange={(e) => set({ reason: e.target.value })} aria-label={tl(lang, 'Reason')}>
           <option value="">{tl(lang, 'Any reason')}</option>{REASON_CODES.map((c) => <option key={c} value={c}>{L(REASON_TEXT(c))}</option>)}
         </Select>
@@ -614,7 +615,7 @@ function Detail({ id, role, settings, reader, busy, run, postOne, rejectOne, onC
             <div className="row wrap gap-8" style={{ alignItems: 'flex-start' }}>
               <Field label="Amount received (฿)"><Input type="number" inputMode="decimal" min={0} step="0.01" value={form.amount} onChange={(x) => setForm({ ...form, amount: x.target.value })} /></Field>
               <Field label="Bank transaction reference" hint={tl(lang, 'Optional')}><Input maxLength={80} value={form.ref} onChange={(x) => setForm({ ...form, ref: x.target.value })} /></Field>
-              <Field label="Transfer date and time"><Input type="datetime-local" value={form.when} onChange={(x) => setForm({ ...form, when: x.target.value })} /></Field>
+              <Field label="Transfer date and time"><DateTimeInput value={form.when} onChange={(v) => setForm({ ...form, when: v })} /></Field>
             </div>
             {future && <div className="exp-err" role="status" data-note="future">{tl(lang, 'This time is in the future. Check the date and time.')}</div>}
             {overHint && <div className="muted" style={{ fontSize: 12 }} role="status" data-note="over-owed">{overHint}</div>}

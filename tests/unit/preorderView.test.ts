@@ -33,10 +33,11 @@ describe('shop time (Asia/Bangkok), whatever the phone\'s own time zone is', () 
     expect(bkkTime(null)).toBe(''); expect(bkkTime('nope')).toBe(''); expect(bkkDayKey('nope')).toBe(''); expect(pickupLabel('nope', 'th')).toBe(''); expect(pickupLong(undefined, 'en')).toBe('');
   });
   it('the one-line label has the weekday, the date and the time in each language', () => {
-    expect(pickupLabel('2026-11-30T03:00:00Z', 'en')).toMatch(/^Mon 30 Nov, 10:00$/);
+    expect(pickupLabel('2026-11-30T03:00:00Z', 'en')).toMatch(/^Mon 30\/11, 10:00$/);
     expect(pickupLabel('2026-11-30T03:00:00Z', 'th')).toMatch(/10:00 น\.$/);
     expect(pickupLong('2026-11-30T03:00:00Z', 'en')).toContain('10:00');
-    expect(dayParts('2026-12-01', 'en')).toEqual({ weekday: 'Tue', date: '1 Dec' });
+    expect(dayParts('2026-12-01', 'en')).toEqual({ weekday: 'Tue', date: '01/12' });
+    expect(pickupLong('2026-11-30T03:00:00Z', 'th')).toMatch(/30\/11\/2026 เวลา 10:00 น\.$/);
   });
 });
 

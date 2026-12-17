@@ -7,6 +7,7 @@ import { dateFmt, money, money0 } from '../lib/util';
 import { channelReportMissing, csvRows, fetchChannelReport, isEmptyReport, rates, rowLabel, shownRows, type ChannelReport as Report, type ChannelRow } from '../lib/channelReport';
 import { Banner, Button, Card, Input, Tx } from '../ui/kit';
 import { DataCsvButton } from '../ui/ReportTools';
+import { DateInput } from '../ui/DateInput';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 /** today as a Bangkok day */
@@ -51,8 +52,8 @@ export default function ChannelReport() {
   return (
     <Card flush title="Sales by channel" sub="Where customers came from and what each channel brought, for Bangkok days."
       actions={<div className="row wrap gap-6 no-print">
-        <Input type="date" sm value={from} max={to} onChange={(e) => setFrom(e.target.value)} aria-label={t(lang, 'From')} data-testid="channel-from" />
-        <Input type="date" sm value={to} min={from} onChange={(e) => setTo(e.target.value)} aria-label={t(lang, 'To')} data-testid="channel-to" />
+        <DateInput sm value={from} max={to} onChange={(v) => setFrom(v)} aria-label={t(lang, 'From')} data-testid="channel-from" />
+        <DateInput sm value={to} min={from} onChange={(v) => setTo(v)} aria-label={t(lang, 'To')} data-testid="channel-to" />
         <Button size="sm" onClick={() => setPeriod(monthOf(today, 0))}><Tx>This month</Tx></Button>
         <Button size="sm" onClick={() => setPeriod(monthOf(today, 1))}><Tx>Last month</Tx></Button>
         <label className="row gap-6" style={{ fontSize: 13 }}><input type="checkbox" checked={byCampaign} onChange={(e) => setByCampaign(e.target.checked)} data-testid="channel-by-campaign" /><Tx>By campaign</Tx></label>

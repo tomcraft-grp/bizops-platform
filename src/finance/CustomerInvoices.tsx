@@ -21,6 +21,7 @@ import { withTimeout } from '../shop/timeout';
 import { tr } from '../shop/i18n';
 import { policyView, useMyPaymentPolicy } from './paymentPolicy';
 import { slipProblem } from '../wallet/api';
+import { DateTimeInput } from '../ui/DateInput';
 
 const MSG: Record<StatusCode, { th: string; en: string; tone: 'info' | 'warn' | 'bad' | 'good' }> = {
   0: { th: 'ยังไม่ได้ชำระเงิน กรุณาเลือกช่องทางการชำระเงินด้านล่าง', en: 'Not paid yet. Choose how to pay below.', tone: 'info' },
@@ -215,7 +216,7 @@ export function InvoiceCard({ inv, onChanged, lang: langProp, defaultOpen, prefe
                 : <div className="muted" style={{ padding: 12, border: '1px dashed var(--border)', borderRadius: 8 }}>{picked.file.name}</div>}
               <Field label={tl(lang, 'Amount transferred (฿)')} hint={pv.locked ? tr(lang, 'pol.locked') : undefined}><Input type="number" inputMode="decimal" min={0} step="0.01" readOnly={pv.locked} value={pv.locked ? String(inv.outstanding) : form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} data-testid="slip-amount" /></Field>
               <Field label={`${tr(lang, 'co.slipWhen')} *`} hint={transferTimeProblem(form.when) === 'future' ? tr(lang, 'co.slipWhenFuture') : !form.when ? tr(lang, 'co.slipWhenMissing') : undefined}>
-                <Input type="datetime-local" required data-testid="slip-when" value={form.when} aria-invalid={!!transferTimeProblem(form.when)} onChange={(e) => setForm({ ...form, when: e.target.value })} /></Field>
+                <DateTimeInput required data-testid="slip-when" value={form.when} aria-invalid={!!transferTimeProblem(form.when)} onChange={(v) => setForm({ ...form, when: v })} /></Field>
               <div className="row gap-6">
                 {!bankChoice && choice?.kind !== 'qr' && <Field label={tl(lang, 'Bank / channel')}><Input maxLength={60} value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} /></Field>}
                 <Field label={tl(lang, 'Reference on slip')}><Input maxLength={80} value={form.ref} onChange={(e) => setForm({ ...form, ref: e.target.value })} /></Field>

@@ -10,6 +10,7 @@ import { Gate } from '../ui/Shell';
 import { dateFmt, dateTimeFmt, dayKey, download, money, parseCSV, r2, toCSV } from '../lib/util';
 import type { Account, FsLine, OpeningSet, TaxCode } from '../domain/types';
 import { t as tl } from '../lib/i18n';
+import { DateInput } from '../ui/DateInput';
 
 type Tab = 'overview' | 'coa' | 'mapping' | 'tax' | 'opening';
 export default function AccountingSetup() {
@@ -231,7 +232,7 @@ function Mapping() {
       {edit && <MapModal role={edit} onClose={() => setEdit(null)} />}
       {hist && <Modal title={`Mapping history — ${ROLE_DEFS.find((r) => r.key === hist)?.label}`} size="sm" onClose={() => setHist(null)}>
         <table className="t compact"><thead><tr><th><Tx>Effective from</Tx></th><th><Tx>Account</Tx></th></tr></thead><tbody>{(db.postingMap[hist] ?? []).slice().reverse().map((e, i) => <tr key={i}><td>{dateFmt(e.from)}</td><td><span className="mono">{e.code}</span> {findAcct(db, e.code)?.name}</td></tr>)}</tbody></table>
-        <div className="mt8">{db.mappingChanges.filter((c) => c.role === hist).slice().reverse().map((c) => <div key={c.id} className="muted" style={{ fontSize: 12.5 }}>{dayKey(c.proposedAt)} · → {c.toCode} · <b>{c.status}</b> · {c.reason}</div>)}</div></Modal>}
+        <div className="mt8">{db.mappingChanges.filter((c) => c.role === hist).slice().reverse().map((c) => <div key={c.id} className="muted" style={{ fontSize: 12.5 }}>{dateFmt(dayKey(c.proposedAt))} · → {c.toCode} · <b>{c.status}</b> · {c.reason}</div>)}</div></Modal>}
     </div>
   );
 }
@@ -251,7 +252,7 @@ function MapModal({ role, onClose }: { role: string; onClose: () => void }) {
       <div className="col">
         <div className="muted"><Tx>Currently:</Tx>{' '}<span className="mono">{cur}</span> {cur && findAcct(db, cur)?.name}<Tx>. Allowed accounts:</Tx>{' '}{def.expect.map((f, i) => <span key={f}>{i ? ' / ' : ''}<Tx>{FS_LABEL[f]}</Tx></span>)}.</div>
         <Field label="New account"><Select value={to} onChange={(e) => setTo(e.target.value)}>{options.map((a) => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</Select></Field>
-        {!direct && <><Field label="Effective from" hint="Must be after the last closed period; earlier postings keep their account"><Input type="date" value={eff} onChange={(e) => setEff(e.target.value)} /></Field><Field label="Reason (required)"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field></>}
+        {!direct && <><Field label="Effective from" hint="Must be after the last closed period; earlier postings keep their account"><DateInput value={eff} onChange={(v) => setEff(v)} /></Field><Field label="Reason (required)"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field></>}
       </div>
     </Modal>
   );
@@ -294,7 +295,7 @@ function TaxModal({ code, codes, onClose }: { code: string; codes: string[]; onC
         <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Kind"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as TaxCode['kind'] })}>{['vat', 'zero', 'exempt', 'out_of_scope', 'non_creditable'].map((k) => <option key={k} value={k}>{k.replace('_', ' ')}</option>)}</Select></Field>
         <Field label="Rate %"><NumInput value={f.rate} onChange={(n) => setF({ ...f, rate: n || 0 })} /></Field>
-        <Field label="Effective from" hint="Previous version ends the day before"><Input type="date" value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} /></Field>
+        <Field label="Effective from" hint="Previous version ends the day before"><DateInput value={f.effectiveFrom} onChange={(v) => setF({ ...f, effectiveFrom: v })} /></Field>
         <div style={{ alignSelf: 'flex-end' }}><Check checked={f.creditable} onChange={(v) => setF({ ...f, creditable: v })}><Tx>Input tax is creditable</Tx></Check></div>
       </div>
     </Modal>
@@ -316,7 +317,7 @@ function Opening() {
       <Card flush title="Opening-balance sets" actions={canCreate && <Button size="sm" variant="primary" onClick={() => setEdit('new')}><Plus size={14} />{' '}<Tx>New set</Tx></Button>}>
         <DataTable rows={[...db.openingSets].reverse()} rowKey={(x) => x.id} empty={<Empty title="No opening balances yet" />}
           cols={[
-            { key: 'n', header: 'Set', render: (x) => <><b>{x.no}</b><div className="sub"><Tx>as of</Tx>{' '}{dayKey(x.asOf)}{' '}<Tx>· prepared by</Tx>{' '}{name(x.preparedBy)}</div></> }, { key: 's', header: 'Source', render: (x) => <>{x.source}{x.note && <div className="sub">{x.note}</div>}</> },
+            { key: 'n', header: 'Set', render: (x) => <><b>{x.no}</b><div className="sub"><Tx>as of</Tx>{' '}{dateFmt(dayKey(x.asOf))}{' '}<Tx>· prepared by</Tx>{' '}{name(x.preparedBy)}</div></> }, { key: 's', header: 'Source', render: (x) => <>{x.source}{x.note && <div className="sub">{x.note}</div>}</> },
             { key: 'a', header: 'Debits', num: true, render: (x) => money(x.lines.reduce((s, l) => s + l.debit, 0)) },
             { key: 'st', header: 'Status', render: (x) => <><Badge tone={x.status === 'posted' ? 'good' : x.status === 'reviewed' ? 'info' : 'warn'} dot>{x.status}</Badge>{x.reviewedBy && <div className="sub"><Tx>reviewed by</Tx>{' '}{name(x.reviewedBy)}</div>}{x.approvedBy && <div className="sub"><Tx>approved by</Tx>{' '}{name(x.approvedBy)}</div>}</> },
             { key: 'x', header: '', render: (x) => <div className="row gap-4">
@@ -343,7 +344,7 @@ function OpeningModal({ id, onClose }: { id?: string; onClose: () => void }) {
   const issues = validateOpening(db, preview);
   return (
     <Modal title={id ? 'Edit opening set' : 'New opening-balance set'} size="lg" onClose={onClose} footer={<><div className="grow">{issues.length ? <Badge tone="bad">{issues[0].slice(0, 70)}{issues[0].length > 70 ? '…' : ''}</Badge> : <Badge tone="good"><Tx>balanced ·</Tx>{' '}{money(td)}</Badge>}</div><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!source.trim()} onClick={() => run((d, c) => saveOpeningSet(d, c, { id, asOf: new Date(asOf + 'T00:00:00').toISOString(), source, lines: lines.map((l) => ({ ...l, debit: l.debit || 0, credit: l.credit || 0 })), note }), { ok: 'Saved as draft', perm: 'accounting:create', onOk: onClose })}><Tx>Save draft</Tx></Button></>}>
-      <div className="form-grid"><Field label="As-of date"><Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field><Field label="Source document / reference (required)"><Input value={source} onChange={(e) => setSource(e.target.value)} placeholder={tl(lang, 'e.g. bank statement 30 Sep, asset register v3')} /></Field></div>
+      <div className="form-grid"><Field label="As-of date"><DateInput value={asOf} onChange={(v) => setAsOf(v)} /></Field><Field label="Source document / reference (required)"><Input value={source} onChange={(e) => setSource(e.target.value)} placeholder={tl(lang, 'e.g. bank statement 30 Sep, asset register v3')} /></Field></div>
       <table className="t compact mt16"><thead><tr><th><Tx>Account</Tx></th><th className="num"><Tx>Debit</Tx></th><th className="num"><Tx>Credit</Tx></th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}><td><Select sm aria-label={tl(lang, 'Account')} value={l.account} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, account: e.target.value } : x)))}>{db.accounts.filter((a) => a.posting && a.active).map((a) => <option key={a.code} value={a.code}>{a.code} {a.name}{a.control ? ' (control)' : ''}</option>)}</Select></td>
           <td className="num"><NumInput style={{ width: 120 }} aria-label={tl(lang, 'Debit')} value={l.debit || ''} onChange={(n) => setLines(lines.map((x, k) => (k === i ? { ...x, debit: n || 0, credit: n ? 0 : x.credit } : x)))} /></td><td className="num"><NumInput style={{ width: 120 }} aria-label={tl(lang, 'Credit')} value={l.credit || ''} onChange={(n) => setLines(lines.map((x, k) => (k === i ? { ...x, credit: n || 0, debit: n ? 0 : x.debit } : x)))} /></td><td><Button size="sm" variant="ghost" icon aria-label={tl(lang, 'Remove line')} onClick={() => setLines(lines.filter((_, k) => k !== i))}><Trash2 size={13} /></Button></td></tr>)}</tbody>

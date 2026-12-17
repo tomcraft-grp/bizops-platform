@@ -10,6 +10,7 @@ import type { Journal } from '../domain/types';
 import { BalanceSheet, CashFlow, ExpenseAnalysis, GeneralLedger, InventoryCogs, ProfitLoss, SettlementRecon, TrialBalance, VatReport } from './AccountingReports';
 import { t as tl } from '../lib/i18n';
 import { PrintButton } from '../ui/ReportTools';
+import { DateInput } from '../ui/DateInput';
 
 type Tab = 'journal' | 'approvals' | 'tb' | 'pl' | 'bs' | 'gl' | 'cashflow' | 'vat' | 'settle' | 'inv' | 'expenses' | 'exp-an' | 'cash' | 'movements' | 'recon' | 'periods';
 const TABS: Tab[] = ['journal', 'approvals', 'tb', 'pl', 'bs', 'gl', 'cashflow', 'vat', 'settle', 'inv', 'expenses', 'exp-an', 'cash', 'movements', 'recon', 'periods'];
@@ -124,7 +125,7 @@ function DraftModal({ id, onClose }: { id?: string; onClose: () => void }) {
         <Button disabled={!memo.trim()} onClick={() => run((d, c) => saveDraft(d, c, payload()), { ok: 'Draft saved', perm: 'accounting:create', onOk: onClose })}><Tx>Save draft</Tx></Button>
         <Button variant="primary" disabled={!memo.trim() || Math.abs(td - tc) > 0.005 || td <= 0} onClick={() => run((d, c) => { const x = saveDraft(d, c, payload()); submitDraft(d, c, x); }, { ok: 'Submitted for approval', perm: 'accounting:create', onOk: onClose })}><Tx>Submit for approval</Tx></Button></>}>
       <div className="mb16"><Banner><Tx>Use a manual journal only for adjustments that no other screen records (corrections, accruals, opening items). Every line needs a debit or a credit and the totals must match. Everyday spending belongs in Daily expenses.</Tx></Banner></div>
-      <div className="form-grid"><Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field><Field label="Memo (reason / reference)"><Input value={memo} onChange={(e) => setMemo(e.target.value)} /></Field></div>
+      <div className="form-grid"><Field label="Date"><DateInput value={date} onChange={(v) => setDate(v)} /></Field><Field label="Memo (reason / reference)"><Input value={memo} onChange={(e) => setMemo(e.target.value)} /></Field></div>
       <table className="t compact mt16"><thead><tr><th><Tx>Account</Tx></th><th className="num"><Tx>Debit</Tx></th><th className="num"><Tx>Credit</Tx></th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}><td><Select sm value={l.account} aria-label={tl(lang, 'Account')} onChange={(e) => setLines(lines.map((x, k) => (k === i ? { ...x, account: e.target.value } : x)))}>{db.accounts.filter((a) => a.posting && a.active).map((a) => <option key={a.code} value={a.code}>{a.code} {lang === 'th' ? a.nameTh : a.name}</option>)}</Select></td><td className="num"><NumInput style={{ width: 120 }} aria-label={tl(lang, 'Debit')} value={l.debit || ''} onChange={(n) => setLines(lines.map((x, k) => (k === i ? { ...x, debit: n || 0, credit: n ? 0 : x.credit } : x)))} /></td><td className="num"><NumInput style={{ width: 120 }} aria-label={tl(lang, 'Credit')} value={l.credit || ''} onChange={(n) => setLines(lines.map((x, k) => (k === i ? { ...x, credit: n || 0, debit: n ? 0 : x.debit } : x)))} /></td><td><Button size="sm" variant="ghost" icon aria-label={tl(lang, 'Remove line')} onClick={() => setLines(lines.filter((_, k) => k !== i))}><Trash2 size={13} /></Button></td></tr>)}</tbody>
         <tfoot><tr className="total"><td><Tx>Total</Tx></td><td className="num">{money(td)}</td><td className="num">{money(tc)}</td><td /></tr></tfoot></table>
@@ -148,7 +149,7 @@ function Approvals({ onEdit }: { onEdit: (id: string) => void }) {
       <Card title="Manual journals" flush>
         <DataTable rows={drafts} rowKey={(x) => x.id} pageSize={8} empty={<Empty title="No journal drafts" hint="Use “New journal draft”. Journals do not post until approved." />}
           cols={[
-            { key: 'n', header: 'Draft', render: (x) => <><b>{x.no}</b><div className="sub">{dayKey(x.date)}{' '}<Tx>· by</Tx>{' '}{name(x.createdBy)}</div></> }, { key: 'm', header: 'Memo', render: (x) => x.memo },
+            { key: 'n', header: 'Draft', render: (x) => <><b>{x.no}</b><div className="sub">{dateFmt(dayKey(x.date))}{' '}<Tx>· by</Tx>{' '}{name(x.createdBy)}</div></> }, { key: 'm', header: 'Memo', render: (x) => x.memo },
             { key: 'a', header: 'Amount', num: true, render: (x) => money(x.lines.reduce((s, l) => s + l.debit, 0)) },
             { key: 's', header: 'Status', render: (x) => <Badge tone={x.status === 'approved' ? 'good' : x.status === 'rejected' ? 'bad' : x.status === 'submitted' ? 'warn' : ''} dot>{x.status}</Badge> },
             { key: 'x', header: '', render: (x) => <div className="row gap-4">
@@ -162,7 +163,7 @@ function Approvals({ onEdit }: { onEdit: (id: string) => void }) {
         <DataTable rows={changes} rowKey={(x) => x.id} pageSize={8} empty={<Empty title="No mapping changes proposed" hint="Propose one in Accounting setup → Transaction mapping." />}
           cols={[
             { key: 'r', header: 'Role', render: (x) => <><b>{roleLabel(x.role)}</b><div className="sub"><Tx>proposed by</Tx>{' '}{name(x.proposedBy)} · {dateTimeFmt(x.proposedAt)}</div></> },
-            { key: 'c', header: 'Change', render: (x) => <>→ <b>{x.toCode}</b> {db.accounts.find((a) => a.code === x.toCode)?.name}<div className="sub"><Tx>from</Tx>{' '}{dayKey(x.effectiveFrom)} · {x.reason}</div></> },
+            { key: 'c', header: 'Change', render: (x) => <>→ <b>{x.toCode}</b> {db.accounts.find((a) => a.code === x.toCode)?.name}<div className="sub"><Tx>from</Tx>{' '}{dateFmt(dayKey(x.effectiveFrom))} · {x.reason}</div></> },
             { key: 's', header: 'Status', render: (x) => <Badge tone={x.status === 'approved' ? 'good' : x.status === 'rejected' ? 'bad' : 'warn'} dot>{x.status}</Badge> },
             { key: 'a', header: '', render: (x) => x.status === 'pending' && canApprove ? <div className="row gap-4"><Button size="sm" variant="primary" onClick={() => run((d, c) => decideMapping(d, c, x.id, true, ''), { ok: 'Mapping change approved', perm: 'accounting:approve' })}><Tx>Approve</Tx></Button><Button size="sm" onClick={async () => { const r = await confirm({ title: 'Reject this mapping change?', reason: true, danger: true }); if (r.ok) run((d, c) => decideMapping(d, c, x.id, false, r.reason), { ok: 'Rejected' }); }}><Tx>Reject</Tx></Button></div> : <span className="muted" style={{ fontSize: 12 }}>{x.decidedBy ? `${name(x.decidedBy)}${x.decisionNote ? ': ' + x.decisionNote : ''}` : ''}</span> },
           ]} />
@@ -188,7 +189,7 @@ function Expenses() {
         cols={[{ key: 'd', header: 'Date', render: (e) => dateFmt(e.date) }, { key: 'v', header: 'Vendor', render: (e) => <><b>{e.vendor}</b><div className="sub">{e.note}</div></> }, { key: 'a', header: 'Category', render: (e) => db.accounts.find((a) => a.code === e.account)?.name }, { key: 'b', header: 'Branch', hideSm: true, render: (e) => (e.branchId ? db.branches.find((b) => b.id === e.branchId)?.code : '–') }, { key: 'p', header: 'Paid from', render: (e) => <Badge>{e.paidFrom}</Badge> }, { key: 'm', header: 'Amount', num: true, render: (e) => <>{money(e.amount)}{e.vat > 0 && <div className="sub"><Tx>VAT</Tx>{' '}{money(e.vat)}</div>}</> }]} />
       {open && (
         <Modal title="Add expense" size="sm" onClose={() => setOpen(false)} footer={<><Button onClick={() => setOpen(false)}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!f.vendor || !(f.amount > 0)} onClick={() => run((d, c) => addExpense(d, c, { ...f, date: new Date(f.date + 'T12:00:00').toISOString(), branchId: f.branchId || undefined }), { ok: 'Expense posted', perm: 'accounting:create', onOk: () => setOpen(false) })}><Tx>Post</Tx></Button></>}>
-          <div className="col"><Field label="Date"><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field><Field label="Vendor"><Input value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} /></Field>
+          <div className="col"><Field label="Date"><DateInput value={f.date} onChange={(v) => setF({ ...f, date: v })} /></Field><Field label="Vendor"><Input value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} /></Field>
             <Field label="Category (account)"><Select value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>{accts.map((a) => <option key={a.code} value={a.code}>{a.code} {lang === 'th' ? a.nameTh : a.name}</option>)}</Select></Field>
             <div className="form-grid"><Field label="Amount (incl. VAT)"><NumInput value={f.amount || ''} onChange={(n) => setF({ ...f, amount: n || 0 })} /></Field><Field label="of which VAT"><NumInput value={f.vat || ''} onChange={(n) => setF({ ...f, vat: n || 0 })} /></Field></div>
             <Field label="Branch (analysis dimension)"><Select value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })}><option value="">Unallocated</option>{db.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
@@ -246,7 +247,7 @@ function Movements() {
           <div className="muted" style={{ fontSize: 12.5 }}><Tx>{hint[f.kind]}</Tx></div>
           <div className="form-grid"><Field label={f.kind === 'transfer' ? 'From' : 'Cash / bank'}><Select value={f.account} onChange={(e) => setF({ ...f, account: e.target.value as 'cash' | 'bank' })}><option value="bank">Bank</option><option value="cash">Cash</option></Select></Field>
             {f.kind === 'transfer' && <Field label="To"><Select value={f.toAccount} onChange={(e) => setF({ ...f, toAccount: e.target.value as 'cash' | 'bank' })}><option value="cash">Cash</option><option value="bank">Bank</option></Select></Field>}</div>
-          <div className="form-grid"><Field label="Amount"><NumInput value={f.amount || ''} onChange={(n) => setF({ ...f, amount: n || 0 })} /></Field><Field label="Date"><Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field></div>
+          <div className="form-grid"><Field label="Amount"><NumInput value={f.amount || ''} onChange={(n) => setF({ ...f, amount: n || 0 })} /></Field><Field label="Date"><DateInput value={f.date} onChange={(v) => setF({ ...f, date: v })} /></Field></div>
           <Field label="Reference / memo"><Input value={f.memo} onChange={(e) => setF({ ...f, memo: e.target.value })} /></Field>
           <Button variant="primary" disabled={!canCreate || !(f.amount > 0)} onClick={() => run((d, c) => postMovement(d, c, { ...f, date: new Date(f.date + 'T12:00:00').toISOString() }), { ok: 'Posted', perm: 'accounting:create', onOk: () => setF({ ...f, amount: 0, memo: '' }) })}><Tx>Post</Tx></Button>
         </div>
@@ -291,7 +292,7 @@ function Periods() {
         <div className="row mb16">{db.meta.lockedUntil ? <Badge tone="warn" dot><Lock size={11} />{' '}<Tx>Locked through</Tx>{' '}{dateFmt(db.meta.lockedUntil)}</Badge> : <Badge tone="info"><Unlock size={11} />{' '}<Tx>No period locked</Tx></Badge>}</div>
         {canClose ? (
           <div className="col">
-            <Field label="Close periods through"><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+            <Field label="Close periods through"><DateInput value={day} onChange={(v) => setDay(v)} /></Field>
             <div className="row"><Button variant="primary" onClick={() => run((d, c) => closePeriod(d, c, day), { ok: 'Period closed', perm: 'accounting:close' })}><Lock size={14} />{' '}<Tx>Close period</Tx></Button><Button onClick={async () => { const x = await confirm({ title: 'Reopen accounting period?', body: 'Reopening allows edits to closed periods. It is recorded as a critical audit event.', reason: true, danger: true, confirmLabel: 'Reopen' }); if (x.ok) run((d, c) => reopenPeriod(d, c, day, x.reason), { ok: 'Lock moved', perm: 'accounting:close' }); }}><Unlock size={14} />{' '}<Tx>Move lock to date…</Tx></Button></div>
           </div>
         ) : <div className="muted"><Tx>Only an Owner (or role with “accounting:close”) can close or reopen periods.</Tx></div>}

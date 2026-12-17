@@ -10,6 +10,7 @@ import type { ProductKind, Warehouse } from '../domain/types';
 import { cx } from '../lib/util';
 import { t } from '../lib/i18n';
 import { Button, Check, Field, Input, SearchBox, Select } from './kit';
+import { DateInput } from './DateInput';
 
 const STOCKED_KINDS: ProductKind[] = ['material', 'packaging', 'wip', 'finished', 'resale'];
 
@@ -53,8 +54,8 @@ export function StockFilterBar({ f, onChange, onClear, warehouses, options, prod
         <fieldset className="filter-group g-date">
           <legend>{t(lang, 'Date created')}</legend>
           <div className="filter-grid">
-            <Field label="From"><Input type="date" value={f.from} max={f.to || undefined} onChange={pick('from')} /></Field>
-            <Field label="To"><Input type="date" value={f.to} min={f.from || undefined} onChange={pick('to')} /></Field>
+            <Field label="From"><DateInput value={f.from} max={f.to || undefined} onChange={(v) => pick('from')({ target: { value: v } })} /></Field>
+            <Field label="To"><DateInput value={f.to} min={f.from || undefined} onChange={(v) => pick('to')({ target: { value: v } })} /></Field>
           </div>
           {(f.from || f.to) && <div className="hint">{t(lang, 'Products saved before creation dates were recorded are left out while a date is set.')}</div>}
         </fieldset>

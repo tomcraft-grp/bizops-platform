@@ -8,8 +8,9 @@ import { t } from '../lib/i18n';
 import { errorToastText } from '../lib/errorText';
 import { coversText, draftProblem, isScheduleMissing, NEW_DRAFT, schedules, SECTIONS, WEEKDAYS, type Delivery, type Draft, type Schedule, type ScheduleList } from '../lib/reportScheduleApi';
 import { Badge, Banner, Button, Card, Check, ErrText, Field, Input, Modal, Seg, Select, Switch, Tx } from '../ui/kit';
+import { fmtDateTime } from '../lib/dates';
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const when = (iso: string) => fmtDateTime(iso, 'Asia/Bangkok');
 const DELIVERY_TONE: Record<string, 'good' | 'warn' | 'bad' | ''> = { sent: 'good', queued: '', sending: '', failed: 'warn', dead: 'bad', skipped: 'bad' };
 const DELIVERY_WORD: Record<string, string> = { sent: 'Sent', queued: 'Waiting to send', sending: 'Sending', failed: 'Will try again', dead: 'Not sent', skipped: 'Not sent' };
 

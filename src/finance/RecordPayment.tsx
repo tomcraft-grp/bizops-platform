@@ -10,6 +10,7 @@ import { walletAdmin, type BankAccountRow } from '../wallet/api';
 import { review } from './review';
 import { type PaymentPolicy, normalizePolicy } from './paymentPolicy';
 import { fromLocalInput, isFutureInput, localInput, reviewErrorText } from './reviewUi';
+import { DateTimeInput } from '../ui/DateInput';
 
 export interface RecordTarget { invoiceId: string; invoiceNo: string; customer?: string | null; /** lets the form show the customer's payment policy */ customerId?: string | null; outstanding: number; confirmedPending?: number }
 
@@ -74,7 +75,7 @@ export default function RecordPayment({ target, onClose, onDone }: { target: Rec
           <Input type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
         {amountOk && amt > limit && <div className="exp-err" role="status">{tl(lang, 'More than the {n} that can still be added to this invoice.', { n: money(limit) })}</div>}
-        <Field label="Received date and time"><Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
+        <Field label="Received date and time"><DateTimeInput value={when} onChange={(v) => setWhen(v)} /></Field>
         {future && <div className="exp-err" role="status">{tl(lang, 'This time is in the future. Check the date and time.')}</div>}
         {!cash && (
           <>

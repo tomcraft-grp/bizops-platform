@@ -18,6 +18,7 @@ import { DepositQrPanel } from './PayTo';
 import { copyableAccountNo, formatAccountNo } from './bank';
 import { holdUp, IDLE, type LiveState, SlipLive, transferTimeProblem } from '../slipReader/SlipLive';
 import { fromLocalInput, localInput } from '../finance/reviewUi';
+import { DateTimeInput } from '../ui/DateInput';
 
 const DEP_TONE: Record<DepositStatus, 'good' | 'warn' | 'bad' | 'info' | ''> = { pending: 'warn', submitted: 'info', under_review: 'info', verified: 'good', rejected: 'bad', cancelled: '' };
 export const DepositPill = ({ status }: { status: DepositStatus }) => { const t = useT(); return <span className={cx('sp-pill', DEP_TONE[status])}>{t(`dep.${status}` as K)}</span>; };
@@ -237,7 +238,7 @@ export function DepositFlow({ resume, onClose, onChanged }: { resume: Deposit | 
                 <div className="col gap-8" data-testid="slip-preview">
                   {picked.url ? <img src={picked.url} alt={t('dep.preview')} className="wl-slip" /> : <div className="muted wl-slip-file">{picked.file.name}</div>}
                   <SlipLive file={picked.file} total={dep.amount} earliest={localInput(dep.created_at).slice(0, 10)} onState={setLive} typed={when} onReadTime={(v) => setWhen((x) => x || v)} />
-                  <label>{t('co.slipWhen')} <span className="bad" aria-hidden>*</span><input type="datetime-local" required data-testid="slip-when" value={when} aria-invalid={!!err && !!transferTimeProblem(when)} onChange={(e) => setWhen(e.target.value)} /></label>
+                  <label>{t('co.slipWhen')} <span className="bad" aria-hidden>*</span><DateTimeInput required data-testid="slip-when" value={when} aria-invalid={!!err && !!transferTimeProblem(when)} onChange={(v) => setWhen(v)} /></label>
                   <label>{t('dep.ref')}<input value={ref} maxLength={80} onChange={(e) => setRef(e.target.value)} /></label>
                   <button type="button" className="btn primary lg block" disabled={busy} onClick={() => void submit()}><Upload size={16} /> {busy ? '…' : t('dep.submit')}</button>
                   <button type="button" className="btn block" disabled={busy} onClick={() => file.current?.click()}>{t('dep.another')}</button>

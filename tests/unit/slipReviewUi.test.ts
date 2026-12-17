@@ -69,7 +69,7 @@ describe('the comparison of the order with what the AI read', () => {
     expect(rows.map((r) => r.field)).toEqual(['amount', 'date', 'time', 'receiver', 'bank', 'reference']);
     expect(rows.filter((r) => r.differs).map((r) => r.field)).toEqual(['amount']);
     expect(rows[0]).toMatchObject({ expected: '฿350.00', found: '฿300.00', confidence: 0.93 });
-    expect(rows[1].found).toBe('19 Nov 2026'); expect(rows[2].found).toBe('10:50'); expect(rows[2].expected).toBe('07:55 – 11:20');   // Bangkok time
+    expect(rows[1].found).toBe('19/11/2026'); expect(rows[2].found).toBe('10:50'); expect(rows[2].expected).toBe('07:55 – 11:20');   // Bangkok time
     expect(rows[3]).toMatchObject({ expected: 'SCB · A', found: 'A · xxx-2625-1' }); expect(rows[5]).toMatchObject({ expected: 'REF123456', found: 'REF123456', differs: false });
   });
   it('an amount the reader could not find, where one is expected, differs; with no expectation it does not', () => {
@@ -217,7 +217,7 @@ describe('the Confirm form is pre-filled only with what the AI really read', () 
   });
   it('a time the AI did NOT read (it stored 12:00 of the date) is left empty; the date is only named as a hint', () => {
     const p = confirmPrefill(read({ time_known: false, transfer_at: '2026-11-19T05:00:00Z' }), null);
-    expect(p.when).toBe(''); expect(p.unreadTimeDay).toBe('19 Nov 2026'); expect(p.filled).toEqual(['amount']);          // the note must not claim the time (nor the reference)
+    expect(p.when).toBe(''); expect(p.unreadTimeDay).toBe('19/11/2026'); expect(p.filled).toEqual(['amount']);          // the note must not claim the time (nor the reference)
     expect(confirmPrefill(read({ time_known: false, transfer_at: null }), null)).toMatchObject({ when: '', unreadTimeDay: '' });
   });
   it('nothing read gives an empty form; the hint falls back to the reference in the QR code, and the reference input is empty either way', () => {

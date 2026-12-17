@@ -14,6 +14,7 @@ import SlipReview from '../finance/SlipReview';
 import RecordPayment, { type RecordTarget } from '../finance/RecordPayment';
 import { decodeQrFromImage } from '../finance/qrImage';
 import { dateFmt, dateTimeFmt, money } from '../lib/util';
+import { DateInput } from '../ui/DateInput';
 
 type Tab = 'slips' | 'review' | 'invoices' | 'account' | 'access';
 const ROLE_LABEL: Record<FinanceRole, string> = { viewer: 'Viewer', clerk: 'Clerk', verifier: 'Verifier', manager: 'Manager' };
@@ -148,7 +149,7 @@ function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => vo
         {!customers.length && <Banner tone="warn"><Tx>No finance customers yet. Customers must be added (linked to their app sign-in) before invoices can be issued.</Tx></Banner>}
         <Field label="Customer"><Select value={f.customerId} onChange={(e) => setF({ ...f, customerId: e.target.value })}>{customers.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</Select></Field>
         <Field label="Amount (฿)" hint="The amount cannot be changed after issuing."><Input type="number" inputMode="decimal" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-        <div className="row gap-8"><Field label="Issue date"><Input type="date" value={f.issue} onChange={(e) => setF({ ...f, issue: e.target.value })} /></Field><Field label="Due date"><Input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></Field></div>
+        <div className="row gap-8"><Field label="Issue date"><DateInput value={f.issue} onChange={(v) => setF({ ...f, issue: v })} /></Field><Field label="Due date"><DateInput value={f.due} onChange={(v) => setF({ ...f, due: v })} /></Field></div>
         <Field label="Description"><Input maxLength={500} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <Field label="Order / source reference (optional)" hint="Prevents issuing two open invoices for the same order."><Input maxLength={80} value={f.sourceRef} onChange={(e) => setF({ ...f, sourceRef: e.target.value })} /></Field>
       </div>
