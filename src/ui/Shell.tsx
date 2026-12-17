@@ -95,12 +95,12 @@ const NAV: { title: string; items: NavItem[] }[] = [
   ] },
   // DIME PORT (owner 2026-12-18): the Super Admin's own stock portfolio, apart from the business, so its own group
   { title: 'DIME PORT', items: [
-    { to: '/dime-port', label: 'Portfolio overview', icon: <LineChart />, perm: '', role: 'SUPER_ADMIN', end: true },
-    { to: '/dime-port/stocks', label: 'My stocks', icon: <Layers />, perm: '', role: 'SUPER_ADMIN' },
-    { to: '/dime-port/transactions', label: 'Investment transactions', icon: <ClipboardList />, perm: '', role: 'SUPER_ADMIN' },
-    { to: '/dime-port/dividends', label: 'Dividend records', icon: <Gift />, perm: '', role: 'SUPER_ADMIN' },
-    { to: '/dime-port/analytics', label: 'Portfolio analytics', icon: <Activity />, perm: '', role: 'SUPER_ADMIN' },
-    { to: '/dime-port/settings', label: 'DIME PORT settings', icon: <Settings />, perm: '', role: 'SUPER_ADMIN' },
+    { to: '/dime-port', label: 'Portfolio overview', icon: <LineChart />, perm: 'settings:view', role: 'SUPER_ADMIN', end: true },
+    { to: '/dime-port/stocks', label: 'My stocks', icon: <Layers />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/transactions', label: 'Investment transactions', icon: <ClipboardList />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/dividends', label: 'Dividend records', icon: <Gift />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/analytics', label: 'Portfolio analytics', icon: <Activity />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/settings', label: 'DIME PORT settings', icon: <Settings />, perm: 'settings:view', role: 'SUPER_ADMIN' },
   ] },
   { title: 'Settings & system', items: [
     { to: '/settings', label: 'Settings', icon: <Settings />, perm: 'settings:view' },

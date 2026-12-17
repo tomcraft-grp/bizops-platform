@@ -154,7 +154,7 @@ export default function App() {
             <Route path="dev-app" element={<StorefrontBuilder />} />{/* who may look, edit and publish: customer_app_role() in the database */}
             <Route path="dev-app/advanced" element={<G perm="devapp:view"><DevApp /></G>} />
             {/* DIME PORT: a Super Admin's own stock portfolio (dp_* functions refuse anyone else and show each owner only their own) */}
-            <Route path="dime-port" element={<RequireRole roles={['SUPER_ADMIN']}><DimePortLayout /></RequireRole>}>
+            <Route path="dime-port" element={<RequireRole roles={['SUPER_ADMIN']}><G perm="settings:view"><DimePortLayout /></G></RequireRole>}>
               <Route index element={<DimeOverview />} />
               <Route path="stocks" element={<DimeStocks />} />
               <Route path="stocks/:id" element={<DimeStock />} />
