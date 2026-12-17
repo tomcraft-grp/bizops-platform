@@ -110,7 +110,7 @@ test.describe('Preorders page', () => {
     await filters.getByLabel('Assigned to').selectOption('none'); await expect(page.getByTestId('po-paging')).toContainText('of 27');
     await filters.getByLabel('Assigned to').selectOption('');
     const day = addDays(today(), 3);
-    await filters.locator('label', { hasText: 'Pickup from' }).locator('input').fill(day); await filters.locator('label', { hasText: /^to/ }).first().locator('input').fill(day);
+    await filters.locator('label', { hasText: 'Pickup from' }).locator('input.input').fill(day); await filters.locator('label', { hasText: /^to/ }).first().locator('input.input').fill(day);   // the typed field (the picker under the calendar button is the other input)
     await expect(page.getByTestId('po-paging')).toContainText('of 9');                                  // the 9 orders of that day
     await filters.locator('label', { hasText: 'Time from' }).locator('input').fill('10:00'); await filters.locator('label', { hasText: /^to/ }).nth(1).locator('input').fill('10:30');
     await expect(table.locator('tbody tr').first()).toBeVisible();

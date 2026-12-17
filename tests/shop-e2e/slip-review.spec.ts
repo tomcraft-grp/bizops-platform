@@ -54,7 +54,7 @@ test.describe('the list and the KPI strip', () => {
     await expect(rows(page).nth(0)).toContainText('INV-000104'); await expect(rows(page).nth(4)).toContainText('INV-000105');
     await expect(row(page, 'INV-000101')).toContainText('Verified / Match'); await expect(row(page, 'INV-000101')).toContainText('AI check passed — not proof of payment');
     await expect(row(page, 'INV-000101')).toContainText('AI Verification Completed'); await expect(row(page, 'INV-000101')).toContainText('97%');
-    await expect(row(page, 'INV-000101')).toContainText('19 Nov 2026'); await expect(row(page, 'INV-000101')).toContainText('10:12');
+    await expect(row(page, 'INV-000101')).toContainText('19/11/2026'); await expect(row(page, 'INV-000101')).toContainText('10:12');
     await expect(row(page, 'INV-000102')).toContainText('Amount Mismatch'); await expect(row(page, 'INV-000102')).toContainText('Manual Review Required');
     await expect(row(page, 'INV-000102')).toContainText('฿350.00'); await expect(row(page, 'INV-000102')).toContainText('฿300.00');
     await expect(row(page, 'INV-000103')).toContainText('Duplicate Suspected');
@@ -228,7 +228,7 @@ test.describe('confirm, post, reject, request more, record payment', () => {
     await expect(d.getByLabel('Amount received (฿)')).toHaveValue('300');                                                   // pre-filled from what the AI read, editable
     await expect(d.getByLabel('Bank transaction reference')).toHaveValue('');                                                // NOT filled in from the slip: the person types it from the bank record
     await expect(d.locator('[data-note="ai-ref"]')).toContainText('AI read from the slip: SCB777000222 — type the reference from your bank record');   // only a hint line
-    await expect(d.getByLabel('Transfer date and time')).toHaveValue('2026-11-19T10:50');
+    await expect(d.getByLabel('Transfer date and time')).toHaveValue('19/11/2026 10:50');
     expect(fake.count('finance_confirm_evidence')).toBe(0);                                                                  // pre-filled is not sent
     const ok = d.getByRole('button', { name: 'Confirm', exact: true });
     await expect(ok).toBeEnabled();                                                                                          // the reference is optional (owner's decision, 2026-11-22)
@@ -413,7 +413,7 @@ test.describe('only what the AI really read is pre-filled', () => {
     await expect(d.getByLabel('Amount received (฿)')).toHaveValue('300'); await expect(d.getByLabel('Bank transaction reference')).toHaveValue('');
     await expect(d.getByLabel('Transfer date and time')).toHaveValue('');                                                    // not 12:00
     await expect(d.locator('[data-note="prefilled"]')).toContainText('the amount'); await expect(d.locator('[data-note="prefilled"]')).not.toContainText('date and time'); await expect(d.locator('[data-note="prefilled"]')).not.toContainText('reference');
-    await expect(d.locator('[data-note="time-unread"]')).toContainText('19 Nov 2026');                                        // the date is a hint, not a value
+    await expect(d.locator('[data-note="time-unread"]')).toContainText('19/11/2026');                                        // the date is a hint, not a value
     await expect(ok).toBeDisabled(); await expect(d.getByRole('button', { name: 'Confirm & Post' })).toBeDisabled();
     await d.getByLabel('Transfer date and time').fill('2026-11-19T10:50'); await expect(ok).toBeEnabled();                     // the reference is optional (owner's decision, 2026-11-22)
     await d.getByLabel('Bank transaction reference').fill('SCB777000222'); await expect(ok).toBeEnabled();
@@ -425,7 +425,7 @@ test.describe('only what the AI really read is pre-filled', () => {
   test('a time the AI did read is still filled in, and the note names the time', async ({ page }) => {
     const fake = new FakeShop(); await openReview(page, fake, 'verifier'); await open(page, 'INV-000102');
     await dlg(page).getByRole('button', { name: 'Confirm', exact: true }).click();
-    await expect(dlg(page).getByLabel('Transfer date and time')).toHaveValue('2026-11-19T10:50');
+    await expect(dlg(page).getByLabel('Transfer date and time')).toHaveValue('19/11/2026 10:50');
     await expect(dlg(page).locator('[data-note="prefilled"]')).toContainText('the amount, the transfer date and time'); await expect(dlg(page).locator('[data-note="prefilled"]')).not.toContainText('reference');
     await expect(dlg(page).locator('[data-note="time-unread"]')).toHaveCount(0);
   });
@@ -512,14 +512,14 @@ test.describe('times are Bangkok time in a browser set to another zone', () => {
   test('the Confirm form shows and sends the Bangkok moment; the Record payment form starts at the Bangkok clock and sends what was typed as Bangkok time', async ({ page }) => {
     const fake = new FakeShop(); await openReview(page, fake, 'verifier'); await open(page, 'INV-000102');
     await dlg(page).getByRole('button', { name: 'Confirm', exact: true }).click();
-    await expect(dlg(page).getByLabel('Transfer date and time')).toHaveValue('2026-11-19T10:50');                              // 19:50 the evening before in Los Angeles
+    await expect(dlg(page).getByLabel('Transfer date and time')).toHaveValue('19/11/2026 10:50');                              // 19:50 the evening before in Los Angeles
     await typeRef(page, 'SCB777000222');
     await dlg(page).getByRole('button', { name: 'Confirm', exact: true }).click(); await dlg(page).getByRole('button', { name: 'Record bank amount' }).click();
     await expect(page.locator('.modal')).toHaveCount(0);
     expect(fake.calls.find((c) => c.fn === 'finance_confirm_evidence')!.args).toMatchObject({ p_transfer_at: '2026-11-19T03:50:00.000Z' });
     await open(page, 'INV-000104'); await dlg(page).getByRole('button', { name: 'Record payment' }).click();
     const d = dlg(page);
-    await expect(d.getByLabel('Received date and time')).toHaveValue('2026-11-19T12:00');                                      // "now" on the Bangkok clock
+    await expect(d.getByLabel('Received date and time')).toHaveValue('19/11/2026 12:00');                                      // "now" on the Bangkok clock
     await d.getByLabel('Payment method').selectOption('cash'); await d.getByLabel('Amount (฿)').fill('50'); await d.getByLabel('Note').fill('Cash at the counter');
     await d.getByLabel('Received date and time').fill('2026-11-19T00:30');                                                    // next to midnight
     await d.getByRole('button', { name: 'Record payment' }).click();

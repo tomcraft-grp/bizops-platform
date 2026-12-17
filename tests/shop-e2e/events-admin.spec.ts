@@ -323,7 +323,7 @@ test.describe('events', () => {
     await page.getByRole('button', { name: 'Edit event' }).click();
     await expect(page.getByLabel('Hold minutes')).toHaveValue('15');
     await expect(page.getByLabel('Max picks per customer')).toHaveValue('3');
-    await expect(page.getByLabel('Starts (Bangkok time)')).toHaveValue(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    await expect(page.getByLabel('Starts (Bangkok time)')).toHaveValue(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
   });
 });
 

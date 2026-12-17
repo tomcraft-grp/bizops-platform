@@ -265,7 +265,7 @@ test.describe('start date, customers and used rules', () => {
     const dlg = dlgOf(page);
     await expect(dlg).toContainText('Counts bills placed from 2026-11-01.');
     await dlg.getByText('Advanced options').click();
-    await expect(dlg.getByLabel('Start date')).toHaveValue('2026-11-01');
+    await expect(dlg.getByLabel('Start date')).toHaveValue('01/11/2026');
     await expect(dlg.getByRole('tab', { name: 'From now' })).toHaveCount(0);
     await dlg.getByLabel('Start date').fill('');
     await dlg.getByRole('button', { name: 'Save rule' }).click();

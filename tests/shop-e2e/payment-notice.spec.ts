@@ -105,7 +105,7 @@ test.describe('the back office', () => {
     await shot(page, 'backoffice-list');
     await row(page, 'INV-000101').getByRole('button', { name: 'Review' }).click();
     const c = page.getByTestId('customer-notice');
-    for (const x of ['Customer told on LINE', 'Anan Srisuk', 'ORD-000101', 'INV-000101', '฿350.00', 'Confirmed by', 'Staff', '19 Nov 2026', 'Not yet']) await expect(c).toContainText(x);
+    for (const x of ['Customer told on LINE', 'Anan Srisuk', 'ORD-000101', 'INV-000101', '฿350.00', 'Confirmed by', 'Staff', '19/11/2026', 'Not yet']) await expect(c).toContainText(x);
     await expect(c.getByRole('button', { name: 'Send on LINE again' })).toHaveCount(0);
     await axeBad(page); await shot(page, 'backoffice-detail');
     await dlg(page).getByRole('button', { name: 'Reject' }).click();                                         // taking it back after the customer was told: say so

@@ -313,7 +313,7 @@ test.describe('issue detail: original / English version / evidence', () => {
     await expect(items).toHaveCount(2);
     await expect(items.first()).toContainText('screenshot-1.png');
     await expect(items.first()).toContainText(/\d+ KB/);
-    await expect(items.first()).toContainText(/Uploaded \d{2} \w{3} \d{4}, \d{2}:\d{2}/);
+    await expect(items.first()).toContainText(/Uploaded \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}/);
     // regression: the buttons of one file must never sit on top of the next file's buttons (they did, and the click hit the wrong one)
     const boxes = await items.locator('button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }));
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
