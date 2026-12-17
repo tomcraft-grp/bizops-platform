@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Check, Lock, Plus, Settings2, Trash2, Unlock, X } from 'lucide-react';
 import { useDB, useLang } from '../domain/store';
-import { addExpense, balancesBetween, closePeriod, expenseAccounts, natBal, reopenPeriod, reverseJournal, sumAccounts, isControl, isFs, roleLabel } from '../domain/accounting';
+import { balancesBetween, closePeriod, natBal, reopenPeriod, reverseJournal, sumAccounts, isControl, isFs, roleLabel } from '../domain/accounting';
 import { MOVEMENT_LABEL, MovementKind, approveDraft, decideMapping, postMovement, reconDrill, reconciliationMatrix, rejectDraft, saveDraft, submitDraft } from '../domain/setup';
 import { Badge, Banner, Button, Card, DataTable, Empty, Field, Input, Kpi, Modal, NumInput, PageHead, Select, Tabs, Textarea, useConfirm, useHas, useRun, useUser, Tx } from '../ui/kit';
 import { dateFmt, dateTimeFmt, dayKey, money, money0, r2, addDays } from '../lib/util';
@@ -174,28 +174,13 @@ function Approvals({ onEdit }: { onEdit: (id: string) => void }) {
 }
 
 function Expenses() {
-  const lang = useLang();
   const db = useDB();
-  const run = useRun();
-  const canCreate = useHas('accounting:create');
-  const [open, setOpen] = useState(false);
-  const accts = expenseAccounts(db);
-  const [f, setF] = useState({ date: dayKey(new Date()), account: '6300', vendor: '', amount: 0, vat: 0, paidFrom: 'bank' as 'cash' | 'bank', branchId: '', note: '' });
   return (
     <>
-    <div className="mb16"><Banner><Tx>For everyday spending use Daily expenses: employees record it, a manager approves it and the accountant posts it. “Add expense” here posts straight to the books without an approval step.</Tx>{' '}<Link to="/expenses"><b><Tx>Open Daily expenses</Tx></b></Link></Banner></div>
+    <div className="mb16"><Banner><Tx>Expenses are recorded in Daily expenses: employees record them, a manager approves them and the accountant posts them to the books and the bank book. This list only shows expenses entered here before.</Tx>{' '}<Link to="/expenses"><b><Tx>Open Daily expenses</Tx></b></Link></Banner></div>
     <Card flush>
-      <DataTable rows={[...db.expenses].reverse()} rowKey={(e) => e.id} pageSize={12} toolbar={canCreate && <Button size="sm" variant="primary" onClick={() => setOpen(true)}><Plus size={14} />{' '}<Tx>Add expense</Tx></Button>}
+      <DataTable rows={[...db.expenses].reverse()} rowKey={(e) => e.id} pageSize={12}
         cols={[{ key: 'd', header: 'Date', render: (e) => dateFmt(e.date) }, { key: 'v', header: 'Vendor', render: (e) => <><b>{e.vendor}</b><div className="sub">{e.note}</div></> }, { key: 'a', header: 'Category', render: (e) => db.accounts.find((a) => a.code === e.account)?.name }, { key: 'b', header: 'Branch', hideSm: true, render: (e) => (e.branchId ? db.branches.find((b) => b.id === e.branchId)?.code : '–') }, { key: 'p', header: 'Paid from', render: (e) => <Badge>{e.paidFrom}</Badge> }, { key: 'm', header: 'Amount', num: true, render: (e) => <>{money(e.amount)}{e.vat > 0 && <div className="sub"><Tx>VAT</Tx>{' '}{money(e.vat)}</div>}</> }]} />
-      {open && (
-        <Modal title="Add expense" size="sm" onClose={() => setOpen(false)} footer={<><Button onClick={() => setOpen(false)}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!f.vendor || !(f.amount > 0)} onClick={() => run((d, c) => addExpense(d, c, { ...f, date: new Date(f.date + 'T12:00:00').toISOString(), branchId: f.branchId || undefined }), { ok: 'Expense posted', perm: 'accounting:create', onOk: () => setOpen(false) })}><Tx>Post</Tx></Button></>}>
-          <div className="col"><Field label="Date"><DateInput value={f.date} onChange={(v) => setF({ ...f, date: v })} /></Field><Field label="Vendor"><Input value={f.vendor} onChange={(e) => setF({ ...f, vendor: e.target.value })} /></Field>
-            <Field label="Category (account)"><Select value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>{accts.map((a) => <option key={a.code} value={a.code}>{a.code} {lang === 'th' ? a.nameTh : a.name}</option>)}</Select></Field>
-            <div className="form-grid"><Field label="Amount (incl. VAT)"><NumInput value={f.amount || ''} onChange={(n) => setF({ ...f, amount: n || 0 })} /></Field><Field label="of which VAT"><NumInput value={f.vat || ''} onChange={(n) => setF({ ...f, vat: n || 0 })} /></Field></div>
-            <Field label="Branch (analysis dimension)"><Select value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })}><option value="">Unallocated</option>{db.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
-            <Field label="Paid from"><Select value={f.paidFrom} onChange={(e) => setF({ ...f, paidFrom: e.target.value as 'cash' | 'bank' })}><option value="bank">Bank</option><option value="cash">Cash</option></Select></Field></div>
-        </Modal>
-      )}
     </Card>
     </>
   );
