@@ -66,6 +66,26 @@ test.describe('SUPER_ADMIN two-step sign-in', () => {
     await expect(nav(page)).toBeVisible();
   });
 
+  test('from the sign-in page: the password, then the code screen, then the page that was asked for', async ({ page }) => {
+    const shop = new FakeShop(); shop.profile.role = 'SUPER_ADMIN'; shop.signedIn = false;
+    shop.acc.add('owner@example.test', 'pass-1234');
+    const mfa = new FakeMfa(shop).withVerifiedFactor();
+    await shop.install(page);
+    await mfa.install(page);
+    await page.goto('/#/members');
+    await expect(page).toHaveURL(/#\/login/);
+    await page.getByLabel('Email').fill('owner@example.test');
+    await page.getByLabel('Password', { exact: true }).fill('pass-1234');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const code = page.getByTestId('mfa-screen').getByLabel(/รหัส 6 หลัก/);
+    await expect(code).toBeVisible();
+    await code.fill(GOOD_CODE);
+    await code.press('Enter');
+    await expect(nav(page)).toBeVisible();
+    await expect(page).toHaveURL(/#\/members$/);
+    expect(mfa.refused).toContain('/rest/v1/profiles');                     // the server refused before the code, the screen followed from that
+  });
+
   test('sign out from the code screen goes back to the sign-in page', async ({ page }) => {
     await open(page, 'SUPER_ADMIN', (m) => m.withVerifiedFactor());
     await page.getByTestId('mfa-screen').getByRole('button', { name: /ออกจากระบบ/ }).click();
