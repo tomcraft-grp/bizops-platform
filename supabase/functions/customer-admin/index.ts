@@ -8,6 +8,7 @@
 // Deploy WITH verify_jwt (the default): only signed-in callers reach it; the role is checked again below.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { cors, makeTempPassword } from '../_shared/customerAccount.ts';
+import { superAdminNeedsCode } from '../_shared/aal.ts';
 
 Deno.serve(async (req) => {
   const headers = cors(req.headers.get('Origin'));
@@ -22,6 +23,7 @@ Deno.serve(async (req) => {
   if (!callerId) return reply(401, { code: 'sign_in' });
   const { data: me } = await admin.from('profiles').select('role, status').eq('id', callerId).maybeSingle();
   if (!me || me.status !== 'active' || (me.role !== 'ADMIN' && me.role !== 'SUPER_ADMIN')) return reply(403, { code: 'not_allowed' });
+  if (superAdminNeedsCode(me.role, jwt)) return reply(403, { code: 'mfa_required' });          // a SUPER_ADMIN must have passed the 6-digit code (docs/mfa.md)
 
   let body: { action?: unknown; profile_id?: unknown; main_id?: unknown; dup_id?: unknown };
   try { body = await req.json(); } catch { return reply(400, { code: 'bad_request' }); }
