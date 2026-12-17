@@ -4,7 +4,14 @@
 import type { TaxType } from '../domain/expenseLedger';
 import { needsBank, type Category, type Claim, type PayMethod, type ProductOption, type Status } from './api';
 
-export interface SavedFields { description: string; categoryId: string; amount: number; method: PayMethod; notes: string; sku: string | null; bankId: string; walletId?: string; vendor?: string; vendorTaxId?: string; referenceNo?: string; qty?: number | null; unitPrice?: number | null }
+export interface SavedFields { description: string; categoryId: string; amount: number; method: PayMethod; notes: string; sku: string | null; bankId: string; walletId?: string; vendor?: string; vendorTaxId?: string; referenceNo?: string; qty?: number | null; unitPrice?: number | null; account?: string }
+/** How the account of a bill's lines is chosen: one account for the whole bill (its header) or one per line. */
+export type AcctMode = 'header' | 'line';
+/** Stock categories (treatment 'inventory') always post to their product category: their lines never carry an account. Set from the categories. */
+let stockCats = new Set<string>();
+export const setStockCategories = (ids: Iterable<string>) => { stockCats = new Set(ids); };
+export const takesAccount = (r: Pick<SheetRow, 'categoryId'>) => !stockCats.has(r.categoryId);
+const acctOf = (r: SheetRow) => (takesAccount(r) ? r.account ?? '' : '');
 export interface SheetRow {
   /** stable React key: stays the same when the row is saved and gets an id */
   key: string;
@@ -25,7 +32,13 @@ export interface SheetRow {
   vendor?: string; vendorTaxId?: string; referenceNo?: string;
   /** quantity and unit price as typed (both or neither): the amount is then quantity × unit price */
   qty?: string; unitPrice?: string;
+  /** the account the line posts to ('' = its category's account); kept in expense_claims.account_override */
+  account?: string;
+  /** how the bill of this line chooses accounts (the same on every line of a bill; absent: worked out from the lines) */
+  acctMode?: AcctMode;
   taxType: TaxType;
+  /** the tax type was copied from another line (F8): a new line keeps it instead of the category default */
+  taxCopied?: boolean;
   /** the category was filled in from a suggestion, so picking another suggestion may replace it */
   auto?: boolean;
   /** what the database holds now (null for a new row) */
@@ -102,15 +115,16 @@ export function rowFromClaim(c: Claim): SheetRow {
   const sku = c.sku_code ?? null, bankId = c.bank_account_id ?? '', walletId = c.cash_wallet_id ?? '';
   const vendor = c.vendor ?? '', vendorTaxId = c.vendor_tax_id ?? '', referenceNo = c.reference_no ?? '';
   const q = c.quantity != null ? Number(c.quantity) : null, p = c.quantity != null && c.unit_price != null ? Number(c.unit_price) : null;
+  const account = c.account_override ?? '';
   return {
     key: `c-${c.id}`, id: c.id, status: c.status, expenseNo: c.expense_no, description: c.description, categoryId: c.category_id, amount: formatAmount(amount), method: c.payment_method,
-    notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, qty: q !== null ? formatQty(q) : '', unitPrice: p !== null ? formatPrice(p) : '', bill: billKeyOf({ vendor, vendorTaxId, referenceNo, method: c.payment_method, bankId, walletId }), taxType: c.tax_type,
-    saved: { description: c.description, categoryId: c.category_id, amount, method: c.payment_method, notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, qty: q, unitPrice: p }, base: c,
+    notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, qty: q !== null ? formatQty(q) : '', unitPrice: p !== null ? formatPrice(p) : '', bill: billKeyOf({ vendor, vendorTaxId, referenceNo, method: c.payment_method, bankId, walletId }), taxType: c.tax_type, account,
+    saved: { description: c.description, categoryId: c.category_id, amount, method: c.payment_method, notes: c.notes ?? '', sku, bankId, walletId, vendor, vendorTaxId, referenceNo, qty: q, unitPrice: p, account }, base: c,
   };
 }
 /** A row kept in this browser by an earlier version of the app has no product / bank / bill fields yet. */
 export const withDefaults = (r: SheetRow): SheetRow => {
-  const out = { ...r, sku: r.sku ?? null, bankId: r.bankId ?? '', walletId: r.walletId ?? '', vendor: r.vendor ?? r.base?.vendor ?? '', vendorTaxId: r.vendorTaxId ?? r.base?.vendor_tax_id ?? '', referenceNo: r.referenceNo ?? r.base?.reference_no ?? '', qty: r.qty ?? '', unitPrice: r.unitPrice ?? '' };
+  const out = { ...r, sku: r.sku ?? null, bankId: r.bankId ?? '', walletId: r.walletId ?? '', vendor: r.vendor ?? r.base?.vendor ?? '', vendorTaxId: r.vendorTaxId ?? r.base?.vendor_tax_id ?? '', referenceNo: r.referenceNo ?? r.base?.reference_no ?? '', qty: r.qty ?? '', unitPrice: r.unitPrice ?? '', account: r.account ?? r.base?.account_override ?? '' };
   return { ...out, bill: r.bill ?? billKeyOf(headerOf(out)) };
 };
 
@@ -120,7 +134,9 @@ export const newBillKey = () => `n${Date.now().toString(36)}${(++billSeq).toStri
 /** Saved lines are put back together into bills by what they share: the shop, its tax ID, the receipt number and how it was paid. */
 export const billKeyOf = (h: BillHeader) => `b:${norm(h.vendor)}|${h.vendorTaxId.trim()}|${norm(h.referenceNo)}|${h.method}|${needsBank(h.method) ? h.bankId : ''}|${h.method === 'cash' ? h.walletId : ''}`;
 export const headerOf = (r: SheetRow): BillHeader => ({ vendor: r.vendor ?? '', vendorTaxId: r.vendorTaxId ?? '', referenceNo: r.referenceNo ?? '', method: r.method, bankId: r.bankId ?? '', walletId: r.walletId ?? '' });
-export interface Bill { key: string; header: BillHeader; rows: SheetRow[]; total: number; count: number; unsaved: number; locked: boolean }
+export interface Bill { key: string; header: BillHeader; rows: SheetRow[]; total: number; count: number; unsaved: number; locked: boolean;
+  /** how its lines get their account, and (header mode) the one account of the bill ('' = each line's category account) */
+  mode: AcctMode; account: string }
 /** The bills of a day, in the order their first line appears, each with its lines, total and whether its header can still be changed
  *  (only while every saved line of it is editable). */
 export function groupBills(rows: SheetRow[]): Bill[] {
@@ -129,14 +145,41 @@ export function groupBills(rows: SheetRow[]): Bill[] {
   for (const r of rows) {
     const k = r.bill ?? billKeyOf(headerOf(r));
     let b = at.get(k);
-    if (!b) { b = { key: k, header: headerOf(r), rows: [], total: 0, count: 0, unsaved: 0, locked: false }; at.set(k, b); out.push(b); }
+    if (!b) { b = { key: k, header: headerOf(r), rows: [], total: 0, count: 0, unsaved: 0, locked: false, mode: 'header', account: '' }; at.set(k, b); out.push(b); }
     b.rows.push(r);
     if (!isEditable(r)) b.locked = true;
     if (isBlank(r)) continue;
     b.count++; b.total = cents(b.total + (parseAmount(r.amount) ?? 0));
     if (isDirty(r)) b.unsaved++;
   }
+  for (const b of out) Object.assign(b, billAccount(b.rows));
   return out;
+}
+/** The account mode of a bill: the mode chosen on screen, else worked out from its lines (one account on every line = header mode).
+ *  The header account is the account of its first line that has content (blank waiting lines do not count). */
+export function billAccount(rows: SheetRow[]): { mode: AcctMode; account: string } {
+  const filled = rows.filter((r) => !isBlank(r) && takesAccount(r));
+  const chosen = rows.find((r) => r.acctMode)?.acctMode;
+  const accts = new Set(filled.map(acctOf));
+  const mode: AcctMode = chosen ?? (accts.size > 1 ? 'line' : 'header');
+  return { mode, account: (filled[0] ?? rows[0])?.account ?? '' };
+}
+/** The account a line is saved with: in header mode the bill's account, in line mode its own. */
+export const lineAccount = (r: SheetRow, b: Pick<Bill, 'mode' | 'account'>) => (!takesAccount(r) ? '' : b.mode === 'header' ? b.account : r.account ?? '');
+/** The different accounts the lines of a bill use (lines with content only), in order of first use. */
+export const billAccounts = (b: Pick<Bill, 'rows'>) => [...new Set(b.rows.filter((r) => !isBlank(r) && takesAccount(r)).map(acctOf))];
+/** Header mode: one account on every line of the bill that can still be changed. */
+export function setBillAccount(rows: SheetRow[], bill: string, account: string): SheetRow[] {
+  return rows.map((r) => ((r.bill ?? billKeyOf(headerOf(r))) === bill && isEditable(r) ? { ...r, account: takesAccount(r) ? account : '', acctMode: 'header' as const } : r));
+}
+/** Switch a bill's mode. To 'line': every line starts with the bill's account. To 'header': every line takes `account` (the caller asks first when the lines differ). */
+export function setBillMode(rows: SheetRow[], bill: string, mode: AcctMode, account: string): SheetRow[] {
+  return rows.map((r) => {
+    if ((r.bill ?? billKeyOf(headerOf(r))) !== bill) return r;
+    if (!isEditable(r)) return { ...r, acctMode: mode };
+    if (!takesAccount(r)) return { ...r, acctMode: mode, account: '' };
+    return { ...r, acctMode: mode, account: mode === 'header' || !r.account ? account : r.account };
+  });
 }
 /** Changes the header of a bill on every line that can still be changed (locked lines keep what was posted). */
 export function setBillHeader(rows: SheetRow[], bill: string, p: Partial<BillHeader>): SheetRow[] {
@@ -149,7 +192,41 @@ export function setBillHeader(rows: SheetRow[], bill: string, p: Partial<BillHea
   });
 }
 /** A new blank line at the end of a bill, with its header. */
-export const lineFor = (b: Pick<Bill, 'key' | 'header'>): SheetRow => blankRow(b.header.method, b.header.bankId, b.header.walletId, { bill: b.key, vendor: b.header.vendor, vendorTaxId: b.header.vendorTaxId, referenceNo: b.header.referenceNo });
+export const lineFor = (b: Pick<Bill, 'key' | 'header'> & Partial<Pick<Bill, 'mode' | 'account'>>): SheetRow => ({
+  ...blankRow(b.header.method, b.header.bankId, b.header.walletId, { bill: b.key, vendor: b.header.vendor, vendorTaxId: b.header.vendorTaxId, referenceNo: b.header.referenceNo }),
+  ...(b.mode && { acctMode: b.mode, account: b.mode === 'header' ? b.account ?? '' : '' }),
+});
+
+/** F8: copy the line above the focused line of the same bill. The copy is a new line with a new key and no claim id (saving creates a new claim);
+ *  it goes into the focused line when that line is still empty, else right below it. Item, product, category, quantity, unit price, amount,
+ *  notes, tax type and (by-line mode) the account are copied; the bill header is the bill's own. */
+export type CopyResult = { rows: SheetRow[]; key: string } | { error: 'none' | 'first' | 'locked' };
+export function copyLineAbove(rows: SheetRow[], focusKey: string): CopyResult {
+  const i = rows.findIndex((r) => r.key === focusKey);
+  if (i < 0) return { error: 'none' };
+  const bill = rows[i].bill ?? billKeyOf(headerOf(rows[i]));
+  const b = groupBills(rows).find((x) => x.key === bill);
+  if (!b) return { error: 'none' };
+  if (b.locked) return { error: 'locked' };
+  const j = b.rows.findIndex((r) => r.key === focusKey);
+  if (j <= 0) return { error: 'first' };
+  const src = b.rows[j - 1], target = rows[i];
+  const copy: SheetRow = {
+    ...lineFor(b),
+    description: src.description, sku: src.sku ?? null, categoryId: src.categoryId, notes: src.notes,
+    qty: src.qty ?? '', unitPrice: src.unitPrice ?? '', amount: src.amount,
+    account: b.mode === 'header' ? b.account : src.account ?? '', acctMode: b.mode,
+    taxType: src.taxType === 'vat_excluded' ? 'vat_included' : src.taxType, taxCopied: true,
+  };
+  if (!takesAccount(copy)) copy.account = '';
+  const a = qtyAmount(copy);
+  if (a !== null) copy.amount = formatAmount(a);
+  const n = parseAmount(copy.amount);
+  if (n !== null) copy.amount = formatAmount(n);
+  const out = [...rows];
+  if (target.id === null && isBlank(target)) out[i] = copy; else out.splice(i + 1, 0, copy);
+  return { rows: out, key: copy.key };
+}
 
 /** Earlier bills of the person (from their saved expenses), newest first, to copy from ("get lines from an earlier bill"). */
 export interface PastBill { key: string; day: string; header: BillHeader; lines: { description: string; categoryId: string; amount: number; notes: string; sku: string | null; qty?: number | null; unitPrice?: number | null }[]; total: number }
@@ -201,7 +278,8 @@ export function isDirty(r: SheetRow): boolean {
     || (r.sku ?? null) !== (s.sku ?? null) || (needsBank(r.method) ? r.bankId ?? '' : '') !== (needsBank(s.method) ? s.bankId ?? '' : '')
     || (r.method === 'cash' ? r.walletId ?? '' : '') !== (s.method === 'cash' ? s.walletId ?? '' : '')
     || (r.vendor ?? '').trim() !== (s.vendor ?? '') || (r.vendorTaxId ?? '').trim() !== (s.vendorTaxId ?? '') || (r.referenceNo ?? '').trim() !== (s.referenceNo ?? '')
-    || parseQty(r.qty ?? '') !== (s.qty ?? null) || parsePrice(r.unitPrice ?? '') !== (s.unitPrice ?? null);
+    || parseQty(r.qty ?? '') !== (s.qty ?? null) || parsePrice(r.unitPrice ?? '') !== (s.unitPrice ?? null)
+    || acctOf(r) !== (takesAccount(r) ? s.account ?? '' : '');
 }
 
 export type RowErrors = Partial<Record<'description' | 'category' | 'amount' | 'notes' | 'bank' | 'vendor' | 'vendorTaxId' | 'referenceNo' | 'qty' | 'unitPrice', 'required' | 'inactive' | 'too_long' | 'invalid' | 'too_big'>>;
@@ -325,10 +403,11 @@ export function mergeDay(server: Claim[], stash: SheetRow[], method: PayMethod, 
     const i = rows.findIndex((r) => r.id === s.id);
     if (i < 0 || !isEditable(rows[i])) { dropped++; continue; }
     rows[i] = { ...rows[i], description: s.description, categoryId: s.categoryId, amount: s.amount, method: s.method, notes: s.notes, auto: s.auto, sku: s.sku, bankId: s.bankId, walletId: s.walletId,
-      vendor: s.vendor, vendorTaxId: s.vendorTaxId, referenceNo: s.referenceNo, bill: s.bill, qty: s.qty, unitPrice: s.unitPrice };
+      vendor: s.vendor, vendorTaxId: s.vendorTaxId, referenceNo: s.referenceNo, bill: s.bill, qty: s.qty, unitPrice: s.unitPrice, account: s.account, acctMode: s.acctMode, taxCopied: s.taxCopied, taxType: s.taxCopied ? s.taxType : rows[i].taxType };
   }
   // one blank line to type into: at the end of the last bill that can still take lines, else a new bill
   const last = rows[rows.length - 1];
-  rows.push(last && isEditable(last) ? lineFor({ key: last.bill ?? billKeyOf(headerOf(last)), header: headerOf(last) }) : blankRow(last?.method ?? method, last?.bankId ?? '', last ? last.walletId ?? '' : defaultWallet));
+  const lastBill = last && isEditable(last) ? groupBills(rows).find((b) => b.key === (last.bill ?? billKeyOf(headerOf(last)))) : undefined;
+  rows.push(last && isEditable(last) ? lineFor(lastBill ?? { key: last.bill ?? billKeyOf(headerOf(last)), header: headerOf(last) }) : blankRow(last?.method ?? method, last?.bankId ?? '', last ? last.walletId ?? '' : defaultWallet));
   return { rows, dropped };
 }
