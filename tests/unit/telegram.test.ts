@@ -36,7 +36,7 @@ describe('callback data', () => {
 describe('the order card', () => {
   it('a tidy card: title + number, status + time, customer, how, the items in a quote block with line totals, the money; escaped', () => {
     const m = orderCard(CARD, 'order_new', CARD_ID);
-    expect(m.text.split('\n').slice(0, 2)).toEqual(['<b>🛒 ออเดอร์ใหม่</b>  <code>ORD-000031</code>', '🟡 <b>รอยืนยัน</b>  ·  3 ธ.ค. 14:05']);
+    expect(m.text.split('\n').slice(0, 2)).toEqual(['<b>🛒 ออเดอร์ใหม่</b>  <code>ORD-000031</code>', '🟡 <b>รอยืนยัน</b>  ·  03/12/2026 14:05']);
     expect(m.text).toContain('👤 <b>Somchai &lt;script&gt;</b>   📞 0812345678'); expect(m.text).toContain('🏪 รับที่ร้าน');
     expect(m.text).toContain('<blockquote>2× Mango &amp; Ice  <b>฿320.00</b>\n<i>+ อีก 1 รายการ</i></blockquote>');
     expect(m.text).toContain('💰 <b>ยอดรวม ฿480.00</b>  ·  3 ชิ้น'); expect(m.text).toContain('🏦 โอน SCB · ✅ แนบสลิปแล้ว · โอน 14:02');

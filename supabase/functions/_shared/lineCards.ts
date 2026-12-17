@@ -35,10 +35,16 @@ export function hhmm(iso: string | null): string {
   if (!iso) return '';
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 }
-function dayTime(iso: string): string {
-  const d = new Date(iso);
-  const day = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' }).format(d);
-  return `${day} ${hhmm(iso)}`;
+/** Bangkok calendar day as the whole app shows it: DD/MM/YYYY. */
+export function dmyBkk(iso: string | null): string {
+  const d = new Date(iso ?? NaN);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year}`;
+}
+/** "DD/MM/YYYY HH:mm", Bangkok. */
+export function dayTime(iso: string): string {
+  return `${dmyBkk(iso)} ${hhmm(iso)}`;
 }
 const done = (status: string) => (status === 'cancelled' || status === 'returned' ? 'ยกเลิก' : 'รับ');
 function statusChip(status: string): { text: string; color: string } {
@@ -161,13 +167,13 @@ export function followUpCard(p: { order_no: string; status: string; by: string; 
   };
 }
 
-/** Bangkok date and time as the bank-slip messages print them: "10-12-2026 (23:46:19)"; the seconds only when they are known. */
+/** Bangkok date and time in the slip messages: "10/12/2026 (23:46:19)" (DD/MM/YYYY like the rest of the app); the seconds only when they are known. */
 export function slipTime(iso: unknown): string {
   const d = new Date(typeof iso === 'string' ? iso : NaN);
   if (Number.isNaN(d.getTime())) return '';
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     .formatToParts(d).map((x) => [x.type, x.value]));
-  return `${p.day}-${p.month}-${p.year} (${p.hour}:${p.minute}${p.second === '00' ? '' : `:${p.second}`})`;
+  return `${p.day}/${p.month}/${p.year} (${p.hour}:${p.minute}${p.second === '00' ? '' : `:${p.second}`})`;
 }
 
 /** What the customer gets when staff confirm their slip: the amount, when the money was sent, who received it, and which order it paid. Null when the payload has no amount. */

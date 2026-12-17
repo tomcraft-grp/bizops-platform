@@ -1,7 +1,7 @@
 // Telegram Bot API client and the Telegram messages of the order notifications (the same content as the LINE cards in lineCards.ts, as HTML text with
 // inline buttons). Pure functions except telegramClient; unit-tested in tests/unit/telegram.test.ts.
 // Buttons carry callback data "<op>:<card id without dashes>[:<reason>]" (Telegram allows 64 bytes); the database finds the order from the card (tg_act).
-import { hhmm, mapLink, money, orderUrl, pinLine, preorderUrl, resultText, slipUrl, type ActResult, type CardData } from './lineCards.ts';
+import { dayTime, hhmm, mapLink, money, orderUrl, pinLine, preorderUrl, resultText, slipUrl, type ActResult, type CardData } from './lineCards.ts';
 
 const API = 'https://api.telegram.org';
 export type Action = 'accept' | 'quick_ask' | 'quick_confirm' | 'reject_ask' | 'reject';
@@ -32,10 +32,6 @@ export type TgMessage = { text: string; reply_markup?: Keyboard; photo?: string 
 export const web = (u: string | null): string | null =>
   (u && /^https:\/\//.test(u) ? u.replace(/([?&])openExternalBrowser=1&/, '$1').replace(/[?&]openExternalBrowser=1(?=#|$)/, '') : null);
 
-function dayTime(iso: string): string {
-  const d = new Date(iso);
-  return `${new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' }).format(d)} ${hhmm(iso)}`;
-}
 const STATUS: Record<string, string> = { new: '🟡 <b>รอยืนยัน</b>', confirmed: '🟢 <b>รับแล้ว</b>', cancelled: '🔴 <b>ยกเลิก</b>', returned: '🔴 <b>ยกเลิก</b>' };
 const statusText = (s: string) => STATUS[s] ?? '🟢 <b>รับแล้ว</b>';
 function paymentLine(p: CardData['payment']): string {

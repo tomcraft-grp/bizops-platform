@@ -186,7 +186,7 @@ describe('line-dispatch: the shop confirmed your payment (migration 202612121000
     expect(pushes).toHaveLength(1);
     expect([pushes[0].to, pushes[0].key]).toEqual(['Ucustomer', ID1]);
     const m = JSON.stringify(pushes[0].messages);
-    for (const w of ['✅ สลิปถูกต้อง', '฿ 3,540', 'รับเงินเรียบร้อย 10-12-2026 (23:46:19)', 'คุณ ทดสอบ', 'SCB x-2941 นาย ทดสอบ ***', 'ORD-9', 'INV-9', '11-12-2026 (00:02)', 'ยืนยันการชำระเงินแล้ว',
+    for (const w of ['✅ สลิปถูกต้อง', '฿ 3,540', 'รับเงินเรียบร้อย 10/12/2026 (23:46:19)', 'คุณ ทดสอบ', 'SCB x-2941 นาย ทดสอบ ***', 'ORD-9', 'INV-9', '11/12/2026 (00:02)', 'ยืนยันการชำระเงินแล้ว',
       'ได้รับการยืนยันการชำระเงินเรียบร้อยแล้ว', 'ทางร้านได้ตรวจสอบหลักฐานการชำระเงินของคุณเรียบร้อยแล้ว ขอบคุณที่ใช้บริการค่ะ/ครับ']) expect(m).toContain(w);
     expect(m).not.toMatch(/https?:|"button"|postback/);
     expect(done[0].slice(1, 4)).toEqual([true, false, null]);

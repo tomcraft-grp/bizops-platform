@@ -20,7 +20,7 @@ update public.line_settings set enabled = true, group_id = coalesce(group_id, 'C
 update public.tg_settings set enabled = true, group_chat_id = coalesce(group_chat_id, '-100123');
 
 -- periods (Bangkok calendar)
-select pg_temp.chk('P1 daily, previous: yesterday 00:00–24:00 Bangkok', public.report_period('daily', 'previous', '2026-12-09 01:00+00') @> '{"key":"2026-12-08","label":"วันที่ 8 ธ.ค. 2026"}'
+select pg_temp.chk('P1 daily, previous: yesterday 00:00–24:00 Bangkok', public.report_period('daily', 'previous', '2026-12-09 01:00+00') @> '{"key":"2026-12-08","label":"วันที่ 08/12/2026"}'
   and (public.report_period('daily', 'previous', '2026-12-09 01:00+00') ->> 'from')::timestamptz = '2026-12-07 17:00+00' and (public.report_period('daily', 'previous', '2026-12-09 01:00+00') ->> 'to')::timestamptz = '2026-12-08 17:00+00',
   public.report_period('daily', 'previous', '2026-12-09 01:00+00')::text);
 select pg_temp.chk('P2 just after Bangkok midnight it is already the next day', public.report_period('daily', 'previous', '2026-12-08 17:30+00') ->> 'key' = '2026-12-08');
@@ -71,7 +71,7 @@ select pg_temp.chk('R10 the history cannot be changed or deleted', pg_temp.err('
 
 -- the message
 select pg_temp.put('msg', pg_temp.c('run')::jsonb ->> 'message');
-select pg_temp.chk('M1 title, period and every chosen part', pg_temp.c('msg') like '📊 สรุปเมื่อวาน' || E'\n' || 'วันที่ 8 ธ.ค. 2026%' and pg_temp.c('msg') like '%🛒 ร้านออนไลน์%' and pg_temp.c('msg') like '%💰 รับเงิน%'
+select pg_temp.chk('M1 title, period and every chosen part', pg_temp.c('msg') like '📊 สรุปเมื่อวาน' || E'\n' || 'วันที่ 08/12/2026%' and pg_temp.c('msg') like '%🛒 ร้านออนไลน์%' and pg_temp.c('msg') like '%💰 รับเงิน%'
   and pg_temp.c('msg') like '%🧾 รายจ่าย%' and pg_temp.c('msg') like '%🏦 ธนาคารและเงินสด%' and pg_temp.c('msg') like '%🔐 กิจกรรม%', left(pg_temp.c('msg'), 400));
 select pg_temp.chk('M2 says the figures are server data only (no POS, stock, ledger)', pg_temp.c('msg') like '%ไม่รวมยอดขายหน้าร้าน (POS) สต็อก และงบบัญชีที่เก็บในเครื่อง%');
 select pg_temp.chk('M3 the online orders of the day match the orders table', pg_temp.c('msg') like '%ออเดอร์ ' || (select count(*) from public.shop_orders where status <> 'cancelled' and created_at >= '2026-12-07 17:00+00' and created_at < '2026-12-08 17:00+00') || ' รายการ ยอดรวม '
