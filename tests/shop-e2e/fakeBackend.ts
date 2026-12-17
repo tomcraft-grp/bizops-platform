@@ -20,6 +20,7 @@ import { FakeGetReward } from './fakeGetReward';
 import { FakePreorders } from './fakePreorders';
 import { FakeDelivery } from './fakeDelivery';
 import { FakeDeposits } from './fakeDeposits';
+import { FakeDimePort } from './fakeDimePort';
 import { FakeAccounts } from './fakeAccounts';
 
 export const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -74,6 +75,8 @@ export class FakeShop {
   dl = new FakeDelivery(this);
   /** goods deposits: staff record, the customer sees and ends their own (fakeDeposits.ts) */
   gd = new FakeDeposits(this);
+  /** DIME PORT: a Super Admin's own stock portfolio (fakeDimePort.ts) */
+  dp = new FakeDimePort(this);
   /** customers <-> LINE members (migration 20261213100000) */
   cl = new FakeCustomerLine(this);
   /** e-mail accounts, approval, visits (migration 20261214100000 + customer-signup / customer-admin) */
@@ -296,7 +299,7 @@ export class FakeShop {
       }
       case 'finance_role': return this.w.role;
       case 'finance_staff': return null;
-      default: { const ac0 = this.acc.rpc(fn, a); if (ac0 !== NOT_HANDLED) return ac0; const cl = this.cl.rpc(fn, a); if (cl !== NOT_HANDLED) return cl; const sf = this.sf.rpc(fn, a); if (sf !== NOT_HANDLED) return sf; const rp = this.rep.rpc(fn, a); if (rp !== NOT_HANDLED) return rp; const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
+      default: { const dp = this.dp.rpc(fn, a); if (dp !== NOT_HANDLED) return dp; const ac0 = this.acc.rpc(fn, a); if (ac0 !== NOT_HANDLED) return ac0; const cl = this.cl.rpc(fn, a); if (cl !== NOT_HANDLED) return cl; const sf = this.sf.rpc(fn, a); if (sf !== NOT_HANDLED) return sf; const rp = this.rep.rpc(fn, a); if (rp !== NOT_HANDLED) return rp; const ac = this.act.rpc(fn, a); if (ac !== NOT_HANDLED) return ac; const gd = this.gd.rpc(fn, a); if (gd !== NOT_HANDLED) return gd; const dl = this.dl.rpc(fn, a); if (dl !== NOT_HANDLED) return dl; const po = this.po.rpc(fn, a); if (po !== NOT_HANDLED) return po; const r = this.w.rpc(fn, a); if (r !== NOT_HANDLED) return r; const x = this.rw.rpc(fn, a); if (x !== NOT_HANDLED) return x; const pt = this.tr.rpc(fn, a); if (pt !== NOT_HANDLED) return pt; const tgr = this.tg.rpc(fn, a); if (tgr !== NOT_HANDLED) return tgr; const g = this.gr.rpc(fn, a); if (g !== NOT_HANDLED) return g; const ln = this.ln.rpc(fn, a); if (ln !== NOT_HANDLED) return ln; const v = this.rv.rpc(fn, a); return v === NOT_HANDLED ? this.admin(fn, a) : v; }
     }
   }
 

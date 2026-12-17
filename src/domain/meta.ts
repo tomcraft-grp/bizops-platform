@@ -79,6 +79,12 @@ export const PAGE_META: Record<string, PageMeta> = {
   '/dev-app': { page: 'Customer app design', module: 'devapp' },
   '/dev-app/advanced': { page: 'DEV APP Customer', module: 'devapp' },
   '/app': { page: 'Customer app (LIFF)', module: 'customer_app' },
+  '/dime-port': { page: 'DIME PORT · Portfolio overview', module: 'dime_port', feature: 'dime-port' },
+  '/dime-port/stocks': { page: 'DIME PORT · My stocks', module: 'dime_port', feature: 'dime-port' },
+  '/dime-port/transactions': { page: 'DIME PORT · Investment transactions', module: 'dime_port', feature: 'dime-port' },
+  '/dime-port/dividends': { page: 'DIME PORT · Dividend records', module: 'dime_port', feature: 'dime-port' },
+  '/dime-port/analytics': { page: 'DIME PORT · Portfolio analytics', module: 'dime_port', feature: 'dime-port' },
+  '/dime-port/settings': { page: 'DIME PORT · Settings', module: 'dime_port', feature: 'dime-port' },
 };
 /** Best-effort lookup: exact path, else the longest registered prefix, else NOT AVAILABLE. */
 export function pageMetaFor(pathname: string): PageMeta {

@@ -38,6 +38,13 @@ import ExpensesPage from './expenses/ExpensesPage';
 import ShopAdmin from './shop/ShopAdmin';
 import PreordersPage from './preorders/PreordersPage';
 import DepositsPage from './deposits/DepositsPage';
+import DimePortLayout from './dimeport/shared';
+import DimeOverview from './dimeport/Overview';
+import DimeStocks, { StockDetail as DimeStock } from './dimeport/Stocks';
+import DimeTransactions from './dimeport/Transactions';
+import DimeDividends from './dimeport/Dividends';
+import DimeAnalytics from './dimeport/Analytics';
+import DimeSettings from './dimeport/Settings';
 import ActivityPage from './activity/ActivityPage';
 import PrepBoard from './preorders/PrepBoard';
 import PaymentsAdmin from './wallet/PaymentsAdmin';
@@ -146,6 +153,16 @@ export default function App() {
             <Route path="feedback" element={<G perm="feedback:view"><FeedbackIssues /></G>} />
             <Route path="dev-app" element={<StorefrontBuilder />} />{/* who may look, edit and publish: customer_app_role() in the database */}
             <Route path="dev-app/advanced" element={<G perm="devapp:view"><DevApp /></G>} />
+            {/* DIME PORT: a Super Admin's own stock portfolio (dp_* functions refuse anyone else and show each owner only their own) */}
+            <Route path="dime-port" element={<RequireRole roles={['SUPER_ADMIN']}><DimePortLayout /></RequireRole>}>
+              <Route index element={<DimeOverview />} />
+              <Route path="stocks" element={<DimeStocks />} />
+              <Route path="stocks/:id" element={<DimeStock />} />
+              <Route path="transactions" element={<DimeTransactions />} />
+              <Route path="dividends" element={<DimeDividends />} />
+              <Route path="analytics" element={<DimeAnalytics />} />
+              <Route path="settings" element={<DimeSettings />} />
+            </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
