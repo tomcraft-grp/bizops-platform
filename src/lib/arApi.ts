@@ -24,12 +24,47 @@ export interface ArBatch {
 export interface ArReceipt {
   id: string; receipt_no: string; customer_id: string; received_date: string; amount: number; method: ArMethod; reference: string | null;
   note: string | null; status: 'posted' | 'voided'; created_by_label: string; created_at: string; voided_at: string | null; void_reason: string | null;
+  /** The account the money went into (migration 20261218100000); both null on older receipts and on 'other' without an account. */
+  bank_account_id?: string | null; cash_wallet_id?: string | null;
 }
 export type ArMethod = 'cash' | 'transfer' | 'promptpay' | 'other';
 export const AR_METHODS: { v: ArMethod; label: string }[] = [
   { v: 'cash', label: 'Cash' }, { v: 'transfer', label: 'Bank transfer' }, { v: 'promptpay', label: 'PromptPay QR' }, { v: 'other', label: 'Other' },
 ];
 export interface ArData { customers: ArCustomerBalance[]; items: ArOpenItem[]; batches: ArBatch[]; receipts: ArReceipt[] }
+
+/** A place the money of a receipt can go into: a bank account (transfer, PromptPay QR) or a cash wallet (cash). */
+export interface ArAccount { kind: 'bank' | 'cash'; id: string; code: string; name: string; tail?: string; active: boolean }
+/** Which kinds of account a method may go into, and whether one must be chosen. 'other' may name either, or none. */
+export const METHOD_ACCOUNTS: Record<ArMethod, { kinds: ('bank' | 'cash')[]; required: boolean }> = {
+  cash: { kinds: ['cash'], required: true },
+  transfer: { kinds: ['bank'], required: true },
+  promptpay: { kinds: ['bank'], required: true },
+  other: { kinds: ['bank', 'cash'], required: false },
+};
+/** The switched-on accounts a method offers. */
+export const accountsFor = (all: ArAccount[], method: ArMethod) => all.filter((a) => a.active && METHOD_ACCOUNTS[method].kinds.includes(a.kind));
+/** 'SCB · ธนาคารไทยพาณิชย์ ••6251' for a bank, the wallet's own name for cash. */
+export const accountLabel = (a: ArAccount) =>
+  a.kind === 'cash' ? a.name : `${a.code}${a.name && a.name !== a.code ? ` · ${a.name}` : ''}${a.tail ? ` ••${a.tail}` : ''}`;
+/** The account a receipt names, for the receipts list (also a switched-off one). */
+export const receiptAccount = (all: ArAccount[], r: Pick<ArReceipt, 'bank_account_id' | 'cash_wallet_id'>) =>
+  r.bank_account_id ? all.find((a) => a.kind === 'bank' && a.id === r.bank_account_id) : r.cash_wallet_id ? all.find((a) => a.kind === 'cash' && a.id === r.cash_wallet_id) : undefined;
+
+/** Bank accounts and cash wallets for the receive dialog (names and the last 4 digits only, never balances). Empty when the database
+ *  does not have the function yet (before migration 20261218100000), so the page still opens. */
+export async function loadReceiptAccounts(): Promise<{ data: ArAccount[]; error: string | null }> {
+  const { data, error } = await supabase.rpc('ar_receipt_accounts');
+  if (error) return { data: [], error: error.message };
+  const d = (data ?? {}) as { banks?: { id: string; code: string; name: string | null; account_tail: string | null; active: boolean }[]; wallets?: { id: string; code: string; name: string; active: boolean }[] };
+  return {
+    error: null,
+    data: [
+      ...(d.banks ?? []).map((b): ArAccount => ({ kind: 'bank', id: b.id, code: b.code, name: b.name || b.code, tail: b.account_tail || undefined, active: !!b.active })),
+      ...(d.wallets ?? []).map((w): ArAccount => ({ kind: 'cash', id: w.id, code: w.code, name: w.name, active: !!w.active })),
+    ],
+  };
+}
 
 const num = (v: unknown) => Number(v ?? 0);
 
@@ -40,7 +75,8 @@ export async function loadOpeningAr(): Promise<{ data: ArData | null; error: str
       .select('id,customer_id,source_ref,register_no,customer_code,customer_name,business_line,doc_date,doc_date_raw,due_date,original_amount,paid_amount,outstanding_amount,received_amount,balance_amount,currency,source_workbook,source_sheet,source_row,review_flags,age_days,aging_bucket,is_overdue,batch_code')
       .order('doc_date', { ascending: true, nullsFirst: false }).order('source_row', { ascending: true }).limit(5000),
     supabase.from('ar_import_batches').select('*').eq('status', 'completed').order('imported_at', { ascending: false }),
-    supabase.from('ar_receipts').select('id,receipt_no,customer_id,received_date,amount,method,reference,note,status,created_by_label,created_at,voided_at,void_reason').order('created_at', { ascending: false }).limit(1000),
+    // '*': the account columns come with it once migration 20261218100000 is live, and an older database still answers
+    supabase.from('ar_receipts').select('*').order('created_at', { ascending: false }).limit(1000),
   ]);
   const err = c.error || i.error || b.error || r.error;
   if (err) return { data: null, error: err.message };
@@ -55,16 +91,23 @@ export async function loadOpeningAr(): Promise<{ data: ArData | null; error: str
   };
 }
 
-export interface ReceivePaymentInput { customerId: string; amount: number; method: ArMethod; date: string; reference?: string; note?: string; idempotencyKey: string }
+export interface ReceivePaymentInput {
+  customerId: string; amount: number; method: ArMethod; date: string; reference?: string; note?: string; idempotencyKey: string;
+  /** The account the money went into; required for cash (a cash wallet) and transfer / PromptPay (a bank account). */
+  account: { kind: 'bank' | 'cash'; id: string } | null;
+}
 
-/** Posts a payment, allocated oldest-document-first by the database. Returns the receipt number or an error message. */
-export async function receivePayment(i: ReceivePaymentInput): Promise<{ receiptNo: string | null; error: string | null }> {
+/** Posts a payment, allocated oldest-document-first by the database, and in the same transaction moves the receiving account's bank or
+ *  cash book. Returns the receipt number and the book movement number, or an error message. */
+export async function receivePayment(i: ReceivePaymentInput): Promise<{ receiptNo: string | null; bookTxnNo?: string | null; error: string | null }> {
   const { data, error } = await supabase.rpc('ar_receive_payment', {
     p_customer: i.customerId, p_amount: i.amount, p_method: i.method, p_date: i.date,
     p_reference: i.reference || null, p_note: i.note || null, p_allocations: null, p_idempotency_key: i.idempotencyKey,
+    p_bank_account: i.account?.kind === 'bank' ? i.account.id : null, p_cash_wallet: i.account?.kind === 'cash' ? i.account.id : null,
   });
   if (error) return { receiptNo: null, error: error.message };
-  return { receiptNo: (data as { receipt_no: string }).receipt_no, error: null };
+  const r = data as { receipt_no: string; book_txn_no?: string | null };
+  return { receiptNo: r.receipt_no, bookTxnNo: r.book_txn_no ?? null, error: null };
 }
 
 export async function voidReceipt(receiptId: string, reason: string): Promise<{ error: string | null }> {

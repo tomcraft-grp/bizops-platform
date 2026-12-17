@@ -4,6 +4,9 @@ import type { Pair } from './errorMessages.app';
 
 /** What a machine code means, for a bare "CODE" and for a "CODE: detail" whose detail has no entry of its own. */
 export const CODE_MESSAGES: Record<string, Pair> = {
+  AR_ACCOUNT_REQUIRED: ['Choose the account that received the money.', 'กรุณาเลือกบัญชีรับเงิน'],
+  AR_ACCOUNT_KIND: ['This account does not suit the payment method.', 'บัญชีรับเงินไม่ตรงกับวิธีชำระ'],
+  AR_ACCOUNT_INACTIVE: ['This receiving account is not in use.', 'บัญชีรับเงินนี้ปิดใช้งานแล้ว'],
   DELIVERY_PIN_REQUIRED: ['A delivery order needs a confirmed pin on the map.', 'ออเดอร์จัดส่งต้องปักหมุดและยืนยันตำแหน่งบนแผนที่'],
   PIN_NOT_CONFIRMED: ['The delivery location was not confirmed.', 'ยังไม่ได้ยืนยันตำแหน่งจัดส่ง'],
   PIN_INVALID: ['The delivery location is not valid.', 'ตำแหน่งจัดส่งไม่ถูกต้อง'],
@@ -560,6 +563,13 @@ export const DB_MESSAGES: Pair[] = [
   ['Only a super admin can import AR opening balances', 'นำเข้ายอดลูกหนี้ยกมาได้เฉพาะ Super admin'],
   ['Only active back-office staff can have a finance role', 'กำหนดบทบาทการเงินได้เฉพาะพนักงานหลังบ้านที่ใช้งานอยู่'],
   ['Only staff can record payments', 'บันทึกการชำระเงินได้เฉพาะพนักงาน'],
+  ['Choose the cash account that received the money', 'กรุณาเลือกบัญชีเงินสดที่รับเงิน'],
+  ['Choose the bank account that received the money', 'กรุณาเลือกบัญชีธนาคารที่รับเงิน'],
+  ['Choose one receiving account', 'เลือกบัญชีรับเงินได้บัญชีเดียว'],
+  ['Cash goes into a cash account', 'เงินสดต้องรับเข้าบัญชีเงินสด'],
+  ['A transfer goes into a bank account', 'เงินโอนต้องรับเข้าบัญชีธนาคาร'],
+  ['This bank account is not in use', 'บัญชีธนาคารนี้ปิดใช้งานแล้ว'],
+  ['This cash account is not in use', 'บัญชีเงินสดนี้ปิดใช้งานแล้ว'],
   ['Only staff can void receipts', 'ยกเลิกใบเสร็จได้เฉพาะพนักงาน'],
   ['Payment date cannot be in the future', 'วันที่ชำระต้องไม่อยู่ในอนาคต'],
   ['Payment of {1} is more than the customer owes ({2}). Overpayment/credit is not supported yet.', 'ยอดชำระ {1} มากกว่ายอดที่ลูกค้าค้าง ({2}) ระบบยังไม่รองรับการชำระเกิน'],
