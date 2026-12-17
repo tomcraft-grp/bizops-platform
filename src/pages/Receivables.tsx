@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Check, FileText, Printer, ShieldAlert, Wallet, X } from 'lucide-react';
 import { useDB, useLang } from '../domain/store';
 import { AGING_BUCKETS, agingFor, allocatedMap, approveSlip, createReceipt, customerCredit, customerOutstanding, orderBalance, outstandingOrders, receiptUnapplied, rejectSlip, slipDuplicates, voidReceipt, customerStatement } from '../domain/payments';
@@ -36,19 +36,22 @@ export default function Receivables() {
   const total = rows.reduce((s, r) => s + r.out + r.central, 0);
   const overdue = rows.reduce((s, r) => s + r.buckets.slice(1).reduce((a, b) => a + b, 0), 0);
   const pendingSlips = db.slips.filter((s) => s.status === 'pending');
+  // Customer slips are checked in Payment review (central). The old on-device queue only ever held demo data: shown only when this device has some.
+  const localSlips = db.slips.length > 0;
   const setTab = (t: Tab) => setSp({ tab: t });
 
+  if (tab === 'slips' && !localSlips) return <Navigate to="/payment-review" replace />;
   return (
     <>
       <PageHead title="Receivables & payments" desc="Order value, payment received, customer credit and platform settlement are separate records. One receipt can be allocated across many orders — automatically (FIFO) or manually."
         actions={canCreate && <Button variant="primary" onClick={() => receive('new')}><Wallet size={15} />{' '}<Tx>Receive payment</Tx></Button>} />
-      <div className="grid g4 mb16">
+      <div className={`grid ${localSlips ? 'g4' : 'g3'} mb16`}>
         <Kpi label="Outstanding (customers)" value={money0(total)} sub={<Tx vars={{ n: rows.filter((r) => r.out + r.central > 0.004).length }}>{'{n} customers'}</Tx>} />
         <Kpi label="Overdue" value={money0(overdue)} tone={overdue > 0 ? 'bad' : undefined} sub="past credit terms" />
-        <Kpi label="Slips awaiting review" value={pendingSlips.length} sub="payment evidence uploaded" />
+        {localSlips && <Kpi label="Slips awaiting review" value={pendingSlips.length} sub="payment evidence uploaded" />}
         <Kpi label="Customer credit held" value={money0(db.customers.reduce((s, c) => s + customerCredit(db, c.id), 0))} sub="unapplied receipts" />
       </div>
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'aging', label: 'Outstanding & aging' }, ...(centralReady ? [{ v: 'central' as Tab, label: 'Central ledger', count: waitingCentral || '' }] : []), { v: 'opening', label: 'Opening balances' }, { v: 'slips', label: 'Payment slips', count: pendingSlips.length || '' }, { v: 'receipts', label: 'Receipts' }, { v: 'credit', label: 'Customer credit' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'aging', label: 'Outstanding & aging' }, ...(centralReady ? [{ v: 'central' as Tab, label: 'Central ledger', count: waitingCentral || '' }] : []), { v: 'opening', label: 'Opening balances' }, ...(localSlips ? [{ v: 'slips' as Tab, label: 'Payment slips', count: pendingSlips.length || '' }] : []), { v: 'receipts', label: 'Receipts' }, { v: 'credit', label: 'Customer credit' }]} />
 
       {tab === 'aging' && (
         <Card flush>
@@ -65,7 +68,7 @@ export default function Receivables() {
       )}
       {tab === 'central' && centralReady && <CentralLedgerPanel onReceive={(cid) => setCentralRecv(cid)} />}
       {tab === 'opening' && <OpeningReceivables />}
-      {tab === 'slips' && <Slips />}
+      {tab === 'slips' && localSlips && <Slips />}
       {tab === 'receipts' && <Receipts openOrder={setOpenOrder} />}
       {tab === 'credit' && (
         <div className="col gap-16">

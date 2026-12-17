@@ -146,3 +146,25 @@ test('before the database has the receiving accounts the page still opens and sa
   await expect(dlg).toContainText('ยังไม่มีบัญชีธนาคารที่ใช้งาน');
   await expect(dlg.getByRole('button', { name: 'บันทึกการชำระเงิน' })).toBeDisabled();
 });
+
+// One place per job (2026-12-18): customer slips are checked in Payment review. The old on-device "Payment slips" queue never held
+// anything real, so it is gone from Receivables; an old link to it opens Payment review. Accounting → Expenses no longer posts expenses
+// past the approval (that is Daily expenses' job): it only lists the ones entered there before.
+test('no second slip queue: Receivables has no Payment slips tab, and its old link opens Payment review', async ({ page }) => {
+  const { errors } = await boot(page, 'en');
+  await expect(page.getByRole('tab', { name: /^Opening balances/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Payment slips/ })).toHaveCount(0);
+  await expect(page.getByText('Slips awaiting review')).toHaveCount(0);
+  await page.goto('/#/receivables?tab=slips');
+  await expect(page).toHaveURL(/#\/payment-review/);
+  await expect(page.getByRole('heading', { name: 'Payment review' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Accounting → Expenses has no "Add expense": it points to Daily expenses', async ({ page }) => {
+  const { errors } = await boot(page, 'en');
+  await page.goto('/#/accounting?tab=expenses');
+  await expect(page.getByRole('link', { name: 'Open Daily expenses' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Add expense/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

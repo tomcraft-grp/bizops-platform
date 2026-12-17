@@ -51,6 +51,8 @@ class FakeExpenses {
   slowSave = 0;
   /** migration 20261201100000 applied (expense_claims.quantity / unit_price, the 16-argument expense_save); off = the live database before it */
   qty = false;
+  /** migration 20261218120000 applied (an account per line, the 17-argument expense_save); off = the live database before it */
+  acct = false;
   private n = 0;
   seed(o: Partial<C>): C {
     const c = this.make({ expense_date: TODAY, description: 'Seed', amount_paid: 100, category_id: 'cat-food', status: 'draft', ...o });
@@ -78,6 +80,7 @@ class FakeExpenses {
     const fail = (m: string) => { throw new Error(m); };
     switch (fn) {
       case 'expense_role': return this.role;
+      case 'expense_line_account_enabled': if (!this.acct) fail('Could not find the function public.expense_line_account_enabled without parameters in the schema cache'); return true;
       case 'expense_product_options': return this.products;
       case 'expense_bank_options': return BANKS;
       case 'expense_cash_options': return this.wallets;
@@ -126,6 +129,13 @@ class FakeExpenses {
         if (String(a.p_expense_date) > TODAY) fail('The expense date cannot be in the future');
         // the 16-argument version: only after the migration; the amount is quantity × unit price, computed here as in the database
         const withQty = 'p_quantity' in a;
+        // the 17-argument version: an account per line; only accounting (accountant / admin) may choose or change it
+        const withAcct = 'p_account' in a;
+        if (withAcct && !this.acct) fail('Could not find the function public.expense_save(... p_account ...) in the schema cache');
+        const was = a.p_id ? (this.claims.find((x) => x.id === a.p_id)?.account_override as string | null | undefined) ?? null : null;
+        const acct = withAcct ? ((a.p_account as string | null) || null) : null;
+        if (withAcct && acct !== was && !['accountant', 'admin'].includes(this.role)) fail('EXP_ACCOUNT_RIGHTS: Only accounting can choose the account of an expense');
+        if (acct && !/^[0-9]{3,8}$/.test(acct)) fail('EXP_ACCOUNT_CODE: An account is a code of 3 to 8 digits');
         if (withQty && !this.qty) fail('Could not find the function public.expense_save(p_amount, p_bank_account, p_cash_wallet, p_category, p_description, p_expense_date, p_id, p_notes, p_payment_method, p_quantity, p_reference_no, p_sku, p_tax_type, p_unit_price, p_vendor, p_vendor_tax_id) in the schema cache');
         if (withQty && (a.p_quantity == null) !== (a.p_unit_price == null)) fail('EXP_QTY_PAIR: Enter both the quantity and the unit price, or neither');
         if (withQty && a.p_quantity != null) a.p_amount = Math.round(Number(a.p_quantity) * Number(a.p_unit_price) * 100) / 100;
@@ -136,7 +146,8 @@ class FakeExpenses {
           sku_code: (a.p_sku as string | null) ?? null, bank_account_id: bankWay ? (a.p_bank_account as string | null) ?? null : null,
           cash_wallet_id: a.p_payment_method === 'cash' ? (a.p_cash_wallet as string | null) ?? null : null,
           ...(this.qty ? { quantity: withQty ? (a.p_quantity as number | null) ?? null : null, unit_price: withQty ? (a.p_unit_price as number | null) ?? null : null } : {}),
-          treatment: STOCK_CATS.some((c) => c.id === catId) ? 'inventory' : 'expense', reviewed_at: null };
+          treatment: STOCK_CATS.some((c) => c.id === catId) ? 'inventory' : 'expense', reviewed_at: null,
+          account_override: STOCK_CATS.some((c) => c.id === catId) ? null : acct };
         if (!a.p_id) { const c = this.make({ ...fields, status: 'draft' }); this.claims.push(c); return this.withCat(c); }
         const c = this.claims.find((x) => x.id === a.p_id) ?? fail('Expense not found');
         if (!['draft', 'rejected'].includes(c.status)) fail(`Only drafts and rejected expenses can be edited (this one is ${c.status})`);
@@ -868,5 +879,180 @@ test.describe('quantity × unit price', () => {
     const [q, p, a] = await Promise.all([qtyBox(page, 1).boundingBox(), priceBox(page, 1).boundingBox(), amount(page, 1).boundingBox()]);
     expect(Math.abs(q!.y - p!.y)).toBeLessThan(4); expect(Math.abs(p!.y - a!.y)).toBeLessThan(4);
     for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${w}`).toBeLessThanOrEqual(0); }
+  });
+});
+
+// ================================================================================================ accounts per bill or per line, F8 (migration 20261218120000)
+// The back-office page (#/expenses) has the chart of accounts of this device. Header mode = one account for the whole bill ("category account" =
+// as before); by-line mode = one per line. Only accounting (accountant / admin) chooses; the fake refuses anyone else, like the database.
+async function bootBack(page: Page, fx: FakeExpenses) {
+  const shop = new FakeShop();
+  shop.profile.role = 'SUPER_ADMIN'; shop.decorate();
+  await shop.install(page); await fx.install(page);
+  await page.addInitScript(() => { try { localStorage.setItem('bizops.expenses.guide', '1'); localStorage.setItem('bizops.expenses.guide.v2', '1'); } catch { /* ignore */ } });
+  await page.goto('/#/expenses');
+  await openSheet(page);
+}
+async function openSheet(page: Page) {            // accounting opens on Approve & post, also after a reload
+  await page.getByRole('tab', { name: /^(Record expenses|บันทึกรายจ่าย)$/ }).click();
+  await expect(page.getByTestId('xs-total')).toBeVisible();
+}
+const acctSel = (page: Page, n: number) => page.getByLabel(L(`Account, row ${n}`, `บัญชี แถว ${n}`));
+const billAcct = (page: Page) => page.getByTestId('xb-account').first();
+const modeTab = (page: Page, m: 'header' | 'line') => page.getByTestId('xb-bill').first().getByRole('tab', { name: m === 'header' ? /^(Whole bill|ทั้งบิล)$/ : /^(By line|รายบรรทัด)$/ });
+const acctFx = (role = 'admin') => { const fx = new FakeExpenses(); fx.acct = true; fx.qty = true; fx.role = role; return fx; };   // the live database has quantities already
+const savedArgs = (fx: FakeExpenses) => fx.calls.filter((c) => c.fn === 'expense_save').map((c) => c.args);
+
+test.describe('accounts per bill or per line, and F8', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('Test 1, header mode: one account for the bill, saved on every line, still there after a reload', async ({ page }) => {
+    const fx = acctFx();
+    await bootBack(page, fx);
+    await expect(modeTab(page, 'header')).toHaveAttribute('aria-selected', 'true');
+    await expect(billAcct(page)).toHaveValue('');                                  // default: each line's category account, as before
+    await billAcct(page).selectOption('6200');
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '150' });
+    await fillRow(page, 2, { item: 'Pens', cat: 'cat-office', amount: '60' });
+    await fillRow(page, 3, { item: 'Coffee', cat: 'cat-food', amount: '45' });
+    await expect(page.getByTestId('xs-total')).toHaveText('฿255.00');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 3 expense|บันทึก 3 รายการของ/)).toBeVisible();
+    expect(savedArgs(fx).map((x) => x.p_account)).toEqual(['6200', '6200', '6200']);
+    expect(fx.live().map((c) => c.account_override)).toEqual(['6200', '6200', '6200']);
+    await page.reload(); await openSheet(page);
+    await expect(billAcct(page)).toHaveValue('6200');
+    await expect(modeTab(page, 'header')).toHaveAttribute('aria-selected', 'true');
+    await expect(acctSel(page, 1)).toHaveCount(0);                                  // no per-line account column in header mode
+  });
+
+  test('Test 2, by-line mode: three lines, three accounts, each kept after a reload', async ({ page }) => {
+    const fx = acctFx();
+    await bootBack(page, fx);
+    await modeTab(page, 'line').click();
+    await fillRow(page, 1, { item: 'Office supplies', cat: 'cat-office', amount: '1500' }); await acctSel(page, 1).selectOption('6300');
+    await fillRow(page, 2, { item: 'Fuel', cat: 'cat-fuel', amount: '2000' }); await acctSel(page, 2).selectOption('6200');
+    await fillRow(page, 3, { item: 'Internet bill', cat: 'cat-office', amount: '890' }); await acctSel(page, 3).selectOption('6130');
+    await expect(page.getByTestId('xs-total')).toHaveText('฿4,390.00');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 3 expense|บันทึก 3 รายการของ/)).toBeVisible();
+    expect(fx.live().map((c) => [c.description, c.amount_paid, c.account_override])).toEqual([['Office supplies', 1500, '6300'], ['Fuel', 2000, '6200'], ['Internet bill', 890, '6130']]);
+    await page.reload(); await openSheet(page);
+    await expect(modeTab(page, 'line')).toHaveAttribute('aria-selected', 'true');
+    await expect(acctSel(page, 1)).toHaveValue('6300'); await expect(acctSel(page, 2)).toHaveValue('6200'); await expect(acctSel(page, 3)).toHaveValue('6130');
+    // one line's account changes on its own
+    await acctSel(page, 2).selectOption('6400');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    expect(fx.live().map((c) => c.account_override)).toEqual(['6300', '6400', '6130']);
+  });
+
+  test('Test 3, F8: on line 3 it copies line 2 into a new line; the copy is edited on its own', async ({ page }) => {
+    const fx = acctFx();
+    await bootBack(page, fx);
+    await modeTab(page, 'line').click();
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '100' });
+    await fillRow(page, 2, { item: 'Fuel', cat: 'cat-fuel', amount: '2000', notes: 'van' }); await acctSel(page, 2).selectOption('6200');
+    await fillRow(page, 3, { item: 'Internet', cat: 'cat-office', amount: '890' });
+    await item(page, 3).click();
+    await page.keyboard.press('F8');
+    await expect(page.getByText(/Expense line copied successfully|คัดลอกรายการแล้ว/)).toBeVisible();
+    await expect(item(page, 4)).toBeFocused();
+    await expect(item(page, 4)).toHaveValue('Fuel'); await expect(cat(page, 4)).toHaveValue('cat-fuel'); await expect(amount(page, 4)).toHaveValue('2,000.00');
+    await expect(notes(page, 4)).toHaveValue('van'); await expect(acctSel(page, 4)).toHaveValue('6200');
+    // change the copy: the original stays as it was
+    await item(page, 4).fill('Fuel (car)'); await amount(page, 4).fill('1200'); await acctSel(page, 4).selectOption('6400');
+    await expect(item(page, 2)).toHaveValue('Fuel'); await expect(amount(page, 2)).toHaveValue('2,000.00'); await expect(acctSel(page, 2)).toHaveValue('6200');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 4 expense|บันทึก 4 รายการของ/)).toBeVisible();
+    expect(fx.live().map((c) => [c.description, c.amount_paid, c.account_override, c.notes])).toEqual([
+      ['Paper', 100, null, null], ['Fuel', 2000, '6200', 'van'], ['Internet', 890, null, null], ['Fuel (car)', 1200, '6400', 'van']]);
+    expect(new Set(fx.live().map((c) => c.id)).size).toBe(4);                      // four separate claims, nothing duplicated
+    // on the first line there is nothing above it
+    await item(page, 1).click();
+    await page.keyboard.press('F8');
+    await expect(page.getByText(/no line above this one|ไม่มีรายการด้านบนให้คัดลอก/)).toBeVisible();
+    await expect(page.getByTestId('xs-row')).toHaveCount(5);                       // 4 lines + the empty one waiting
+    // F8 in the empty waiting line fills it with the line above
+    await item(page, 5).click();
+    await page.keyboard.press('F8');
+    await expect(item(page, 5)).toHaveValue('Fuel (car)');
+    await expect(page.getByTestId('xs-row')).toHaveCount(6);
+  });
+
+  test('F8 outside a line or in a dialog does nothing', async ({ page }) => {
+    const fx = acctFx();
+    await bootBack(page, fx);
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '100' });
+    await fillRow(page, 2, { item: 'Pens', cat: 'cat-office', amount: '20' });
+    await page.getByTestId('xb-copy').click();                                      // a dialog over the sheet
+    await page.keyboard.press('F8');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('xs-total').click();
+    await page.keyboard.press('F8');
+    await expect(page.getByTestId('xs-row')).toHaveCount(3);
+    await expect(page.getByText(/Expense line copied successfully|คัดลอกรายการแล้ว/)).toHaveCount(0);
+  });
+
+  test('Test 4, switching modes: lines start with the bill account; back to one account asks first and keeps everything else', async ({ page }) => {
+    const fx = acctFx();
+    await bootBack(page, fx);
+    await billAcct(page).selectOption('6200');
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '150' });
+    await fillRow(page, 2, { item: 'Fuel', cat: 'cat-fuel', amount: '300' });
+    await fillRow(page, 3, { item: 'Coffee', cat: 'cat-food', amount: '45' });
+    await modeTab(page, 'line').click();
+    for (const n of [1, 2, 3]) await expect(acctSel(page, n)).toHaveValue('6200');
+    await acctSel(page, 2).selectOption('6400');
+    await modeTab(page, 'header').click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg).toContainText(/2 accounts|2 บัญชี/);
+    await dlg.getByRole('button', { name: /Cancel|ยกเลิก/ }).click();
+    await expect(modeTab(page, 'line')).toHaveAttribute('aria-selected', 'true');
+    await expect(acctSel(page, 2)).toHaveValue('6400');
+    await modeTab(page, 'header').click();
+    await page.getByRole('dialog').getByRole('button', { name: /Use one account|ใช้บัญชีเดียว/ }).click();
+    await expect(billAcct(page)).toHaveValue('6200');
+    await expect(item(page, 2)).toHaveValue('Fuel'); await expect(amount(page, 2)).toHaveValue('300.00');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 3 expense|บันทึก 3 รายการของ/)).toBeVisible();
+    expect(fx.live().map((c) => [c.description, c.amount_paid, c.account_override])).toEqual([['Paper', 150, '6200'], ['Fuel', 300, '6200'], ['Coffee', 45, '6200']]);
+  });
+
+  test('Test 5, an employee sees the accounts but cannot change them; saving keeps what accounting chose', async ({ page }) => {
+    const fx = acctFx('employee');
+    fx.seed({ description: 'Paper', category_id: 'cat-office', amount_paid: 150, account_override: '6300', vendor: 'Makro' });
+    fx.seed({ description: 'Fuel', category_id: 'cat-fuel', amount_paid: 300, account_override: '6200', vendor: 'Makro' });
+    await bootBack(page, fx);
+    await expect(page.getByTestId('xb-bill').first()).toHaveAttribute('data-acct-mode', 'line');
+    await expect(page.getByTestId('xb-acct-mode').first()).toHaveText(/By line|รายบรรทัด/);
+    await expect(acctSel(page, 1)).toHaveCount(0);
+    await expect(page.getByTestId('xb-bill').first()).toContainText('6300'); await expect(page.getByTestId('xb-bill').first()).toContainText('6200');
+    await amount(page, 2).fill('320');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    expect(savedArgs(fx)[0]).toMatchObject({ p_account: '6200', p_amount: 320 });
+    expect(fx.live().map((c) => c.account_override)).toEqual(['6300', '6200']);
+  });
+
+  test('a database without the migration: no account fields, the save is the old call', async ({ page }) => {
+    const fx = new FakeExpenses(); fx.role = 'admin';
+    await bootBack(page, fx);
+    await expect(page.getByTestId('xb-account')).toHaveCount(0);
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '150' });
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    expect('p_account' in savedArgs(fx)[0]).toBe(false);
+  });
+
+  test('by-line mode fits a phone (no sideways scrolling) and passes axe', async ({ page }) => {
+    const fx = acctFx();
+    await bootBack(page, fx);
+    await modeTab(page, 'line').click();
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '150' }); await acctSel(page, 1).selectOption('6300');
+    const axe = await new AxeBuilder({ page }).include('.xb').analyze();
+    expect(axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}: ${v.nodes.map((x) => x.target.join(' ') + ' ' + x.html.slice(0, 120)).join(' | ')}`)).toEqual([]);
+    for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); }
+    await expect(acctSel(page, 1)).toBeVisible();
   });
 });

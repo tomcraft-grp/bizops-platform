@@ -1036,3 +1036,25 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .dp-pair .bar i.a, .dp-key.a { background: var(--s4); } .dp-pair .bar i.b, .dp-key.b { background: var(--s1); } .dp-pair .bar i.b.neg { background: var(--crit); }
 .dp-pair .bar .num { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .dp-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
+/* expense bills: accounts per bill or per line (migration 20261218120000). The header gets a sixth cell; a by-line bill (.xb-a) gets an
+   Account column after the category. F8 hint next to "Add a line". */
+.xb-head.has-acct { grid-template-columns: minmax(190px, 1.4fr) repeat(3, minmax(130px, 1fr)) minmax(170px, 1.2fr) minmax(210px, 1.3fr); }
+.xb-acct .seg { align-self: flex-start; }
+.xb-acct .seg button { padding: 4px 10px; font-size: 12.5px; }
+.xs-acct { display: flex; flex-direction: column; min-width: 0; }
+.xs-acct-ro { padding: 9px 0; font-size: 13px; overflow-wrap: anywhere; }
+.xb-f8 { margin-left: auto; align-self: center; font-size: 12px; }
+.xb-f8 kbd { font: inherit; font-weight: 650; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2); }
+@media (max-width: 1100px) { .xb-head.has-acct { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .xb-f8 { display: none; }
+  .xb-head.has-acct { grid-template-columns: 1fr 1fr; } .xb-head.has-acct .xb-acct { grid-column: span 2; }
+  .xb .xb-a .xs-row, .xb .xb-a .xs-locked { grid-template-areas: "item item act" "cat acct acct" "amt amt amt" "notes notes notes"; }
+  .xb-q .xb-a .xs-row, .xb-q .xb-a .xs-locked { grid-template-areas: "item item item act" "cat cat acct acct" "qty price amt amt" "notes notes notes notes"; }
+  .xs-acct { grid-area: acct; }
+}
+@media (min-width: 861px) {
+  .xb .xb-a .xs-row { grid-template-columns: 34px 112px minmax(200px, 2fr) minmax(150px, 1.2fr) minmax(170px, 1.3fr) minmax(130px, 1fr) minmax(130px, 1.2fr) 64px; }
+  .xb-q .xb-a .xs-row { grid-template-columns: 34px 112px minmax(170px, 1.7fr) minmax(140px, 1.1fr) minmax(160px, 1.2fr) minmax(84px, .7fr) minmax(104px, .85fr) minmax(116px, .95fr) minmax(110px, 1fr) 64px; }
+  .xb .xs-acct-ro { padding: 7px 8px; }
+}

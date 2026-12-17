@@ -167,6 +167,9 @@ export interface ClaimInput {
   cashWalletId?: string | null;
   /** quantity and unit price of the line (both or neither): the database then computes the amount */
   quantity?: number | null; unitPrice?: number | null;
+  /** the account the line posts to (null: its category's account). Sent only when `withAccount` (migration 20261218120000): the database lets
+   *  accounting choose or change it and anyone else only send back the account the line already has. */
+  account?: string | null; withAccount?: boolean;
 }
 export async function saveClaim(i: ClaimInput): Promise<Claim> {
   const r = await supabase.rpc('expense_save', {
@@ -174,7 +177,8 @@ export async function saveClaim(i: ClaimInput): Promise<Claim> {
     p_vendor: i.vendor ?? null, p_vendor_tax_id: i.vendorTaxId ?? null, p_reference_no: i.referenceNo ?? null, p_notes: i.notes ?? null,
     p_sku: i.sku || null, p_bank_account: needsBank(i.paymentMethod) ? i.bankAccountId || null : null, p_cash_wallet: i.paymentMethod === 'cash' ? i.cashWalletId || null : null,
     // the 16-argument version only when there is a quantity: without one the 14-argument call works on every database version (and clears an old quantity)
-    ...(i.quantity != null && i.unitPrice != null ? { p_quantity: i.quantity, p_unit_price: i.unitPrice } : {}),
+    ...(i.withAccount ? { p_quantity: i.quantity ?? null, p_unit_price: i.quantity != null ? i.unitPrice ?? null : null, p_account: i.account || null }
+      : i.quantity != null && i.unitPrice != null ? { p_quantity: i.quantity, p_unit_price: i.unitPrice } : {}),
   });
   return must(r) as Claim;
 }
@@ -184,6 +188,11 @@ export async function claimQuantities(ids: string[]): Promise<Record<string, num
   const r = await supabase.from('expense_claims').select('id, quantity').in('id', ids);
   const rows = must(r) as { id: string; quantity: number | null }[];
   return Object.fromEntries(rows.map((x) => [x.id, x.quantity == null ? null : Number(x.quantity)]));
+}
+/** Whether this database keeps an account per expense line (migration 20261218120000). */
+export async function loadAccountSupport(): Promise<boolean> {
+  const r = await supabase.rpc('expense_line_account_enabled');
+  return !r.error && r.data === true;
 }
 /** Whether this database has line quantities yet (migration 20261201100000): reading the column fails when it does not exist. */
 export async function loadQtySupport(): Promise<boolean> {

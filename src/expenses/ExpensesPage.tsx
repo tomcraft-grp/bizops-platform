@@ -13,7 +13,7 @@ import { Badge, Banner, Button, Card, ErrText, PageHead, Tabs } from '../ui/kit'
 import { BrandMark } from '../ui/Brand';
 import { BRAND } from '../brand';
 import {
-  STATUS_META, canDo, dashboard, loadBanks, loadCashWallets, loadCategories, loadProducts, loadQtySupport, loadSettings, myRole, useT,
+  STATUS_META, canDo, dashboard, loadBanks, loadCashWallets, loadCategories, loadProducts, loadQtySupport, loadAccountSupport, loadSettings, myRole, useT,
   type BankOption, type CashOption, type Category, type Claim, type ExpenseCap, type ExpenseRole, type ProductOption, type Settings, type Status,
 } from './api';
 import { ExpenseCtx, useExpense } from './parts';
@@ -28,7 +28,7 @@ import { BankBooks } from '../finance/BankBooks';
 import { CashBooks } from '../finance/CashBooks';
 
 type Tab = 'new' | 'mine' | 'overview' | 'post' | 'banks' | 'reports' | 'settings';
-interface Boot { role: ExpenseRole | null; categories: Category[]; settings: Settings | null; products: ProductOption[]; banks: BankOption[]; cash: CashOption[]; qty: boolean }
+interface Boot { role: ExpenseRole | null; categories: Category[]; settings: Settings | null; products: ProductOption[]; banks: BankOption[]; cash: CashOption[]; qty: boolean; acct: boolean }
 
 export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalone' }) {
   const T = useT();
@@ -40,9 +40,9 @@ export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalon
   const load = useCallback(async () => {
     try {
       const role = await myRole();
-      if (!role) { setBoot({ role: null, categories: [], settings: null, products: [], banks: [], cash: [], qty: false }); return; }
-      const [categories, settings, products, banks, cash, qty] = await Promise.all([loadCategories(), loadSettings(), loadProducts(), loadBanks(), loadCashWallets(), loadQtySupport().catch(() => false)]);
-      setBoot({ role, categories, settings, products, banks, cash, qty }); setErr('');
+      if (!role) { setBoot({ role: null, categories: [], settings: null, products: [], banks: [], cash: [], qty: false, acct: false }); return; }
+      const [categories, settings, products, banks, cash, qty, acct] = await Promise.all([loadCategories(), loadSettings(), loadProducts(), loadBanks(), loadCashWallets(), loadQtySupport().catch(() => false), loadAccountSupport().catch(() => false)]);
+      setBoot({ role, categories, settings, products, banks, cash, qty, acct }); setErr('');
     } catch (e) { setErr((e as Error).message); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -56,7 +56,7 @@ export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalon
       role, userId: session?.user.id ?? '', settings: boot.settings, categories: boot.categories, catById: Object.fromEntries(boot.categories.map((c) => [c.id, c])),
       backoffice, reloadConfig: load, can: (cap: ExpenseCap) => canDo(role, cap),
       products: boot.products, productBySku: Object.fromEntries(boot.products.map((p) => [p.sku_code, p])), banks: boot.banks, bankById: Object.fromEntries(boot.banks.map((b) => [b.id, b])),
-      cashWallets: boot.cash, cashById: Object.fromEntries(boot.cash.map((w) => [w.id, w])), qtyOn: boot.qty,
+      cashWallets: boot.cash, cashById: Object.fromEntries(boot.cash.map((w) => [w.id, w])), qtyOn: boot.qty, acctOn: boot.acct,
     };
     return <ExpenseCtx.Provider value={value}><Workspace /></ExpenseCtx.Provider>;
   })();

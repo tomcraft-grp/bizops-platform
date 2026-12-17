@@ -26,6 +26,8 @@ export interface ExpenseCtxValue {
   cashWallets: CashOption[]; cashById: Record<string, CashOption>;
   /** the database has line quantities (quantity × unit price); false until migration 20261201100000 is applied */
   qtyOn?: boolean;
+  /** the database keeps an account per line (migration 20261218120000): the sheet offers header / by-line accounts */
+  acctOn?: boolean;
 }
 export const ExpenseCtx = createContext<ExpenseCtxValue | null>(null);
 export const useExpense = () => { const v = useContext(ExpenseCtx); if (!v) throw new Error('ExpenseCtx missing'); return v; };

@@ -6,10 +6,13 @@
 // bill header on each line, so approval, tax review and posting work exactly as before. Bills are put back together from what their lines
 // share. Unsaved lines are kept in this browser per person and day until they are saved, so changing the day, switching tabs or reloading
 // never loses them. Saving gives each new line its claim id at once: saving again updates that claim instead of creating a second one.
+// Accounts (migration 20261218120000): a bill takes one account for all its lines (header mode, the default: "category account" = as before)
+// or one per line (by-line mode); only accounting (accountant / admin) chooses them, and each line keeps its account in account_override.
+// F8 copies the line above the focused line into a new line (sheet.ts copyLineAbove).
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Copy, ExternalLink, FilePlus2, FileText, Lock, Package, Plus, Search, Trash2 } from 'lucide-react';
-import { toast, useLang } from '../domain/store';
-import { Badge, Button, Modal, useConfirm } from '../ui/kit';
+import { toast, useDB, useLang } from '../domain/store';
+import { Badge, Button, Modal, Seg, useConfirm } from '../ui/kit';
 import { cx, dayKey } from '../lib/util';
 import { useShopThumbs } from '../shop/thumbs';
 import { CLASS_META, METHOD_META, bankLabel, cancelClaim, catName, listClaims, needsBank, saveClaim, useT, type Claim, type PayMethod } from './api';
@@ -17,6 +20,7 @@ import { CatIcon, StatusBadge, useExpense } from './parts';
 import { ItemBox, type ItemOption } from './ItemBox';
 import { ExpenseForm } from './ExpenseForm';
 import {
+  billAccounts, copyLineAbove, lineAccount, setBillAccount, setBillMode, setStockCategories, takesAccount, type AcctMode,
   blankRow, copyBill, dayTotals, fillFromSuggestion, formatAmount, formatPrice, formatQty, groupBills, parsePrice, parseQty, qtyAmount, isBlank, isDirty, isEditable, lineFor, matchSuggestion, mergeDay, newBillKey, newRowTaxType, parseAmount, pastBills,
   rowFromClaim, setBillHeader, shiftDay, stashOf, suggestionsFrom, validateHeader, validateRow, vendorsFrom, withDefaults, type Bill, type BillHeader, type PastBill, type RowErrors, type SheetRow, type Suggestion,
 } from './sheet';
@@ -55,7 +59,16 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   const T = useT();
   const lang = useLang();
   const confirm = useConfirm();
-  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById, qtyOn } = useExpense();
+  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById, qtyOn, acctOn, backoffice, can } = useExpense();
+  const db = useDB();
+  // accounts: the chart of accounts is on this back-office device; only accounting chooses, everyone else sees what was chosen
+  const showAcct = !!acctOn && backoffice;
+  const canAcct = showAcct && can('post');
+  const accounts = useMemo(() => (showAcct ? db.accounts.filter((a) => a.posting && a.active && (a.type === 'expense' || a.fsLine === 'fixed_assets')).sort((a, b) => (a.code < b.code ? -1 : 1)) : []), [showAcct, db.accounts]);
+  const acctByCode = useMemo(() => Object.fromEntries(db.accounts.map((a) => [a.code, a])), [db.accounts]);
+  const acctName = (code: string) => { const a = acctByCode[code]; return a ? (lang === 'th' ? a.nameTh || a.name : a.name) : ''; };
+  const acctLabel = (code: string) => (code ? `${code}${acctName(code) ? ` · ${acctName(code)}` : ''}` : T('Category account', 'ตามหมวดหมู่'));
+  useMemo(() => setStockCategories(categories.filter((c) => c.treatment === 'inventory').map((c) => c.id)), [categories]);
   const today = dayKey(new Date());
   const [day, setDay] = useState(today);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -109,7 +122,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       const merged = mergeDay(rows, live, 'cash', defaultWallet);
       // rows already on screen keep their React key and their bill, so a background reload never remounts a row or splits a bill
       const keyOf = new Map(cur.filter((r) => r.id).map((r) => [r.id, r]));
-      const keep = merged.rows.map((r) => { const on = r.id ? keyOf.get(r.id) : undefined; return on ? { ...r, key: on.key, bill: on.bill } : r; });
+      const keep = merged.rows.map((r) => { const on = r.id ? keyOf.get(r.id) : undefined; return on ? { ...r, key: on.key, bill: on.bill, acctMode: on.acctMode } : r; });
       const lastCur = cur[cur.length - 1], lastNew = keep[keep.length - 1];
       if (lastCur && lastNew && lastCur.id === null && lastNew.id === null && isBlank(lastCur) && isBlank(lastNew) && !keep.some((r) => r.key === lastCur.key)) keep[keep.length - 1] = { ...lastNew, key: lastCur.key, bill: keep.some((r) => r !== lastNew && r.bill === lastCur.bill) || keep.length === 1 ? lastCur.bill : lastNew.bill };
       setSheet({ day: d, rows: keep });
@@ -254,6 +267,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       return null;
     }
     busyRef.current = true; setBusy('save');
+    const billByRow = new Map(groupBills(cur.rows).flatMap((b) => b.rows.map((r) => [r.key, b] as const)));
     const failed: Record<string, string> = {};
     let ok = 0;
     try {
@@ -261,14 +275,16 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
         try {
           const c = await saveClaim({
             id: r.id, expenseDate: cur.day, categoryId: r.categoryId, description: r.description.trim(), amount: parseAmount(r.amount)!,
-            taxType: r.id ? r.taxType : newRowTaxType(catById[r.categoryId], settings.vat_registered), paymentMethod: r.method,
+            taxType: r.id || r.taxCopied ? r.taxType : newRowTaxType(catById[r.categoryId], settings.vat_registered), paymentMethod: r.method,
             vendor: (r.vendor ?? '').trim(), vendorTaxId: (r.vendorTaxId ?? '').trim(), referenceNo: (r.referenceNo ?? '').trim(), notes: r.notes.trim(),
             sku: r.sku, bankAccountId: r.bankId, cashWalletId: r.walletId || null,
             ...(qtyOn && qtyAmount(r) !== null ? { quantity: parseQty(r.qty ?? ''), unitPrice: parsePrice(r.unitPrice ?? '') } : {}),
+            // accounting sends the line's account; anyone else sends back what the line already has (the database refuses anything else)
+            ...(acctOn ? { withAccount: true, account: canAcct ? lineAccount(r, billByRow.get(r.key) ?? { mode: 'line', account: '' }) : r.id ? r.saved?.account ?? '' : '' } : {}),
           });
           ok++;
           // the row keeps its place, key and bill; from now on it is that claim (a second save updates it)
-          const done = { ...rowFromClaim(c), key: r.key, bill: r.bill };
+          const done = { ...rowFromClaim(c), key: r.key, bill: r.bill, acctMode: r.acctMode };
           latest = latest.map((x) => (x.key === r.key ? done : x));
           setSheet((s) => (s && s.day === cur.day ? { ...s, rows: s.rows.map((x) => (x.key === r.key ? done : x)) } : s));
         } catch (e) { failed[r.key] = (e as Error).message; }
@@ -309,9 +325,50 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     } catch (e) { toast('error', (e as Error).message); } finally { busyRef.current = false; }
   };
 
+  /** Header mode → by line: every line starts with the bill's account. By line → header: when the lines use different accounts, ask first. */
+  const switchMode = async (b: Bill, m: AcctMode) => {
+    if (m === b.mode) return;
+    if (m === 'line') { setRows((rs) => setBillMode(rs, b.key, 'line', b.account)); return; }
+    const list = billAccounts(b);
+    if (list.length > 1) {
+      const x = await confirm({
+        title: T('Use one account for the whole bill?', 'ใช้บัญชีเดียวทั้งบิล?'),
+        body: T(`The lines of this bill use ${list.length} accounts (${list.map(acctLabel).join(', ')}). Every line will then use ${acctLabel(list[0])}. Nothing is saved until you press Save.`,
+          `รายการในบิลนี้ใช้ ${list.length} บัญชี (${list.map(acctLabel).join(', ')}) ถ้าเปลี่ยนเป็นทั้งบิล ทุกรายการจะใช้ ${acctLabel(list[0])} ยังไม่มีอะไรถูกบันทึกจนกว่าจะกดบันทึก`),
+        confirmLabel: T('Use one account', 'ใช้บัญชีเดียว'),
+      });
+      if (!x.ok) return;
+    }
+    setRows((rs) => setBillMode(rs, b.key, 'header', list[0] ?? b.account));
+  };
+  /** F8: copy the line above the focused line (only when the cursor is in a line of this sheet, never in a dialog). */
+  const copyAbove = (e: KeyboardEvent<HTMLDivElement>) => {
+    const el = (e.target as HTMLElement).closest?.('[data-rowkey]') as HTMLElement | null;
+    if (!el || !e.currentTarget.contains(el)) return;
+    e.preventDefault();
+    const cur = sheetRef.current;
+    if (busyRef.current || !cur || cur.day !== day) return;
+    const res = copyLineAbove(cur.rows, el.dataset.rowkey ?? '');
+    if ('error' in res) {
+      if (res.error === 'first') toast('info', T('There is no line above this one to copy.', 'ไม่มีรายการด้านบนให้คัดลอก'));
+      else if (res.error === 'locked') toast('info', T('This bill is posted: lines cannot be added to it.', 'บิลนี้ลงบัญชีแล้ว เพิ่มรายการไม่ได้'));
+      return;
+    }
+    focusNext.current = res.key;
+    setRows(() => res.rows);
+    toast('success', T('Expense line copied successfully.', 'คัดลอกรายการแล้ว'));
+  };
   const onKeys = (e: KeyboardEvent<HTMLDivElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
+    if (e.key === 'F8' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) copyAbove(e);
   };
+  const acctSelect = (value: string, onChange: (v: string) => void, label: string, testId: string, disabled = false) => (
+    <select className="select" value={value} disabled={disabled} aria-label={label} data-testid={testId} onChange={(ev) => onChange(ev.target.value)}>
+      <option value="">{T('Category account (default)', 'ตามหมวดหมู่ (ค่าเริ่มต้น)')}</option>
+      <optgroup label={T('Expense accounts', 'บัญชีค่าใช้จ่าย')}>{accounts.filter((a) => a.type === 'expense').map((a) => <option key={a.code} value={a.code}>{acctLabel(a.code)}</option>)}</optgroup>
+      {accounts.some((a) => a.type !== 'expense') && <optgroup label={T('Fixed assets', 'สินทรัพย์ถาวร')}>{accounts.filter((a) => a.type !== 'expense').map((a) => <option key={a.code} value={a.code}>{acctLabel(a.code)}</option>)}</optgroup>}
+      {value && !accounts.some((a) => a.code === value) && <option value={value}>{value} ({T('not in the chart of accounts', 'ไม่พบในผังบัญชี')})</option>}
+    </select>);
 
   // ---------------------------------------------------------------- view
   const isToday = day === today;
@@ -357,14 +414,14 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
         const h = b.header, he = errs[headerErrKey(b.key)] ?? {}, hEdit = !b.locked && busy === '';
         const live = { ...validateHeader(h), ...he };
         return (
-          <section key={b.key} className={cx('xb-bill', b.locked && 'locked', b.unsaved > 0 && 'dirty')} data-testid="xb-bill" aria-label={T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}>
+          <section key={b.key} className={cx('xb-bill', b.locked && 'locked', b.unsaved > 0 && 'dirty', showAcct && b.mode === 'line' && 'xb-a')} data-testid="xb-bill" data-acct-mode={showAcct ? b.mode : undefined} aria-label={T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}>
             <div className="xb-title">
               <b>{T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}</b>
               {h.vendor && <span className="muted">· {h.vendor}</span>}
               {b.locked && <Badge tone="info"><Lock size={11} aria-hidden />{' '}{T('Sent or posted: the header is locked', 'ส่งหรือลงบัญชีแล้ว: หัวบิลแก้ไม่ได้')}</Badge>}
               <span className="xb-sum">{T(`${b.count} item(s)`, `${b.count} รายการ`)} · <b data-testid="xb-total">฿{formatAmount(b.total)}</b></span>
             </div>
-            <div className="xb-head" role="group" aria-label={T(`Header of bill ${bi + 1}`, `หัวบิลที่ ${bi + 1}`)} data-testid="xb-head">
+            <div className={cx('xb-head', showAcct && 'has-acct')} role="group" aria-label={T(`Header of bill ${bi + 1}`, `หัวบิลที่ ${bi + 1}`)} data-testid="xb-head">
               <label className="xb-cell xb-vendor"><span>{T('Shop / payee', 'ร้านค้า / ผู้รับเงิน')}</span>
                 {hEdit ? <ItemBox value={h.vendor} options={vendorOptions} icon="receipt" invalid={!!live.vendor} maxLength={200} placeholder={T('Optional', 'ไม่บังคับ')}
                   label={T(`Shop or payee, bill ${bi + 1}`, `ร้านค้าหรือผู้รับเงิน บิลที่ ${bi + 1}`)} listLabel={T(`Shops paid before, bill ${bi + 1}`, `ร้านที่เคยจ่าย บิลที่ ${bi + 1}`)} onChange={(v) => setHeader(b, { vendor: v })} testId="xb-vendor" />
@@ -402,6 +459,15 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                   : <b className="xb-ro">{paidFrom(h) || '–'}</b>}
                 {he.bank && <span className="exp-err">{errText('bank', he.bank)}</span>}
               </label>
+              {showAcct && <div className="xb-cell xb-acct">
+                <span id={`xb-acct-${bi}`}>{T('Accounts', 'การลงบัญชี')}</span>
+                {canAcct && hEdit ? <Seg value={b.mode} onChange={(m) => void switchMode(b, m)} label={T(`Accounts, bill ${bi + 1}`, `การลงบัญชี บิลที่ ${bi + 1}`)}
+                  options={[{ v: 'header', label: T('Whole bill', 'ทั้งบิล') }, { v: 'line', label: T('By line', 'รายบรรทัด') }]} />
+                  : <b className="xb-ro" data-testid="xb-acct-mode">{b.mode === 'header' ? T('Whole bill', 'ทั้งบิล') : T('By line', 'รายบรรทัด')}</b>}
+                {b.mode === 'header' && (canAcct && hEdit
+                  ? acctSelect(b.account, (v) => setRows((rs) => setBillAccount(rs, b.key, v)), T(`Account of bill ${bi + 1}`, `บัญชีของบิลที่ ${bi + 1}`), 'xb-account')
+                  : <span className="xb-ro" data-testid="xb-account-ro">{acctLabel(b.account)}</span>)}
+              </div>}
             </div>
 
             <div className="xs-grid" role="table" aria-label={T(`Lines of bill ${bi + 1}`, `รายการของบิลที่ ${bi + 1}`)}>
@@ -410,6 +476,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                 <span role="columnheader" className="xs-code">{T('Code', 'รหัส')}</span>
                 <span role="columnheader">{T('Item (name or SKU)', 'รายการ (ชื่อหรือรหัสสินค้า)')}</span>
                 <span role="columnheader">{T('Category', 'หมวดหมู่')}</span>
+                {showAcct && b.mode === 'line' && <span role="columnheader">{T('Account', 'บัญชี')}</span>}
                 {qtyOn && <span role="columnheader" className="num">{T('Qty', 'จำนวน')}</span>}
                 {qtyOn && <span role="columnheader" className="num">{T('Unit price (฿)', 'ราคาต่อหน่วย')}</span>}
                 <span role="columnheader" className="num">{T('Amount (฿)', 'จำนวนเงิน (บาท)')}</span>
@@ -424,11 +491,12 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                 const n = parseAmount(r.amount);
                 const pic = r.sku ? thumbs[r.sku] : undefined;
                 if (!isEditable(r)) return (
-                  <div key={r.key} className="xs-row xs-locked" role="row" data-testid="xs-row">
+                  <div key={r.key} className="xs-row xs-locked" role="row" data-testid="xs-row" data-rowkey={r.key}>
                     <span className="xs-n" role="cell">{i + 1}</span>
                     <span role="cell" className="xs-code mono" title={r.sku ? T('Product from the catalogue', 'สินค้าจากรายการสินค้า') : undefined}>{r.sku ?? ''}</span>
                     <span role="cell" className="xs-item"><b className="xs-lt">{pic ? <span className="xs-ico pic" aria-hidden><img src={pic} alt="" width={24} height={24} /></span> : <span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>}{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
                     <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
+                    {showAcct && b.mode === 'line' && <span role="cell" className="xs-acct muted">{takesAccount(r) ? acctLabel(r.account ?? '') : T('Product category', 'ตามหมวดสินค้า')}</span>}
                     {qtyOn && <span role="cell" className="xs-qty num">{r.qty ? `${r.qty} ${unitOf(r.sku)}`.trim() : ''}</span>}
                     {qtyOn && <span role="cell" className="xs-price num">{r.unitPrice ? `฿${r.unitPrice}` : ''}</span>}
                     <span role="cell" className="xs-amt num"><b>{n !== null ? formatAmount(n) : r.amount}</b></span>
@@ -437,8 +505,8 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                   </div>);
                 return (
                   <Fragment key={r.key}>
-                    <div className={cx('xs-row', dirty && 'dirty', rowErr[r.key] && 'failed')} role="row" data-testid="xs-row">
-                      <span className="xs-n" role="cell" title={dirty ? T('Not saved yet', 'ยังไม่บันทึก') : undefined}>{dirty ? <i className="xs-dot" aria-label={T('Not saved yet', 'ยังไม่บันทึก')} /> : i + 1}</span>
+                    <div className={cx('xs-row', dirty && 'dirty', rowErr[r.key] && 'failed')} role="row" data-testid="xs-row" data-rowkey={r.key}>
+                      <span className="xs-n" role="cell" title={dirty ? T('Not saved yet', 'ยังไม่บันทึก') : undefined}>{dirty ? <i className="xs-dot" role="img" aria-label={T('Not saved yet', 'ยังไม่บันทึก')} /> : i + 1}</span>
                       <span role="cell" className="xs-code mono" title={r.sku ? T('Product from the catalogue', 'สินค้าจากรายการสินค้า') : undefined}>{r.sku ?? ''}</span>
                       <span role="cell" className="xs-item">
                         <ItemBox inputRef={(el) => { itemRefs.current[r.key] = el; }} value={r.description} options={options} icon={catById[r.categoryId]?.icon} img={pic} invalid={!!e.description} readOnly={!edit}
@@ -448,13 +516,18 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                       </span>
                       <span role="cell" className="xs-cat">
                         <select className={cx('select', e.category && 'bad')} value={r.categoryId} disabled={!edit} aria-label={T(`Category, row ${i + 1}`, `หมวดหมู่ แถว ${i + 1}`)} aria-invalid={!!e.category}
-                          onChange={(ev) => { patch(r.key, { categoryId: ev.target.value, auto: false }); clearErr(r.key, 'category'); }}>
+                          onChange={(ev) => { const categoryId = ev.target.value; patch(r.key, (x) => ({ ...x, categoryId, auto: false, taxCopied: false, account: !takesAccount({ categoryId }) ? '' : b.mode === 'header' ? b.account : x.account })); clearErr(r.key, 'category'); }}>
                           <option value="">{T('Category…', 'เลือกหมวด…')}</option>
                           {active.map((c) => <option key={c.id} value={c.id}>{catName(lang, c)}</option>)}
                           {r.categoryId && !catById[r.categoryId]?.active && <option value={r.categoryId}>{catName(lang, catById[r.categoryId] ?? r.base?.category)} ({T('closed', 'ปิดใช้')})</option>}
                         </select>
                         {e.category && <span className="exp-err">{errText('category', e.category)}</span>}
                       </span>
+                      {showAcct && b.mode === 'line' && <span role="cell" className="xs-acct">
+                        {!takesAccount(r) ? <span className="muted xs-acct-ro">{T('Product category', 'ตามหมวดสินค้า')}</span>
+                          : canAcct ? acctSelect(r.account ?? '', (v) => patch(r.key, { account: v, acctMode: 'line' }), T(`Account, row ${i + 1}`, `บัญชี แถว ${i + 1}`), 'xs-account', !edit)
+                          : <span className="muted xs-acct-ro">{acctLabel(r.account ?? '')}</span>}
+                      </span>}
                       {qtyOn && <span role="cell" className="xs-qty">
                         <span className="xs-unit">
                           <input className={cx('input num', e.qty && 'bad')} inputMode="decimal" autoComplete="off" placeholder="–" readOnly={!edit} aria-label={T(`Quantity, row ${i + 1}`, `จำนวน แถว ${i + 1}`)} aria-invalid={!!e.qty}
@@ -492,7 +565,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                   </Fragment>);
               })}
             </div>
-            {!b.locked && <div className="xb-foot"><Button size="sm" onClick={() => addLine(b)} data-testid="xb-add-line"><Plus size={14} />{' '}{T('Add a line to this bill', 'เพิ่มรายการในบิลนี้')}</Button></div>}
+            {!b.locked && <div className="xb-foot"><Button size="sm" onClick={() => addLine(b)} data-testid="xb-add-line"><Plus size={14} />{' '}{T('Add a line to this bill', 'เพิ่มรายการในบิลนี้')}</Button><span className="muted xb-f8"><kbd>F8</kbd> {T('copies the line above', 'คัดลอกรายการด้านบน')}</span></div>}
           </section>);
       })}
 
@@ -512,7 +585,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
         </div>)}
 
       <div className="xs-foot muted">
-        <span className="xs-keys">{T('One bill per receipt: the header (shop, receipt no., how it was paid) is shared by its lines · Enter in Amount or Notes goes to the next line · Ctrl+S saves · Saved lines are drafts until they are posted.', 'หนึ่งบิลต่อหนึ่งใบเสร็จ: หัวบิล (ร้าน เลขที่ใบเสร็จ วิธีจ่าย) ใช้ร่วมกันทุกรายการในบิล · กด Enter ที่ช่องจำนวนเงินหรือหมายเหตุเพื่อไปรายการถัดไป · Ctrl+S บันทึก · รายการที่บันทึกเป็นแบบร่างจนกว่าจะลงบัญชี')}</span>
+        <span className="xs-keys">{T('One bill per receipt: the header (shop, receipt no., how it was paid) is shared by its lines · Enter in Amount or Notes goes to the next line · F8 copies the line above · Ctrl+S saves · Saved lines are drafts until they are posted.', 'หนึ่งบิลต่อหนึ่งใบเสร็จ: หัวบิล (ร้าน เลขที่ใบเสร็จ วิธีจ่าย) ใช้ร่วมกันทุกรายการในบิล · กด Enter ที่ช่องจำนวนเงินหรือหมายเหตุเพื่อไปรายการถัดไป · F8 คัดลอกรายการด้านบน · Ctrl+S บันทึก · รายการที่บันทึกเป็นแบบร่างจนกว่าจะลงบัญชี')}</span>
         <button type="button" className="exp-more" onClick={() => setFull(true)}><FileText size={15} />{' '}{T('Detailed entry (receipt photo, VAT, vendor)', 'บันทึกแบบละเอียด (ถ่ายใบเสร็จ, VAT, ร้านค้า)')}</button>
       </div>
       {full && <Modal title={T('New expense (detailed)', 'บันทึกรายจ่ายแบบละเอียด')} size="lg" onClose={() => setFull(false)}>
