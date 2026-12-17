@@ -995,6 +995,47 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
   tr { break-inside: avoid; }
 }
 
+/* ---------- DIME PORT (src/dimeport): a personal stock portfolio */
+.dp-tabs { display: flex; gap: 4px; overflow-x: auto; margin: -4px 0 14px; padding-bottom: 2px; border-bottom: 1px solid var(--border); scrollbar-width: thin; }
+.dp-tab { padding: 8px 12px; border-radius: 8px 8px 0 0; color: var(--text-2); font-weight: 600; font-size: 13.5px; white-space: nowrap; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.dp-tab:hover { color: var(--text); background: var(--surface-2); }
+.dp-tab.on { color: var(--brand-text); border-bottom-color: var(--brand); }
+.dp-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.dp-refresh-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px; }
+.dp-refresh-bar .btn.lg { letter-spacing: .02em; font-weight: 700; }
+.dp-kpis .val { font-variant-numeric: tabular-nums; }
+.dp-preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.dp-preview b { font-size: 16px; }
+.dp-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 18px; }
+.dp-stat .lbl { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: none; }
+.dp-stat .v { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.dp-stat .sub { font-size: 12px; margin-top: 2px; }
+.dp-void { text-decoration: line-through; color: var(--muted); }
+.dp-back { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-weight: 600; font-size: 13px; margin-bottom: 6px; text-decoration: none; }
+.dp-back:hover { text-decoration: underline; }
+.dp-bars { display: flex; flex-direction: column; gap: 8px; }
+.dp-bar { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; }
+.dp-bar .lbl { font-weight: 650; }
+.dp-bar .track { position: relative; height: 12px; border-radius: 6px; background: var(--surface-2); }
+.dp-bar .track::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--axis); }
+.dp-bar .track i { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+.dp-bar .track i.pos { background: var(--good); } .dp-bar .track i.neg { background: var(--crit); }
+.dp-method { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); font-size: 13.5px; }
+.dp-refresh td { vertical-align: middle; }
+.dp-refresh .input { max-width: 150px; }
+@media (max-width: 720px) {
+  .dp-refresh-bar .btn.lg { width: 100%; justify-content: center; }
+  .dp-bar { grid-template-columns: 52px minmax(0, 1fr) auto; }
+}
+.dp-pairs { display: flex; flex-direction: column; gap: 12px; }
+.dp-pair { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; }
+.dp-pair .lbl { font-weight: 650; }
+.dp-pair .bars { display: flex; flex-direction: column; gap: 4px; }
+.dp-pair .bar { display: flex; align-items: center; gap: 8px; }
+.dp-pair .bar i { display: block; height: 10px; border-radius: 5px; min-width: 2px; }
+.dp-pair .bar i.a, .dp-key.a { background: var(--s4); } .dp-pair .bar i.b, .dp-key.b { background: var(--s1); } .dp-pair .bar i.b.neg { background: var(--crit); }
+.dp-pair .bar .num { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.dp-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
 /* expense bills: accounts per bill or per line (migration 20261218120000). The header gets a sixth cell; a by-line bill (.xb-a) gets an
    Account column after the category. F8 hint next to "Add a line". */
 .xb-head.has-acct { grid-template-columns: minmax(190px, 1.4fr) repeat(3, minmax(130px, 1fr)) minmax(170px, 1.2fr) minmax(210px, 1.3fr); }

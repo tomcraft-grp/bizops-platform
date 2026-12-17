@@ -21,12 +21,14 @@ test('groups in order, one subject each: money pages together, preparing apart f
   await expect(nav(page).getByTestId('nav-group').first()).toBeVisible();
   const titles = await nav(page).getByTestId('nav-group').allInnerTexts();
   expect(titles.map((s) => s.trim().toLowerCase())).toEqual(
-    ['Overview', 'Sales & orders', 'Prepare & hand over', 'Customers & marketing', 'Products & stock', 'Money', 'Reports & analysis', 'Settings & system', 'Testing & preview'].map((s) => s.toLowerCase()));
+    ['Overview', 'Sales & orders', 'Prepare & hand over', 'Customers & marketing', 'Products & stock', 'Money', 'Reports & analysis', 'DIME PORT', 'Settings & system', 'Testing & preview'].map((s) => s.toLowerCase()));
   const links = async (title: string) => (await group(page, title).getByRole('link').allInnerTexts()).map((s) => s.trim());
   expect(await links('Money')).toEqual(['Payment review', 'Receivables', 'Payments & wallet', 'Daily expenses', 'Accounting']);
   expect(await links('Customers & marketing')).toEqual(['Customers', 'Members', 'Loyalty & rewards', 'Get Reward', 'Promotions', 'Events', 'Customer app design']);
   expect(await links('Prepare & hand over')).toEqual(['Preorders', 'Pickup prep', 'Goods deposits', 'Kitchen display', 'Printing']);
   expect(await links('Reports & analysis')).toEqual(['Reports', 'Profit engine', 'Activity log']);
+  // the Super Admin's own stock portfolio (2026-12-18): its own group, for a Super Admin only (dime-port.spec.ts checks an ADMIN does not see it)
+  expect(await links('DIME PORT')).toEqual(['Portfolio overview', 'My stocks', 'Investment transactions', 'Dividend records', 'Portfolio analytics', 'DIME PORT settings']);
 });
 
 test('a group folds and stays folded after a reload; opening one of its pages unfolds it', async ({ page }) => {

@@ -45,7 +45,7 @@ function useFeedbackUnread(enabled: boolean): { n: number; check: () => void } {
   return { n, check };
 }
 
-interface NavItem { to: string; label: string; icon: ReactNode; perm: string; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low' | 'members'; hint?: string }
+interface NavItem { to: string; label: string; icon: ReactNode; perm: string; /** only for this real role */ role?: 'SUPER_ADMIN'; /** active only on exactly this address */ end?: boolean; badge?: 'orders' | 'slips' | 'prints' | 'sync' | 'low' | 'members'; hint?: string }
 /**
  * The side menu, one subject per group (owner 2026-12-09: "เป็นหมวดหมู่เดียวกัน ไม่กระจัดกระจาย"): selling → getting it ready → the customers →
  * the goods → the money → reports → settings → test screens. Money pages no longer sit under Customers, and fulfilment no longer under selling.
@@ -92,6 +92,15 @@ const NAV: { title: string; items: NavItem[] }[] = [
     { to: '/reports', label: 'Reports', icon: <FileText />, perm: 'reports:view' },
     { to: '/profit', label: 'Profit engine', icon: <LineChart />, perm: 'profit:view' },
     { to: '/activity', label: 'Activity log', icon: <History />, perm: 'team:view' },
+  ] },
+  // DIME PORT (owner 2026-12-18): the Super Admin's own stock portfolio, apart from the business, so its own group
+  { title: 'DIME PORT', items: [
+    { to: '/dime-port', label: 'Portfolio overview', icon: <LineChart />, perm: 'settings:view', role: 'SUPER_ADMIN', end: true },
+    { to: '/dime-port/stocks', label: 'My stocks', icon: <Layers />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/transactions', label: 'Investment transactions', icon: <ClipboardList />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/dividends', label: 'Dividend records', icon: <Gift />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/analytics', label: 'Portfolio analytics', icon: <Activity />, perm: 'settings:view', role: 'SUPER_ADMIN' },
+    { to: '/dime-port/settings', label: 'DIME PORT settings', icon: <Settings />, perm: 'settings:view', role: 'SUPER_ADMIN' },
   ] },
   { title: 'Settings & system', items: [
     { to: '/settings', label: 'Settings', icon: <Settings />, perm: 'settings:view' },
@@ -168,7 +177,7 @@ export function Shell() {
         <div className="brand"><BrandMark /><div>{BRAND.shortName}<small>{t(lang, 'Platform')}</small></div></div>
         <nav className="nav">
           {NAV.map((g) => {
-            const items = g.items.filter((i) => !i.perm || hasPerm(perms, i.perm));
+            const items = g.items.filter((i) => (!i.perm || hasPerm(perms, i.perm)) && (!i.role || profile?.role === i.role));
             if (!items.length) return null;
             // folding only in the full menu: the icon-only menu has no titles to unfold with
             const open = ui.collapsed || !folded.includes(g.title);
@@ -179,7 +188,7 @@ export function Shell() {
                   <span>{t(lang, g.title)}</span>{waiting && <><i className="nav-dot" aria-hidden /><span className="sr-only">{t(lang, 'Something is waiting')}</span></>}<ChevronDown size={13} aria-hidden />
                 </button>
                 {open && items.map((i) => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => cx(isActive && 'active')} title={t(lang, i.hint ?? i.label)}>
+                  <NavLink key={i.to} to={i.to} end={i.to === '/' || i.end} className={({ isActive }) => cx(isActive && 'active')} title={t(lang, i.hint ?? i.label)}>
                     {i.icon}<span>{t(lang, i.label)}</span>{i.badge && badges[i.badge] > 0 && <b className="badge-dot">{badges[i.badge] > 99 ? '99+' : badges[i.badge]}</b>}
                   </NavLink>
                 ))}
@@ -287,19 +296,20 @@ function SearchPalette({ onClose, go }: { onClose: () => void; go: (p: string) =
   const db = useDB();
   const lang = useLang();
   const perms = userPerms(db, currentUser(db));
+  const { profile } = useAuth();
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
     const out: { k: string; icon: ReactNode; title: string; sub: string; to: string }[] = [];
-    for (const g of NAV) for (const i of g.items) if ((!i.perm || hasPerm(perms, i.perm)) && (!s || i.label.toLowerCase().includes(s))) out.push({ k: 'p' + i.to, icon: i.icon, title: i.label, sub: 'Go to page', to: i.to });
+    for (const g of NAV) for (const i of g.items) if ((!i.perm || hasPerm(perms, i.perm)) && (!i.role || profile?.role === i.role) && (!s || i.label.toLowerCase().includes(s))) out.push({ k: 'p' + i.to, icon: i.icon, title: i.label, sub: 'Go to page', to: i.to });
     if (s.length >= 2) {
       if (hasPerm(perms, 'catalog:view')) for (const p of db.products) if ((p.name + p.sku + (p.barcode ?? '')).toLowerCase().includes(s)) { out.push({ k: 'pr' + p.id, icon: <Package />, title: p.name, sub: `Product · ${p.sku}`, to: `/products?p=${p.id}` }); if (out.length > 30) break; }
       if (hasPerm(perms, 'customers:view')) for (const c of db.customers) if ((c.name + c.phone + c.code).toLowerCase().includes(s)) out.push({ k: 'c' + c.id, icon: <CircleUser />, title: c.name, sub: `Customer · ${c.code} · ${c.phone}`, to: `/customers?c=${c.id}` });
       if (hasPerm(perms, 'orders:view')) for (const o of db.orders.slice().reverse()) { if ((o.no + (o.externalId ?? '')).toLowerCase().includes(s)) { out.push({ k: 'o' + o.id, icon: <ShoppingBag />, title: o.no + (o.externalId ? ` · ${o.externalId}` : ''), sub: `Order · ${CHANNELS[o.channel].short} · ${money(o.total)}`, to: `/orders?o=${o.id}` }); if (out.length > 40) break; } }
     }
     return out.slice(0, 14);
-  }, [q, db, perms]);
+  }, [q, db, perms, profile]);
   useEffect(() => setIdx(0), [q]);
   return (
     <Modal title="Search" onClose={onClose} size="lg">
