@@ -8,6 +8,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { lineClient } from '../_shared/line.ts';
 import { handleDispatch, type OutboxRow } from './handler.ts';
+import { jwtAal } from '../_shared/aal.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -34,7 +35,7 @@ Deno.serve(async (req) => {
       const { data, error } = await admin.auth.getUser(jwt);
       if (error || !data.user) return false;
       const { data: p } = await admin.from('profiles').select('role, status').eq('id', data.user.id).maybeSingle();
-      return p?.role === 'SUPER_ADMIN' && p?.status === 'active';
+      return p?.role === 'SUPER_ADMIN' && p?.status === 'active' && jwtAal(jwt) === 'aal2';   // two-step sign-in passed (docs/mfa.md)
     },
     secrets: () => [c.access_token, c.dispatch_secret, c.channel_secret, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')],
   });
