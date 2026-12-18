@@ -5,7 +5,7 @@
 // It runs in two places: inside the back office (/expenses, where the device ledger lives, so its reports work) and as a light
 // phone-friendly page (/my-expenses) for people who are not back-office staff. Approving & posting works in both: it is a database step.
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { Languages, LogOut, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { setLang, useLang } from '../domain/store';
@@ -35,6 +35,8 @@ export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalon
   const lang = useLang();
   const { session, signOut } = useAuth();
   const backoffice = mode === 'backoffice';
+  const [params] = useSearchParams();
+  const oldBanksLink = params.get('tab') === 'banks';
   const [boot, setBoot] = useState<Boot | null>(null);
   const [err, setErr] = useState('');
   const load = useCallback(async () => {
@@ -61,6 +63,7 @@ export default function ExpensesPage({ mode }: { mode: 'backoffice' | 'standalon
     return <ExpenseCtx.Provider value={value}><Workspace /></ExpenseCtx.Provider>;
   })();
 
+  if (backoffice && oldBanksLink) return <Navigate to="/payments?tab=banks" replace />;   // an old link (Reports hub, bookmarks): the books are in Financial accounts
   if (backoffice) return <><PageHead title="Daily expenses" desc={T('Record daily expenses: pick a day, type one row per expense (or pick a product), save. An authorised person reviews them and approves & posts them to accounting in one step; bank transfers move the bank balance at that moment.', 'บันทึกรายจ่ายประจำวัน: เลือกวัน พิมพ์รายจ่ายทีละแถว (หรือเลือกสินค้า) แล้วกดบันทึก ผู้มีสิทธิ์ตรวจแล้ว “อนุมัติและลงบัญชี” ในขั้นตอนเดียว รายการโอนเงินจะตัดยอดบัญชีธนาคารทันทีที่ลงบัญชี')} />{body}</>;
   return (
     <div className="exp-standalone">
@@ -83,7 +86,7 @@ function Workspace() {
   // a link may open one tab (Reports → All reports: ?tab=reports or ?tab=banks); only a tab this person has, else the usual first tab
   const [sp] = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => {
-    const allowed: Tab[] = ['new', 'mine', 'overview', ...(canPost ? ['post', 'banks'] as Tab[] : []), ...(can('post') && backoffice ? ['reports' as Tab] : []), ...(can('config') || can('manage_roles') ? ['settings' as Tab] : [])];
+    const allowed: Tab[] = ['new', 'mine', 'overview', ...(canPost ? ['post'] as Tab[] : []), ...(canPost && !backoffice ? ['banks'] as Tab[] : []), ...(can('post') && backoffice ? ['reports' as Tab] : []), ...(can('config') || can('manage_roles') ? ['settings' as Tab] : [])];
     const want = sp.get('tab') as Tab | null;
     return want && allowed.includes(want) ? want : canPost ? 'post' : 'new';
   });
@@ -99,7 +102,9 @@ function Workspace() {
 
   const tabs = [
     { v: 'new' as Tab, label: T('Record expenses', 'บันทึกรายจ่าย') }, { v: 'mine' as Tab, label: T('My expenses', 'รายจ่ายของฉัน') }, { v: 'overview' as Tab, label: T('Overview', 'ภาพรวม') },
-    ...(canPost ? [{ v: 'post' as Tab, label: T('Approve & post', 'อนุมัติและลงบัญชี'), count: open || '' }, { v: 'banks' as Tab, label: T('Bank & cash', 'ธนาคารและเงินสด') }] : []),
+    ...(canPost ? [{ v: 'post' as Tab, label: T('Approve & post', 'อนุมัติและลงบัญชี'), count: open || '' }] : []),
+    // back office: the books are in Payments & wallet → Financial accounts (one place); the standalone expenses app has no other way in
+    ...(canPost && !backoffice ? [{ v: 'banks' as Tab, label: T('Bank & cash', 'ธนาคารและเงินสด') }] : []),
     ...(can('post') && backoffice ? [{ v: 'reports' as Tab, label: T('Reports', 'รายงาน') }] : []),
     ...(can('config') || can('manage_roles') ? [{ v: 'settings' as Tab, label: T('Settings', 'ตั้งค่า') }] : []),
   ];
@@ -113,7 +118,7 @@ function Workspace() {
       {tab === 'mine' && <Card flush title={T('My expenses', 'รายจ่ายของฉัน')}><ClaimList filters={{ employee: userId }} refreshKey={tick} onOpen={openClaim} empty={<div className="card-b muted">{T('You have not recorded any expenses yet. Use “Record expenses”.', 'คุณยังไม่ได้บันทึกรายจ่าย กดแท็บ “บันทึกรายจ่าย”')}</div>} /></Card>}
       {tab === 'overview' && <Dashboard onOpen={openClaim} refreshKey={tick} />}
       {tab === 'post' && canPost && <PostQueue refreshKey={tick} onOpen={setOpenId} onChanged={refresh} />}
-      {tab === 'banks' && canPost && <div className="col gap-20"><BankBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} /><CashBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} /></div>}
+      {tab === 'banks' && canPost && !backoffice && <div className="col gap-20"><BankBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} /><CashBooks refreshKey={tick} canManage={role === 'admin'} onOpenExpense={setOpenId} /></div>}
       {tab === 'reports' && can('post') && backoffice && <Reports />}
       {tab === 'settings' && <SettingsPanel />}
       {openId && <ClaimDrawer id={openId} onClose={() => setOpenId(null)} onChanged={refresh} />}

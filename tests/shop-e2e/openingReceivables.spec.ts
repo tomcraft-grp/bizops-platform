@@ -76,7 +76,7 @@ async function boot(page: Page, lang: 'th' | 'en' = 'th') {
   await page.addInitScript((l) => { try { localStorage.setItem('bizops.lang', l); localStorage.removeItem('ar.receiveAccount.v1'); } catch { /* ignore */ } }, lang);
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/#/receivables?tab=opening');
-  return { ar, errors };
+  return { ar, errors, shop };
 }
 
 test('the button says รับเงิน; cash needs one of the two cash accounts, which is sent with the payment and shown on the receipt', async ({ page }) => {
@@ -166,5 +166,20 @@ test('Accounting → Expenses has no "Add expense": it points to Daily expenses'
   await page.goto('/#/accounting?tab=expenses');
   await expect(page.getByRole('link', { name: 'Open Daily expenses' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Add expense/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('bank & cash books and the shop QR have one page: old links open Financial accounts, Payment review has no Payment account tab', async ({ page }) => {
+  const { errors, shop } = await boot(page, 'en');
+  shop.w.role = 'manager';
+  for (const old of ['/#/expenses?tab=banks', '/#/accounting?tab=cash']) {
+    await page.goto(old);
+    await expect(page).toHaveURL(/#\/payments\?tab=banks/);
+  }
+  await page.goto('/#/accounting');
+  await expect(page.getByRole('tab', { name: /^Cash & bank$/ })).toHaveCount(0);
+  await page.goto('/#/payment-review');
+  await expect(page.getByRole('tab', { name: /Slips to check/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Payment account/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -16,7 +16,7 @@ import { decodeQrFromImage } from '../finance/qrImage';
 import { dateFmt, dateTimeFmt, money } from '../lib/util';
 import { DateInput } from '../ui/DateInput';
 
-type Tab = 'slips' | 'review' | 'invoices' | 'account' | 'access';
+type Tab = 'slips' | 'review' | 'invoices' | 'access';
 const ROLE_LABEL: Record<FinanceRole, string> = { viewer: 'Viewer', clerk: 'Clerk', verifier: 'Verifier', manager: 'Manager' };
 
 export default function Finance() {
@@ -55,7 +55,7 @@ export default function Finance() {
       <Card flush>
         <Tabs value={tab} onChange={setTab} tabs={[
           { v: 'slips', label: 'Slips to check', count: counts.slips || '' }, { v: 'review', label: 'Overpayments', count: counts.review || '' },
-          { v: 'invoices', label: 'Invoices' }, { v: 'account', label: 'Payment account' },
+          { v: 'invoices', label: 'Invoices' },
           ...(canFinance(role, 'manage') ? [{ v: 'access' as const, label: 'Access' }] : []),
         ]} />
         <div style={{ padding: 14 }}>
@@ -63,7 +63,6 @@ export default function Finance() {
           {tab === 'slips' && <SlipReview role={role} onChanged={refreshCounts} initialOpenId={linkedEvidence} />}
           {tab === 'review' && <OverpaymentQueue role={role} onChanged={refreshCounts} />}
           {tab === 'invoices' && <Invoices role={role} onChanged={refreshCounts} />}
-          {tab === 'account' && <AccountPanel role={role} />}
           {tab === 'access' && canFinance(role, 'manage') && <AccessPanel />}
         </div>
       </Card>

@@ -909,6 +909,7 @@ test.describe('accounts per bill or per line, and F8', () => {
   test('Test 1, header mode: one account for the bill, saved on every line, still there after a reload', async ({ page }) => {
     const fx = acctFx();
     await bootBack(page, fx);
+    await expect(page.getByRole('tab', { name: /^(Bank & cash|ธนาคารและเงินสด)$/ })).toHaveCount(0);   // the books are in Financial accounts only
     await expect(modeTab(page, 'header')).toHaveAttribute('aria-selected', 'true');
     await expect(billAcct(page)).toHaveValue('');                                  // default: each line's category account, as before
     await billAcct(page).selectOption('6200');

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Check, Lock, Plus, Settings2, Trash2, Unlock, X } from 'lucide-react';
 import { useDB, useLang } from '../domain/store';
 import { balancesBetween, closePeriod, natBal, reopenPeriod, reverseJournal, sumAccounts, isControl, isFs, roleLabel } from '../domain/accounting';
@@ -31,6 +31,7 @@ export default function Accounting() {
   const [draft, setDraft] = useState<string | 'new' | null>(null);
   const pending = db.journalDrafts.filter((x) => x.status === 'submitted').length + db.mappingChanges.filter((x) => x.status === 'pending').length + db.openingSets.filter((x) => x.status === 'reviewed').length;
   const diffs = reconciliationMatrix(db).filter((r) => r.status === 'diff').length;
+  if (want === 'cash') return <Navigate to="/payments?tab=banks" replace />;   // the bank and cash books are checked against the statement in Financial accounts
   return (
     <>
       <PageHead title="Accounting" desc="Double-entry ledger posted through the approved account mapping. Mistakes are fixed with reversal entries — nothing is silently overwritten; manual journals need a second person's approval."
@@ -46,7 +47,7 @@ export default function Accounting() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { v: 'journal', label: 'Journal' }, { v: 'approvals', label: 'Approvals', count: pending || '' }, { v: 'tb', label: 'Trial balance' }, { v: 'pl', label: 'Profit & loss' }, { v: 'bs', label: 'Balance sheet' }, { v: 'gl', label: 'General ledger' },
         { v: 'cashflow', label: 'Cash flow' }, { v: 'vat', label: 'VAT' }, { v: 'settle', label: 'Settlements' }, { v: 'inv', label: 'Inventory & COGS' }, { v: 'expenses', label: 'Expenses' }, { v: 'exp-an', label: 'Expense analysis' },
-        { v: 'cash', label: 'Cash & bank' }, { v: 'movements', label: 'Transfers, loans & owner' }, { v: 'recon', label: 'Reconciliation', count: diffs || '' }, { v: 'periods', label: 'Periods' },
+        { v: 'movements', label: 'Transfers, loans & owner' }, { v: 'recon', label: 'Reconciliation', count: diffs || '' }, { v: 'periods', label: 'Periods' },
       ]} />
       {tab === 'journal' && <JournalList />}
       {tab === 'approvals' && <Approvals onEdit={(id) => setDraft(id)} />}
@@ -60,7 +61,6 @@ export default function Accounting() {
       {tab === 'inv' && <InventoryCogs />}
       {tab === 'expenses' && <Expenses />}
       {tab === 'exp-an' && <ExpenseAnalysis />}
-      {tab === 'cash' && <Cash />}
       {tab === 'movements' && <Movements />}
       {tab === 'recon' && <Recon />}
       {tab === 'periods' && <Periods />}
@@ -183,32 +183,6 @@ function Expenses() {
         cols={[{ key: 'd', header: 'Date', render: (e) => dateFmt(e.date) }, { key: 'v', header: 'Vendor', render: (e) => <><b>{e.vendor}</b><div className="sub">{e.note}</div></> }, { key: 'a', header: 'Category', render: (e) => db.accounts.find((a) => a.code === e.account)?.name }, { key: 'b', header: 'Branch', hideSm: true, render: (e) => (e.branchId ? db.branches.find((b) => b.id === e.branchId)?.code : '–') }, { key: 'p', header: 'Paid from', render: (e) => <Badge>{e.paidFrom}</Badge> }, { key: 'm', header: 'Amount', num: true, render: (e) => <>{money(e.amount)}{e.vat > 0 && <div className="sub"><Tx>VAT</Tx>{' '}{money(e.vat)}</div>}</> }]} />
     </Card>
     </>
-  );
-}
-
-function Cash() {
-  const lang = useLang();
-  const db = useDB();
-  const run = useRun();
-  const cashAccts = db.accounts.filter((a) => a.fsLine === 'cash' && a.posting);
-  const [acct, setAcct] = useState(cashAccts[1]?.code ?? cashAccts[0]?.code);
-  const [stmt, setStmt] = useState<number>(0);
-  const lines = useMemo(() => { const out: { j: Journal; i: number; dr: number; cr: number; key: string }[] = []; for (const j of db.journals) j.lines.forEach((l, i) => { if (l.account === acct) out.push({ j, i, dr: l.debit, cr: l.credit, key: `${j.id}:${i}` }); }); return out.reverse(); }, [db.journals, acct]);
-  const glBal = r2(lines.reduce((s, l) => s + l.dr - l.cr, 0));
-  const unrec = lines.filter((l) => !db.reconciled[l.key]);
-  const recBal = r2(lines.filter((l) => db.reconciled[l.key]).reduce((s, l) => s + l.dr - l.cr, 0));
-  return (
-    <div className="col gap-16">
-      <div className="grid g3">
-        <Kpi label="Ledger balance" value={money(glBal)} sub={db.accounts.find((a) => a.code === acct)?.name} />
-        <Kpi label="Reconciled to statement" value={money(recBal)} sub={<Tx vars={{ n: lines.length - unrec.length }}>{'{n} lines ticked'}</Tx>} />
-        <Kpi label="Unreconciled lines" value={unrec.length} sub={money(r2(unrec.reduce((s, l) => s + l.dr - l.cr, 0)))} />
-      </div>
-      <Card flush title="Reconcile" sub="Tick lines that appear on the bank statement. Automated bank feeds are out of scope for this release." actions={<><Select sm style={{ width: 'auto' }} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label={tl(lang, 'Account')}>{cashAccts.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</Select><span className="muted"><Tx>Statement balance</Tx></span><NumInput style={{ width: 130 }} aria-label={tl(lang, 'Statement balance')} value={stmt || ''} onChange={(n) => setStmt(n || 0)} />{stmt ? <Badge tone={Math.abs(stmt - recBal) < 0.01 ? 'good' : 'warn'}><Tx>diff</Tx>{' '}{money(r2(stmt - recBal))}</Badge> : null}</>}>
-        <DataTable rows={lines} rowKey={(l) => l.key} pageSize={14}
-          cols={[{ key: 'c', header: '✓', width: 40, render: (l) => <input type="checkbox" checked={!!db.reconciled[l.key]} onChange={(e) => run((d) => { if (e.target.checked) d.reconciled[l.key] = true; else delete d.reconciled[l.key]; })} aria-label={`Reconciled: ${l.j.memo}`} /> }, { key: 'd', header: 'Date', render: (l) => dateTimeFmt(l.j.date) }, { key: 'm', header: 'Memo', render: (l) => l.j.memo }, { key: 'in', header: 'In', num: true, render: (l) => (l.dr ? money(l.dr) : '') }, { key: 'out', header: 'Out', num: true, render: (l) => (l.cr ? money(l.cr) : '') }]} />
-      </Card>
-    </div>
   );
 }
 

@@ -199,9 +199,9 @@ function ChooseKind({ L, onPick, onClose }: { L: L; onPick: (k: 'bank' | 'qr' | 
   );
 }
 
-function QrAdd({ role, L, onClose }: { role: FinanceRole; L: L; onClose: () => void }) {
+function QrAdd({ role, L, onClose, edit = false }: { role: FinanceRole; L: L; onClose: () => void; edit?: boolean }) {
   return (
-    <Modal title={L('Add a QR payment method', 'เพิ่มช่องทางชำระด้วย QR')} onClose={onClose} size="lg" footer={<Button onClick={onClose}>{L('Done', 'เสร็จ')}</Button>}>
+    <Modal title={edit ? L('QR payment methods', 'ช่องทางชำระด้วย QR') : L('Add a QR payment method', 'เพิ่มช่องทางชำระด้วย QR')} onClose={onClose} size="lg" footer={<Button onClick={onClose}>{L('Done', 'เสร็จ')}</Button>}>
       <div className="col gap-10">
         <Banner tone="info">{L('Link this QR payment method to the actual bank account that receives the funds. A QR method does not create a separate bank balance. After saving the QR, choose its bank account in the list ("Money goes to").', 'ผูกช่องทาง QR นี้กับบัญชีธนาคารจริงที่รับเงิน ช่องทาง QR ไม่สร้างยอดเงินธนาคารแยก หลังบันทึก QR แล้ว ให้เลือกบัญชีธนาคารของ QR ในรายการ (ช่อง "เงินเข้าบัญชี")')}</Banner>
         <AccountPanel role={role} />
@@ -223,7 +223,7 @@ export function FinancialAccounts({ role }: { role: FinanceRole | null }) {
   const [installed, setInstalled] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
-  const [adding, setAdding] = useState<null | 'choose' | 'bank' | 'qr' | 'cash'>(null);
+  const [adding, setAdding] = useState<null | 'choose' | 'bank' | 'qr' | 'cash' | 'qr-edit'>(null);
   const [editBank, setEditBank] = useState<BankAccountRow | null>(null);
   const [editCash, setEditCash] = useState<CashWalletRow | null>(null);
   const [view, setView] = useState<Row | null>(null);
@@ -336,6 +336,8 @@ export function FinancialAccounts({ role }: { role: FinanceRole | null }) {
                   <Button size="sm" variant="ghost" onClick={() => setView(r)} aria-label={L(`Details of ${r.name}`, `รายละเอียด ${r.name}`)}><Eye size={14} /></Button>
                   {manage && r.kind === 'bank' && <Button size="sm" onClick={() => setEditBank(r.bank!)} aria-label={L(`Edit ${r.name}`, `แก้ไข ${r.name}`)}><Pencil size={14} /> {L('Edit', 'แก้ไข')}</Button>}
                   {manage && r.kind === 'cash' && <Button size="sm" onClick={() => setEditCash(r.cash!)} aria-label={L(`Edit ${r.name}`, `แก้ไข ${r.name}`)}><Pencil size={14} /> {L('Edit', 'แก้ไข')}</Button>}
+                  {/* the one place for the shop QR: name on the slip, default, stop (Payment review no longer has its own copy) */}
+                  {role && r.kind === 'qr' && <Button size="sm" onClick={() => setAdding('qr-edit')} aria-label={L(`Edit ${r.name}`, `แก้ไข ${r.name}`)} data-testid="fa-qr-edit"><Pencil size={14} /> {manage ? L('Edit', 'แก้ไข') : L('Open', 'เปิดดู')}</Button>}
                 </div></td>
               </tr>);
           })}
@@ -348,6 +350,7 @@ export function FinancialAccounts({ role }: { role: FinanceRole | null }) {
       {adding === 'bank' && banks && <BankForm b={{}} banks={banks} wallets={wallets} L={L} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); load(); }} />}
       {adding === 'cash' && banks && <CashForm w={{}} banks={banks} wallets={wallets} L={L} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); load(); }} />}
       {adding === 'qr' && role && <QrAdd role={role} L={L} onClose={() => { setAdding(null); load(); }} />}
+      {adding === 'qr-edit' && role && <QrAdd edit role={role} L={L} onClose={() => { setAdding(null); load(); }} />}
       {editBank && banks && <BankForm b={editBank} banks={banks} wallets={wallets} L={L} onClose={() => setEditBank(null)} onSaved={() => { setEditBank(null); load(); }} />}
       {editCash && banks && <CashForm w={editCash} banks={banks} wallets={wallets} L={L} onClose={() => setEditCash(null)} onSaved={() => { setEditCash(null); load(); }} />}
       {view && <Details r={view} L={L} accounts={db.accounts} bankById={bankById} onClose={() => setView(null)} />}

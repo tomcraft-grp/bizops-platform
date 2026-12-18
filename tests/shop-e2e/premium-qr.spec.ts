@@ -215,7 +215,7 @@ test.describe('staff: the name of the account the QR pays', () => {
   const account = (over = {}) => ({ id: 'acc-1', label: 'KASIKORN BANK', kind: 'promptpay', target: '004999000000001', target_type: 'e_wallet', merchant_name: null, slip_name_alt: null, is_default: true, active: true, created_at: '2026-11-21T00:00:00Z', ...over });
   async function openAccount(page: Page, fake: FakeShop, role: 'manager' | 'verifier') {
     fake.profile.role = 'ADMIN'; fake.w.role = role; await page.addInitScript(() => { try { localStorage.setItem('tc.lang', 'th'); } catch { /* ignore */ } });
-    await fake.install(page); await page.goto('/#/payment-review'); await page.getByRole('tab', { name: /Payment account|บัญชีรับชำระเงิน/ }).or(page.getByRole('button', { name: /Payment account|บัญชีรับชำระเงิน/ })).first().click();
+    await fake.install(page); await page.goto('/#/payments?tab=banks'); await page.getByTestId('fa-qr-edit').first().click();   // the QR is set up in Financial accounts only
   }
   test('a manager is warned that the name is missing, writes it (two spellings), and the warning goes away', async ({ page }) => {
     const fake = new FakeShop(); fake.paymentAccounts = [account()]; await openAccount(page, fake, 'manager');

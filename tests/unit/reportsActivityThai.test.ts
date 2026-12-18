@@ -43,6 +43,6 @@ describe('All reports shows only what the role may open', () => {
     expect(t).not.toContain('Inventory valuation'); expect(t).toContain('Stock on hand');
   });
   it('every link goes to a page of the back office, with a known tab', () => {
-    for (const r of REPORT_GROUPS.flatMap((g) => g.items)) expect(r.to).toMatch(/^\/(reports|accounting|expenses|receivables|inventory|profit)(\?tab=[a-z-]+)?$/);
+    for (const r of REPORT_GROUPS.flatMap((g) => g.items)) expect(r.to).toMatch(/^\/(reports|accounting|expenses|receivables|inventory|profit|payments)(\?tab=[a-z-]+)?$/);
   });
 });

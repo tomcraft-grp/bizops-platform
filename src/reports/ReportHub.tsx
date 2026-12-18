@@ -27,7 +27,7 @@ export const REPORT_GROUPS: HubGroup[] = [
     { title: 'General ledger', desc: 'Every posting of one account.', to: '/accounting?tab=gl', perm: 'accounting:view' },
     { title: 'VAT', desc: 'Output and input VAT by document.', to: '/accounting?tab=vat', perm: 'accounting:view' },
     { title: 'Expense reports', desc: 'Daily expenses by category, payee and payment method.', to: '/expenses?tab=reports', perm: '' },
-    { title: 'Bank & cash books', desc: 'The balance and every movement of each bank account and cash wallet.', to: '/expenses?tab=banks', perm: '' },
+    { title: 'Bank & cash books', desc: 'The balance and every movement of each bank account and cash wallet.', to: '/payments?tab=banks', perm: 'receivables:view' },
   ] },
   { title: 'Who owes what', icon: <HandCoins size={18} />, items: [
     { title: 'Receivables aging', desc: 'What each customer owes, by days past their credit terms.', to: '/reports?tab=ar', perm: 'reports:view' },
