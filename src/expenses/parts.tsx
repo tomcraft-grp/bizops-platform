@@ -28,6 +28,8 @@ export interface ExpenseCtxValue {
   qtyOn?: boolean;
   /** the database keeps an account per line (migration 20261218120000): the sheet offers header / by-line accounts */
   acctOn?: boolean;
+  /** the database keeps each line's bill and checks the cash wallet (migration 20261219110000): the sheet offers by-line payment */
+  payOn?: boolean;
 }
 export const ExpenseCtx = createContext<ExpenseCtxValue | null>(null);
 export const useExpense = () => { const v = useContext(ExpenseCtx); if (!v) throw new Error('ExpenseCtx missing'); return v; };

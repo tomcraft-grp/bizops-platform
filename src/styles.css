@@ -1058,3 +1058,27 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
   .xb-q .xb-a .xs-row { grid-template-columns: 34px 112px minmax(170px, 1.7fr) minmax(140px, 1.1fr) minmax(160px, 1.2fr) minmax(84px, .7fr) minmax(104px, .85fr) minmax(116px, .95fr) minmax(110px, 1fr) 64px; }
   .xb .xs-acct-ro { padding: 7px 8px; }
 }
+/* expense bills paid by line (migration 20261219110000): a "Paid from" column (cash / bank + the wallet or bank account) after the category
+   (and the account column, when accounts are chosen by line); the desktop columns come from --xs-cols set on the bill. Under the lines, the
+   money per account. Phones: the column becomes one more row of the card. */
+.xb-pay .seg { align-self: flex-start; }
+.xb-pay .seg button { padding: 4px 10px; font-size: 12.5px; }
+.xs-pay { display: flex; flex-direction: column; min-width: 0; }
+.xs-pay-pair { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 6px; min-width: 0; }
+.xs-pay-ro { padding: 9px 0; font-size: 13px; overflow-wrap: anywhere; }
+.xb-split { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 8px 12px; border-top: 1px solid var(--hairline); font-size: 13px; background: var(--surface-2); }
+.xb-split-i { display: inline-flex; gap: 6px; align-items: baseline; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) { .xb-split { flex-direction: column; align-items: stretch; gap: 4px; } .xb-split-i { display: flex; flex-wrap: wrap; column-gap: 6px; } .xb-split-i .num { margin-left: auto; } }
+@media (min-width: 861px) {
+  .xb .xb-bill.xb-p .xs-row { grid-template-columns: var(--xs-cols); }
+  .xb .xb-p .xs-pay-pair { gap: 0; }
+  .xb .xb-p .xs-pay-kind { border-right: 1px solid var(--hairline) !important; }
+  .xb .xb-p .xs-pay-ro { padding: 7px 8px; }
+}
+@media (max-width: 860px) {
+  .xs-pay { grid-area: pay; }
+  .xb .xb-p .xs-row, .xb .xb-p .xs-locked { grid-template-areas: "item item act" "cat amt amt" "pay pay pay" "notes notes notes"; }
+  .xb .xb-a.xb-p .xs-row, .xb .xb-a.xb-p .xs-locked { grid-template-areas: "item item act" "cat acct acct" "pay pay pay" "amt amt amt" "notes notes notes"; }
+  .xb-q .xb-p .xs-row, .xb-q .xb-p .xs-locked { grid-template-areas: "item item item act" "cat cat cat cat" "pay pay pay pay" "qty price amt amt" "notes notes notes notes"; }
+  .xb-q .xb-a.xb-p .xs-row, .xb-q .xb-a.xb-p .xs-locked { grid-template-areas: "item item item act" "cat cat acct acct" "pay pay pay pay" "qty price amt amt" "notes notes notes notes"; }
+}
