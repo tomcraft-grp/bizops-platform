@@ -1,6 +1,6 @@
 // DIME PORT forms: a buy or a sell (a buy may add a new stock), a dividend, the REFRESH PRICE form (phase 1: prices typed by the owner), a stock's details.
 // Numbers are sent as typed (text): the database checks and computes them; the totals shown here are only a preview.
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { toast, useLang } from '../domain/store';
 import { t } from '../lib/i18n';
 import { errorToastText } from '../lib/errorText';
@@ -22,93 +22,150 @@ function lastRate(fx: { currency: string; rate_thb: number }[], c: string): stri
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ buy / sell
+// Entered as a grid, like an Excel sheet: one row per trade under column headers, an empty row always waiting at the end. A new stock is
+// added from the Ticker cell ("+ A new stock"): its symbol, company name, market and currency are typed in a line right under that row.
+// Each row is saved on its own (own idempotency key), in the order of the rows, so a sale below a purchase of the same day works.
+interface TRow { k: number; key: string; side: Side; sid: string; ns: { symbol: string; name: string; exchange: string; currency: string }; date: string; q: string; price: string; fee: string; fx: string; reason: string }
+let rowSeq = 0;
+const blankRow = (side: Side, sid: string, date: string, fx = ''): TRow => ({ k: ++rowSeq, key: newKey(), side, sid, ns: { symbol: '', name: '', exchange: 'NASDAQ', currency: 'USD' }, date, q: '', price: '', fee: '', fx, reason: '' });
+const isBlank = (r: TRow) => (!r.sid || (r.sid === NEW && !r.ns.symbol.trim() && !r.ns.name.trim())) && !r.q.trim() && !r.price.trim() && !r.fee.trim() && !r.reason.trim();
+/** the grid always ends with one empty row */
+const withWaiting = (rs: TRow[], side: Side, sid: string, date: string): TRow[] => { const last = rs[rs.length - 1]; return last && !isBlank(last) ? [...rs, blankRow(last.side ?? side, sid, last.date || date)] : rs; };
+
 export function TradeModal({ side: side0, stockId, onClose }: { side: Side; stockId?: string; onClose: () => void }) {
   const lang = useLang();
   const { data, pf, today, reload } = useDp();
-  const key = useRef(newKey());
-  const [side, setSide] = useState<Side>(side0);
-  const [sid, setSid] = useState(stockId ?? (data.stocks.length ? '' : NEW));
-  const [ns, setNs] = useState({ symbol: '', name: '', exchange: 'NASDAQ', currency: 'USD' });
-  const [date, setDate] = useState(today);
-  const [q, setQ] = useState(''); const [price, setPrice] = useState(''); const [fee, setFee] = useState(''); const [fx, setFx] = useState('');
-  const [reason, setReason] = useState(''); const [note, setNote] = useState('');
+  const startSid = stockId ?? (data.stocks.length ? '' : NEW);
+  const [rows, setRows] = useState<TRow[]>(() => withWaiting([blankRow(side0, startSid, today)], side0, stockId ?? '', today));
   const [busy, setBusy] = useState(false); const [problem, setProblem] = useState('');
-  const stock = data.stocks.find((s) => s.id === sid) ?? null;
-  const currency = sid === NEW ? ns.currency : stock?.currency ?? 'USD';
-  const isThb = currency === 'THB';
-  const pos = stock ? pf.positions.find((p) => p.stock.id === stock.id) : undefined;
-  const choices = side === 'SELL' ? pf.held.map((p) => p.stock) : data.stocks;
-  const nq = parseNum(q), np = parseNum(price), nf = parseNum(fee || '0'), nfx = isThb ? 1 : parseNum(fx);
-  const total = nq != null && np != null && nf != null ? (side === 'BUY' ? nq * np + nf : nq * np - nf) : null;
-  const heldThen = stock ? heldOn(data, stock.id, date || today) : 0;
+  const [saved, setSaved] = useState(0);
+  const set = (k: number, patch: Partial<TRow>) => setRows((rs) => {
+    const next = rs.map((r) => (r.k === k ? { ...r, ...patch } : r));
+    return withWaiting(next, side0, stockId ?? '', today);   // an empty row always waits at the end
+  });
+  const remove = (k: number) => setRows((rs) => { const next = rs.filter((r) => r.k !== k); return next.length ? withWaiting(next, side0, stockId ?? '', today) : [blankRow(side0, startSid, today)]; });
+  const stockOf = (r: TRow) => data.stocks.find((s) => s.id === r.sid) ?? null;
+  const currencyOf = (r: TRow) => (r.sid === NEW ? r.ns.currency : stockOf(r)?.currency ?? 'USD');
+  const calc = (r: TRow) => {
+    const c = currencyOf(r), isThb = c === 'THB';
+    const nq = parseNum(r.q), np = parseNum(r.price), nf = parseNum(r.fee || '0'), nfx = isThb ? 1 : parseNum(r.fx);
+    const total = nq != null && np != null && nf != null ? (r.side === 'BUY' ? nq * np + nf : nq * np - nf) : null;
+    return { c, isThb, nq, np, nf, nfx, total, totalThb: total != null && nfx != null ? total * nfx : null };
+  };
+  const filled = rows.filter((r) => !isBlank(r));
+  const sumThb = filled.reduce((s, r) => { const x = calc(r).totalThb; return s + (x == null ? 0 : (r.side === 'BUY' ? x : -x)); }, 0);
+
+  const check = (r: TRow, n: number): string => {
+    const p = (m: string, v?: Record<string, string | number>) => t(lang, 'Row {n}', { n }) + ': ' + t(lang, m, v);
+    const x = calc(r);
+    if (r.sid === '') return p('Choose the stock.');
+    if (r.sid === NEW && (!r.ns.symbol.trim() || !r.ns.name.trim())) return p('Enter the symbol and the company name.');
+    if (!r.date) return p('Enter the date.');
+    if (x.nq == null || x.nq <= 0) return p('Enter the number of shares (more than 0).');
+    if (x.np == null || x.np < 0) return p('Enter the price per share.');
+    if (x.nf == null || x.nf < 0) return p('The fee cannot be negative.');
+    if (x.nfx == null || x.nfx <= 0) return p('Enter the exchange rate to THB on that day.');
+    if (r.side === 'SELL') {
+      // what is held that day, with the rows above in this grid counted in
+      const s = stockOf(r); if (!s) return p('Choose the stock.');
+      const before = rows.slice(0, rows.indexOf(r)).filter((o) => o.sid === r.sid && !isBlank(o) && o.date <= r.date).reduce((a, o) => a + (calc(o).nq ?? 0) * (o.side === 'BUY' ? 1 : -1), 0);
+      const held = heldOn(data, s.id, r.date) + before;
+      if (x.nq > held + 1e-9) return p('You hold {n} shares on that day: you cannot sell more.', { n: qty(held) });
+    }
+    return '';
+  };
 
   const save = async () => {
     setProblem('');
-    if (sid === '' ) return setProblem(t(lang, 'Choose the stock.'));
-    if (sid === NEW && (!ns.symbol.trim() || !ns.name.trim())) return setProblem(t(lang, 'Enter the symbol and the company name.'));
-    if (!date) return setProblem(t(lang, 'Enter the date.'));
-    if (nq == null || nq <= 0) return setProblem(t(lang, 'Enter the number of shares (more than 0).'));
-    if (np == null || np < 0) return setProblem(t(lang, 'Enter the price per share.'));
-    if (nf == null || nf < 0) return setProblem(t(lang, 'The fee cannot be negative.'));
-    if (nfx == null || nfx <= 0) return setProblem(t(lang, 'Enter the exchange rate to THB on that day.'));
-    if (side === 'SELL' && nq > heldThen + 1e-9) return setProblem(t(lang, 'You hold {n} shares on that day: you cannot sell more.', { n: qty(heldThen) }));
+    if (!filled.length) return setProblem(t(lang, 'Enter at least one row.'));
+    for (const [i, r] of filled.entries()) { const m = check(r, i + 1); if (m) return setProblem(m); }
     setBusy(true);
+    let done = 0;
+    const created = new Map<string, string>();   // a new stock typed on several rows is created once
     try {
-      let id = sid;
-      if (sid === NEW) { const s = await dimeport.saveStock(null, ns.symbol, ns.name, ns.exchange, ns.currency); id = s.id; setSid(s.id); }
-      await dimeport.addTrade({ stockId: id, side, date, qty: cleanNum(q), price: cleanNum(price), fee: cleanNum(fee || '0'), fx: isThb ? '1' : cleanNum(fx), reason, note, key: key.current });
-      toast('success', t(lang, side === 'BUY' ? 'Purchase recorded' : 'Sale recorded'));
+      for (const r of filled) {
+        const x = calc(r);
+        let id = r.sid;
+        if (r.sid === NEW) {
+          const nk = r.ns.symbol.trim().toUpperCase() + '|' + r.ns.exchange.trim().toUpperCase();
+          const had = created.get(nk);
+          const s = had ? { id: had } : await dimeport.saveStock(null, r.ns.symbol, r.ns.name, r.ns.exchange, r.ns.currency); id = s.id; created.set(nk, s.id);
+          setRows((rs) => rs.map((o) => (o.sid === NEW && o.ns.symbol.trim().toUpperCase() === r.ns.symbol.trim().toUpperCase() ? { ...o, sid: s.id } : o)));
+        }
+        await dimeport.addTrade({ stockId: id, side: r.side, date: r.date, qty: cleanNum(r.q), price: cleanNum(r.price), fee: cleanNum(r.fee || '0'), fx: x.isThb ? '1' : cleanNum(r.fx), reason: r.reason, note: '', key: r.key });
+        done++; setSaved((n) => n + 1);
+        setRows((rs) => rs.filter((o) => o.k !== r.k));   // a saved row leaves the grid: a retry never sends it again
+      }
+      toast('success', t(lang, done === 1 ? (filled[0].side === 'BUY' ? 'Purchase recorded' : 'Sale recorded') : '{n} transactions recorded', { n: done }));
       await reload(); onClose();
-    } catch (e) { setProblem(errorToastText(lang, (e as Error).message)); await reload(); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setProblem(t(lang, 'Row {n}', { n: done + 1 }) + ': ' + errorToastText(lang, (e as Error).message) + (done ? ' · ' + t(lang, '{n} rows above were saved.', { n: done }) : ''));
+      setRows((rs) => (rs.length && isBlank(rs[rs.length - 1]) ? rs : [...rs, blankRow(side0, stockId ?? '', today)]));
+      await reload();
+    } finally { setBusy(false); }
   };
 
+  const cols = 12;
   return (
-    <Modal title={t(lang, side === 'BUY' ? 'Add investment' : 'Add sell transaction')} onClose={onClose} size="lg"
-      footer={<><Button onClick={onClose}>{t(lang, 'Cancel')}</Button><Button variant="primary" loading={busy} disabled={busy} onClick={() => void save()} data-testid="dp-trade-save">{t(lang, side === 'BUY' ? 'Save purchase' : 'Save sale')}</Button></>}>
+    <Modal title={t(lang, side0 === 'BUY' ? 'Add investment' : 'Add sell transaction')} onClose={onClose} size="xl"
+      desc={t(lang, 'One row per purchase or sale, like a spreadsheet. An empty row always waits at the end.')}
+      footer={<><Button onClick={onClose}>{t(lang, 'Cancel')}</Button><Button variant="primary" loading={busy} disabled={busy || !filled.length} onClick={() => void save()} data-testid="dp-trade-save">{t(lang, filled.length > 1 ? 'Save {n} rows' : filled[0]?.side === 'SELL' ? 'Save sale' : 'Save purchase', { n: filled.length })}</Button></>}>
       <div className="col">
-        {!stockId && <Seg value={side} onChange={(v) => { setSide(v); if (v === 'SELL' && sid === NEW) setSid(''); }} label={t(lang, 'Buy or sell')}
-          options={[{ v: 'BUY', label: t(lang, 'Buy') }, { v: 'SELL', label: t(lang, 'Sell shares'), disabled: !pf.held.length }]} />}
-        <div className="form-grid">
-          <Field label={t(lang, 'Ticker')} full>
-            <Select value={sid} onChange={(e) => setSid(e.target.value)} disabled={!!stockId} data-testid="dp-stock">
-              <option value="">{t(lang, 'Choose…')}</option>
-              {choices.map((s) => <option key={s.id} value={s.id}>{s.symbol} · {s.name} ({s.exchange})</option>)}
-              {side === 'BUY' && <option value={NEW}>{t(lang, '+ A new stock')}</option>}
-            </Select>
-          </Field>
-          {sid === NEW && <>
-            <Field label={t(lang, 'Stock symbol')} hint={t(lang, 'e.g. NVDA, GOOGL, RKLB, TSLA')}>
-              <Input value={ns.symbol} onChange={(e) => setNs({ ...ns, symbol: e.target.value.toUpperCase() })} maxLength={15} data-testid="dp-new-symbol" />
-            </Field>
-            <Field label={t(lang, 'Company name')}><Input value={ns.name} onChange={(e) => setNs({ ...ns, name: e.target.value })} maxLength={120} data-testid="dp-new-name" /></Field>
-            <Field label={t(lang, 'Market / exchange')}>
-              <Input list="dp-exchanges" value={ns.exchange} onChange={(e) => { const x = e.target.value.toUpperCase(); setNs({ ...ns, exchange: x, currency: THB_MARKETS.includes(x) ? 'THB' : ns.currency === 'THB' ? 'USD' : ns.currency }); }} maxLength={12} />
-              <datalist id="dp-exchanges">{EXCHANGES.map((x) => <option key={x} value={x} />)}</datalist>
-            </Field>
-            <Field label={t(lang, 'Currency')}><Input value={ns.currency} onChange={(e) => setNs({ ...ns, currency: e.target.value.toUpperCase() })} maxLength={3} /></Field>
-          </>}
-          <Field label={t(lang, side === 'BUY' ? 'Purchase date' : 'Sale date')}><DateInput value={date} onChange={setDate} max={today} data-testid="dp-date" /></Field>
-          <Field label={t(lang, side === 'BUY' ? 'Quantity (shares)' : 'Quantity sold')}
-            hint={side === 'SELL' && stock ? <span>{t(lang, 'Held on that day: {n}', { n: qty(heldThen) })} <button type="button" className="link" onClick={() => setQ(String(heldThen))}>{t(lang, 'Sell all')}</button></span> : t(lang, 'Fractions are fine, e.g. 0.125')}>
-            <Input inputMode="decimal" value={q} onChange={(e) => setQ(e.target.value)} data-testid="dp-qty" />
-          </Field>
-          <Field label={t(lang, side === 'BUY' ? 'Purchase price per share ({c})' : 'Selling price per share ({c})', { c: currency })}><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} data-testid="dp-price" /></Field>
-          <Field label={t(lang, 'Transaction fee ({c})', { c: currency })} hint={t(lang, 'Brokerage and other fees; 0 if none')}><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0" /></Field>
-          {!isThb && <Field label={t(lang, 'Exchange rate (THB for 1 {c})', { c: currency })} hint={t(lang, 'The rate of that day, kept with the record. Last refreshed: {r}', { r: lastRate(data.fx, currency) || '–' })}>
-            <Input inputMode="decimal" value={fx} onChange={(e) => setFx(e.target.value)} data-testid="dp-fx" />
-          </Field>}
-          <Field label={t(lang, side === 'BUY' ? 'Why I buy (optional)' : 'Why I sell (optional)')} full hint={t(lang, 'Your own reasons: useful to look back on, and for an assistant later.')}>
-            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={2} />
-          </Field>
-          <Field label={t(lang, 'Notes (optional)')} full><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
+        <div className="lgrid-wrap">
+          <table className="lgrid dp-grid" aria-label={t(lang, 'Transactions to record')}>
+            <thead><tr>
+              <th className="n">#</th><th>{t(lang, 'Date')}</th><th>{t(lang, 'Buy or sell')}</th><th>{t(lang, 'Ticker')}</th>
+              <th className="num">{t(lang, 'Shares')}</th><th className="num">{t(lang, 'Price per share')}</th><th className="num">{t(lang, 'Fee')}</th>
+              <th className="num">{t(lang, 'Rate (THB)')}</th><th className="num">{t(lang, 'Total')}</th><th className="num">{t(lang, 'Total (THB)')}</th>
+              <th>{t(lang, 'Reason / note')}</th><th className="act" aria-label={t(lang, 'Remove')} />
+            </tr></thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const x = calc(r); const waiting = i === rows.length - 1 && isBlank(r);
+                const choices = r.side === 'SELL' ? pf.held.map((p) => p.stock) : data.stocks;
+                const s = stockOf(r);
+                const held = r.side === 'SELL' && s ? heldOn(data, s.id, r.date || today) : null;
+                return (<Fragment key={r.k}>
+                  <tr data-testid="dp-row" className={waiting ? 'waiting' : undefined}>
+                    <td className="n">{i + 1}</td>
+                    <td className="dp-gdate"><DateInput value={r.date} onChange={(v) => set(r.k, { date: v })} max={today} aria-label={t(lang, 'Date, row {n}', { n: i + 1 })} data-testid="dp-date" /></td>
+                    <td><Select value={r.side} onChange={(e) => { const v = e.target.value as Side; set(r.k, { side: v, sid: v === 'SELL' && r.sid === NEW ? '' : r.sid }); }} aria-label={t(lang, 'Buy or sell, row {n}', { n: i + 1 })} data-testid="dp-side" className="dp-gside">
+                      <option value="BUY">{t(lang, 'Buy')}</option><option value="SELL" disabled={!pf.held.length}>{t(lang, 'Sell shares')}</option>
+                    </Select></td>
+                    <td><Select value={r.sid} onChange={(e) => { const v = e.target.value; const st = data.stocks.find((o) => o.id === v); set(r.k, { sid: v, fx: r.fx || (st && st.currency !== 'THB' ? lastRate(data.fx, st.currency) : '') }); }} disabled={!!stockId} aria-label={t(lang, 'Ticker, row {n}', { n: i + 1 })} data-testid="dp-stock">
+                      <option value="">{t(lang, 'Choose…')}</option>
+                      {choices.map((o) => <option key={o.id} value={o.id}>{o.symbol} · {o.name} ({o.exchange})</option>)}
+                      {r.side === 'BUY' && <option value={NEW}>{t(lang, '+ A new stock')}</option>}
+                    </Select></td>
+                    <td><Input className="num" inputMode="decimal" value={r.q} onChange={(e) => set(r.k, { q: e.target.value })} placeholder={held != null ? t(lang, 'held {n}', { n: qty(held) }) : ''} aria-label={t(lang, 'Shares, row {n}', { n: i + 1 })} data-testid="dp-qty" /></td>
+                    <td><Input className="num" inputMode="decimal" value={r.price} onChange={(e) => set(r.k, { price: e.target.value })} placeholder={x.c} aria-label={t(lang, 'Price per share ({c}), row {n}', { c: x.c, n: i + 1 })} data-testid="dp-price" /></td>
+                    <td><Input className="num" inputMode="decimal" value={r.fee} onChange={(e) => set(r.k, { fee: e.target.value })} placeholder="0" aria-label={t(lang, 'Transaction fee ({c}), row {n}', { c: x.c, n: i + 1 })} data-testid="dp-fee" /></td>
+                    <td>{x.isThb ? <span className="ro-cell">1</span> : <Input className="num" inputMode="decimal" value={r.fx} onChange={(e) => set(r.k, { fx: e.target.value })} placeholder={lastRate(data.fx, x.c)} aria-label={t(lang, 'Exchange rate (THB for 1 {c}), row {n}', { c: x.c, n: i + 1 })} data-testid="dp-fx" />}</td>
+                    <td className="ro num" data-testid="dp-total">{waiting ? '' : cur(x.total, x.c)}</td>
+                    <td className="ro num" data-testid="dp-total-thb">{waiting ? '' : thb(x.totalThb)}</td>
+                    <td><Input value={r.reason} onChange={(e) => set(r.k, { reason: e.target.value })} maxLength={1000} aria-label={t(lang, 'Reason / note, row {n}', { n: i + 1 })} data-testid="dp-reason" /></td>
+                    <td className="act">{!waiting && <Button icon variant="ghost" aria-label={t(lang, 'Remove row {n}', { n: i + 1 })} onClick={() => remove(r.k)}>×</Button>}</td>
+                  </tr>
+                  {r.sid === NEW && <tr className="dp-newstock" data-testid="dp-newstock">
+                    <td className="n" />
+                    <td colSpan={cols - 1}>
+                      <div className="dp-newstock-in">
+                        <span className="muted">{t(lang, 'New stock')}:</span>
+                        <Input value={r.ns.symbol} onChange={(e) => set(r.k, { ns: { ...r.ns, symbol: e.target.value.toUpperCase() } })} maxLength={15} placeholder={t(lang, 'Stock symbol')} aria-label={t(lang, 'Stock symbol, row {n}', { n: i + 1 })} data-testid="dp-new-symbol" />
+                        <Input value={r.ns.name} onChange={(e) => set(r.k, { ns: { ...r.ns, name: e.target.value } })} maxLength={120} placeholder={t(lang, 'Company name')} aria-label={t(lang, 'Company name, row {n}', { n: i + 1 })} data-testid="dp-new-name" />
+                        <Input list="dp-exchanges" value={r.ns.exchange} onChange={(e) => { const v = e.target.value.toUpperCase(); set(r.k, { ns: { ...r.ns, exchange: v, currency: THB_MARKETS.includes(v) ? 'THB' : r.ns.currency === 'THB' ? 'USD' : r.ns.currency } }); }} maxLength={12} placeholder={t(lang, 'Market / exchange')} aria-label={t(lang, 'Market / exchange, row {n}', { n: i + 1 })} />
+                        <Input value={r.ns.currency} onChange={(e) => set(r.k, { ns: { ...r.ns, currency: e.target.value.toUpperCase() } })} maxLength={3} placeholder={t(lang, 'Currency')} aria-label={t(lang, 'Currency, row {n}', { n: i + 1 })} />
+                      </div>
+                    </td>
+                  </tr>}
+                </Fragment>);
+              })}
+            </tbody>
+            <tfoot><tr><td className="n" /><td colSpan={8} className="ro">{t(lang, '{n} rows', { n: filled.length })}{saved ? ` · ${t(lang, '{n} saved', { n: saved })}` : ''}</td><td className="ro num" data-testid="dp-grid-sum">{filled.length ? thb(sumThb) : ''}</td><td colSpan={2} /></tr></tfoot>
+          </table>
+          <datalist id="dp-exchanges">{EXCHANGES.map((x) => <option key={x} value={x} />)}</datalist>
         </div>
-        <div className="dp-preview" data-testid="dp-total">
-          <span>{t(lang, side === 'BUY' ? 'Total investment' : 'Total sale proceeds')}</span>
-          <b className="num">{cur(total, currency)}</b>
-          {!isThb && <b className="num">{total != null && nfx != null ? thb(total * nfx) : '–'}</b>}
-        </div>
-        {side === 'SELL' && pos && pos.avgCost != null && <div className="muted" style={{ fontSize: 13 }}>{t(lang, 'Average cost now: {c} per share. The profit of this sale is worked out FIFO (oldest shares first).', { c: cur(pos.avgCost, currency) })}</div>}
+        <div className="muted" style={{ fontSize: 12.5 }}>{t(lang, 'Fractions of a share are fine, e.g. 0.125. The rate is THB for 1 unit of the stock currency on that day; the last refreshed rate is shown in the empty cell. A sale is checked against what you hold on its day.')}</div>
         {problem && <Banner tone="bad">{problem}</Banner>}
       </div>
     </Modal>

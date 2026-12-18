@@ -1082,3 +1082,17 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
   .xb-q .xb-p .xs-row, .xb-q .xb-p .xs-locked { grid-template-areas: "item item item act" "cat cat cat cat" "pay pay pay pay" "qty price amt amt" "notes notes notes notes"; }
   .xb-q .xb-a.xb-p .xs-row, .xb-q .xb-a.xb-p .xs-locked { grid-template-areas: "item item item act" "cat cat acct acct" "pay pay pay pay" "qty price amt amt" "notes notes notes notes"; }
 }
+
+/* DIME PORT: buys and sells entered as a grid (one row per trade, column headers, an empty row waiting at the end) */
+.dp-grid .dp-gdate { min-width: 150px; }
+.dp-grid .date-in { display: flex; width: 100%; }
+.dp-grid .date-in .input { border: 0; border-radius: 0; background: transparent; height: 34px; }
+.dp-grid .select.dp-gside { min-width: 96px; }
+.dp-grid td .select { min-width: 150px; }
+.dp-grid .input.num { min-width: 90px; }
+.dp-grid .ro-cell { display: block; padding: 0 8px; color: var(--muted); text-align: right; }
+.dp-grid tr.waiting td:not(.n) { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.dp-grid tr.dp-newstock td { background: color-mix(in srgb, var(--brand-soft) 30%, transparent); }
+.dp-newstock-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; }
+.dp-newstock-in .input { height: 30px; width: auto; min-width: 120px; flex: 1 1 120px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.dp-grid tfoot td { border-top: 1px solid var(--border); background: var(--surface-2); height: 32px; font-weight: 600; }

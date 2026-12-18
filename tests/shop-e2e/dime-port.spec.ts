@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { FakeShop } from './fakeBackend';
 
 const dlg = (page: Page) => page.locator('div[role="dialog"]');
+// the trade grid: row n (1 = first); each row has the same cells (testids), the last row is the empty one waiting
+const row = (page: Page, n = 1) => page.getByTestId('dp-row').nth(n - 1);
 const OUT = 'test-results/dime-port';
 
 function owner(role: 'SUPER_ADMIN' | 'ADMIN' = 'SUPER_ADMIN'): FakeShop {
@@ -19,13 +21,13 @@ async function open(page: Page, fake: FakeShop, hash = '/dime-port', lang: 'en' 
 async function buy(page: Page, o: { stock?: string; symbol?: string; name?: string; date: string; qty: string; price: string; fee?: string; fx: string }) {
   await page.getByTestId('dp-add').click();
   if (o.symbol) {
-    await page.getByTestId('dp-stock').selectOption('__new__');
+    await row(page).getByTestId('dp-stock').selectOption('__new__');
     await page.getByTestId('dp-new-symbol').fill(o.symbol); await page.getByTestId('dp-new-name').fill(o.name ?? o.symbol);
-  } else await page.getByTestId('dp-stock').selectOption({ label: o.stock! });
-  await page.getByTestId('dp-date').fill(o.date);
-  await page.getByTestId('dp-qty').fill(o.qty); await page.getByTestId('dp-price').fill(o.price);
-  if (o.fee) await dlg(page).getByLabel(/Transaction fee/).fill(o.fee);
-  await page.getByTestId('dp-fx').fill(o.fx);
+  } else await row(page).getByTestId('dp-stock').selectOption({ label: o.stock! });
+  await row(page).getByTestId('dp-date').fill(o.date);
+  await row(page).getByTestId('dp-qty').fill(o.qty); await row(page).getByTestId('dp-price').fill(o.price);
+  if (o.fee) await row(page).getByTestId('dp-fee').fill(o.fee);
+  await row(page).getByTestId('dp-fx').fill(o.fx);
 }
 
 test.describe('DIME PORT', () => {
@@ -39,8 +41,9 @@ test.describe('DIME PORT', () => {
 
     // buy 10 NVDA @ 100 + fee 1 at 35: the form previews the total in dollars and in baht
     await buy(page, { symbol: 'nvda', name: 'NVIDIA Corporation', date: '05/01/2026', qty: '10', price: '100', fee: '1', fx: '35' });
-    await expect(page.getByTestId('dp-total')).toContainText('$1,001.00');
-    await expect(page.getByTestId('dp-total')).toContainText('฿35,035.00');
+    await expect(row(page).getByTestId('dp-total')).toHaveText('$1,001.00');
+    await expect(row(page).getByTestId('dp-total-thb')).toHaveText('฿35,035.00');
+    await expect(page.getByTestId('dp-row')).toHaveCount(2);                      // an empty row waits under the one typed
     await page.getByTestId('dp-trade-save').click();
     await expect(page.getByText('Purchase recorded')).toBeVisible();
     await buy(page, { stock: 'NVDA · NVIDIA Corporation (NASDAQ)', date: '01/02/2026', qty: '5', price: '120', fx: '36' });
@@ -50,12 +53,12 @@ test.describe('DIME PORT', () => {
 
     // a sale of more than held is stopped by the form; 12 is recorded
     await page.getByRole('button', { name: 'Add sell transaction' }).click();
-    await page.getByTestId('dp-stock').selectOption({ label: 'NVDA · NVIDIA Corporation (NASDAQ)' });
-    await page.getByTestId('dp-date').fill('01/03/2026');
-    await page.getByTestId('dp-qty').fill('20'); await page.getByTestId('dp-price').fill('150'); await dlg(page).getByLabel(/Transaction fee/).fill('2'); await page.getByTestId('dp-fx').fill('34');
+    await row(page).getByTestId('dp-stock').selectOption({ label: 'NVDA · NVIDIA Corporation (NASDAQ)' });
+    await row(page).getByTestId('dp-date').fill('01/03/2026');
+    await row(page).getByTestId('dp-qty').fill('20'); await row(page).getByTestId('dp-price').fill('150'); await row(page).getByTestId('dp-fee').fill('2'); await row(page).getByTestId('dp-fx').fill('34');
     await page.getByTestId('dp-trade-save').click();
     await expect(dlg(page)).toContainText('You hold 15 shares on that day: you cannot sell more.');
-    await page.getByTestId('dp-qty').fill('12');
+    await row(page).getByTestId('dp-qty').fill('12');
     await page.getByTestId('dp-trade-save').click();
     await expect(page.getByText('Sale recorded')).toBeVisible();
 
@@ -104,6 +107,47 @@ test.describe('DIME PORT', () => {
       await expect(page.locator('.content h1')).toBeVisible();
       await page.screenshot({ path: `${OUT}/${file}-desktop.png`, fullPage: true });
     }
+  });
+
+  test('the grid: several rows saved at once (a new stock, a second buy, a sale of the same day below them), a row removed, the empty row never sent', async ({ page }) => {
+    const fake = owner(); await open(page, fake);
+    await page.getByTestId('dp-add').click();
+    await expect(dlg(page).locator('thead')).toContainText('Ticker');
+    await expect(dlg(page).locator('thead')).toContainText('Total (THB)');
+    // row 1: a new stock, typed in the line under the row
+    await row(page, 1).getByTestId('dp-stock').selectOption('__new__');
+    await page.getByTestId('dp-new-symbol').fill('rklb'); await page.getByTestId('dp-new-name').fill('Rocket Lab');
+    await row(page, 1).getByTestId('dp-date').fill('02/03/2026');
+    await row(page, 1).getByTestId('dp-qty').fill('10'); await row(page, 1).getByTestId('dp-price').fill('20'); await row(page, 1).getByTestId('dp-fx').fill('35');
+    // row 2: a line typed by mistake, removed
+    await row(page, 2).getByTestId('dp-reason').fill('oops');
+    await expect(page.getByTestId('dp-row')).toHaveCount(3);
+    await row(page, 2).getByRole('button', { name: 'Remove row 2' }).click();
+    await expect(page.getByTestId('dp-row')).toHaveCount(2);
+    // row 2: the same new stock again (same symbol): one stock is created, both rows use it
+    await row(page, 2).getByTestId('dp-stock').selectOption('__new__');
+    await page.getByTestId('dp-new-symbol').nth(1).fill('RKLB'); await page.getByTestId('dp-new-name').nth(1).fill('Rocket Lab');
+    await row(page, 2).getByTestId('dp-date').fill('02/03/2026');
+    await row(page, 2).getByTestId('dp-qty').fill('5'); await row(page, 2).getByTestId('dp-price').fill('22'); await row(page, 2).getByTestId('dp-fee').fill('1'); await row(page, 2).getByTestId('dp-fx').fill('35');
+    await expect(row(page, 2).getByTestId('dp-total')).toHaveText('$111.00');
+    await expect(page.getByTestId('dp-grid-sum')).toHaveText('฿10,885.00');      // (200 + 111) × 35
+    await expect(page.getByTestId('dp-trade-save')).toHaveText('Save 2 rows');
+    await page.getByTestId('dp-trade-save').click();
+    await expect(page.getByText('2 transactions recorded')).toBeVisible();
+    expect(fake.dp.stocks).toHaveLength(1);
+    expect(fake.dp.trades.map((x) => [x.side, x.qty, x.price, x.fee, x.fx_rate])).toEqual([['BUY', 10, 20, 0, 35], ['BUY', 5, 22, 1, 35]]);
+    // a sale on the same day as a buy typed above it in the same grid counts that buy
+    await page.getByTestId('dp-add').click();
+    await row(page, 1).getByTestId('dp-stock').selectOption({ label: 'RKLB · Rocket Lab (NASDAQ)' });
+    await row(page, 1).getByTestId('dp-date').fill('03/03/2026');
+    await row(page, 1).getByTestId('dp-qty').fill('2'); await row(page, 1).getByTestId('dp-price').fill('25'); await row(page, 1).getByTestId('dp-fx').fill('35');
+    await row(page, 2).getByTestId('dp-side').selectOption('SELL');
+    await row(page, 2).getByTestId('dp-stock').selectOption({ label: 'RKLB · Rocket Lab (NASDAQ)' });
+    await row(page, 2).getByTestId('dp-date').fill('03/03/2026');
+    await row(page, 2).getByTestId('dp-qty').fill('17'); await row(page, 2).getByTestId('dp-price').fill('30'); await row(page, 2).getByTestId('dp-fx').fill('35');
+    await page.getByTestId('dp-trade-save').click();
+    await expect(page.getByText('2 transactions recorded')).toBeVisible();
+    expect(fake.dp.trades.map((x) => x.side)).toEqual(['BUY', 'BUY', 'BUY', 'SELL']);
   });
 
   test('void: a sale can be voided (kept, crossed out); the buy it needs cannot until then', async ({ page }) => {
