@@ -53,6 +53,8 @@ class FakeExpenses {
   qty = false;
   /** migration 20261218120000 applied (an account per line, the 17-argument expense_save); off = the live database before it */
   acct = false;
+  /** migration 20261219110000 applied (each line's bill, the 18-argument expense_save that requires the wallet of a cash line, expense_set_bill) */
+  pay = false;
   private n = 0;
   seed(o: Partial<C>): C {
     const c = this.make({ expense_date: TODAY, description: 'Seed', amount_paid: 100, category_id: 'cat-food', status: 'draft', ...o });
@@ -81,6 +83,12 @@ class FakeExpenses {
     switch (fn) {
       case 'expense_role': return this.role;
       case 'expense_line_account_enabled': if (!this.acct) fail('Could not find the function public.expense_line_account_enabled without parameters in the schema cache'); return true;
+      case 'expense_line_payment_enabled': if (!this.pay) fail('Could not find the function public.expense_line_payment_enabled without parameters in the schema cache'); return true;
+      case 'expense_set_bill': {
+        if (!this.pay) fail('Could not find the function public.expense_set_bill in the schema cache');
+        if (!a.p_bill) fail('EXP_BILL_REQUIRED: A bill is required');
+        let n = 0; for (const c of this.claims) if ((a.p_ids as string[]).includes(c.id) && c.created_by === USER_ID && !c.bill_id && ['draft', 'rejected'].includes(c.status)) { c.bill_id = a.p_bill; n++; } return n;
+      }
       case 'expense_product_options': return this.products;
       case 'expense_bank_options': return BANKS;
       case 'expense_cash_options': return this.wallets;
@@ -139,6 +147,10 @@ class FakeExpenses {
         if (withQty && !this.qty) fail('Could not find the function public.expense_save(p_amount, p_bank_account, p_cash_wallet, p_category, p_description, p_expense_date, p_id, p_notes, p_payment_method, p_quantity, p_reference_no, p_sku, p_tax_type, p_unit_price, p_vendor, p_vendor_tax_id) in the schema cache');
         if (withQty && (a.p_quantity == null) !== (a.p_unit_price == null)) fail('EXP_QTY_PAIR: Enter both the quantity and the unit price, or neither');
         if (withQty && a.p_quantity != null) a.p_amount = Math.round(Number(a.p_quantity) * Number(a.p_unit_price) * 100) / 100;
+        // the 18-argument version: the bill of the line; a cash line must name its wallet once there are wallets
+        const withBill = 'p_bill' in a;
+        if (withBill && !this.pay) fail('Could not find the function public.expense_save(... p_bill ...) in the schema cache');
+        if (withBill && a.p_payment_method === 'cash' && !a.p_cash_wallet && this.wallets.length) fail('EXP_CASH_REQUIRED: Choose the cash wallet the money was paid from');
         const bankWay = ['bank_transfer', 'qr'].includes(String(a.p_payment_method));
         if ('p_bank_account' in a && bankWay && !a.p_bank_account) fail('Choose the bank account the money was paid from');
         const fields = { expense_date: String(a.p_expense_date), payment_date: String(a.p_expense_date), category_id: String(catId), description: desc, amount_paid: Math.round(Number(a.p_amount) * 100) / 100,
@@ -147,7 +159,8 @@ class FakeExpenses {
           cash_wallet_id: a.p_payment_method === 'cash' ? (a.p_cash_wallet as string | null) ?? null : null,
           ...(this.qty ? { quantity: withQty ? (a.p_quantity as number | null) ?? null : null, unit_price: withQty ? (a.p_unit_price as number | null) ?? null : null } : {}),
           treatment: STOCK_CATS.some((c) => c.id === catId) ? 'inventory' : 'expense', reviewed_at: null,
-          account_override: STOCK_CATS.some((c) => c.id === catId) ? null : acct };
+          account_override: STOCK_CATS.some((c) => c.id === catId) ? null : acct,
+          ...(withBill && a.p_bill ? { bill_id: a.p_bill } : {}) };
         if (!a.p_id) { const c = this.make({ ...fields, status: 'draft' }); this.claims.push(c); return this.withCat(c); }
         const c = this.claims.find((x) => x.id === a.p_id) ?? fail('Expense not found');
         if (!['draft', 'rejected'].includes(c.status)) fail(`Only drafts and rejected expenses can be edited (this one is ${c.status})`);
@@ -899,7 +912,7 @@ async function openSheet(page: Page) {            // accounting opens on Approve
 }
 const acctSel = (page: Page, n: number) => page.getByLabel(L(`Account, row ${n}`, `บัญชี แถว ${n}`));
 const billAcct = (page: Page) => page.getByTestId('xb-account').first();
-const modeTab = (page: Page, m: 'header' | 'line') => page.getByTestId('xb-bill').first().getByRole('tab', { name: m === 'header' ? /^(Whole bill|ทั้งบิล)$/ : /^(By line|รายบรรทัด)$/ });
+const modeTab = (page: Page, m: 'header' | 'line') => page.getByTestId('xb-bill').first().getByRole('tablist', { name: /^(Accounts, bill|การลงบัญชี บิลที่)/ }).getByRole('tab', { name: m === 'header' ? /^(Whole bill|ทั้งบิล)$/ : /^(By line|รายบรรทัด)$/ });
 const acctFx = (role = 'admin') => { const fx = new FakeExpenses(); fx.acct = true; fx.qty = true; fx.role = role; return fx; };   // the live database has quantities already
 const savedArgs = (fx: FakeExpenses) => fx.calls.filter((c) => c.fn === 'expense_save').map((c) => c.args);
 
@@ -1055,5 +1068,151 @@ test.describe('accounts per bill or per line, and F8', () => {
     expect(axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}: ${v.nodes.map((x) => x.target.join(' ') + ' ' + x.html.slice(0, 120)).join(' | ')}`)).toEqual([]);
     for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); }
     await expect(acctSel(page, 1)).toBeVisible();
+  });
+});
+
+// ================================================================================================ payment per bill or per line (migration 20261219110000)
+// A bill is paid from one account for all its lines (header mode, as before) or each line from its own cash wallet or bank account (by line).
+// Each line is already its own claim with its own way of paying; the lines carry the bill's id so the bill stays together after a reload.
+const OIL = { id: 'w-oil', code: 'CASH_OY', name: 'บัญชีเงินสดออย' }, EK = { id: 'w-ek', code: 'CASH_EK', name: 'บัญชีเงินสดเอก' };
+const payFx = (role = 'admin') => { const fx = acctFx(role); fx.pay = true; fx.wallets = [OIL, EK]; fx.cashBalance = { 'w-oil': 1000, 'w-ek': 1000 }; return fx; };
+const payTab = (page: Page, m: 'header' | 'line', bill = 0) => page.getByTestId('xb-bill').nth(bill).getByRole('tablist', { name: /^(Payment, bill|การจ่ายเงิน บิลที่)/ }).getByRole('tab', { name: m === 'header' ? /^(Whole bill|ทั้งบิล)$/ : /^(By line|รายบรรทัด)$/ });
+const kindSel = (page: Page, n: number) => page.getByLabel(L(`Paid with, row ${n}`, `ประเภทการจ่าย แถว ${n}`));
+const walletSel = (page: Page, n: number) => page.getByLabel(L(`Cash wallet, row ${n}`, `กระเป๋าเงินสด แถว ${n}`));
+const bankLine = (page: Page, n: number) => page.getByLabel(L(`Bank account, row ${n}`, `บัญชีธนาคาร แถว ${n}`));
+async function payLine(page: Page, n: number, p: { bank?: string; wallet?: string }) {
+  if (p.bank) { await kindSel(page, n).selectOption('bank'); await bankLine(page, n).selectOption(p.bank); }
+  else { await kindSel(page, n).selectOption('cash'); await walletSel(page, n).selectOption(p.wallet!); }
+}
+
+test.describe('payment per bill or per line', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('the brief\'s example: four lines paid from SCB, the cash of Oil, BBL and the cash of Ek; saved with one bill id, back as one bill after a reload; posting moves each account once', async ({ page }) => {
+    const fx = payFx();
+    await bootBack(page, fx);
+    await expect(payTab(page, 'header')).toHaveAttribute('aria-selected', 'true');     // the default stays "whole bill", as before
+    await payTab(page, 'line').click();
+    await fillRow(page, 1, { item: 'Office supplies', cat: 'cat-office', amount: '2500' }); await payLine(page, 1, { bank: 'bank-scb' });
+    await fillRow(page, 2, { item: 'Transportation', cat: 'cat-fuel', amount: '500' }); await payLine(page, 2, { wallet: 'w-oil' });
+    await fillRow(page, 3, { item: 'Raw materials', cat: 'cat-office', amount: '8000' }); await payLine(page, 3, { bank: 'bank-bbl' });
+    await fillRow(page, 4, { item: 'Meals', cat: 'cat-food', amount: '300' }); await payLine(page, 4, { wallet: 'w-ek' });
+    await expect(page.getByTestId('xs-total')).toHaveText('฿11,300.00');
+    const split = page.getByTestId('xb-split-item');
+    await expect(split).toHaveCount(4);
+    await expect(split.nth(0)).toContainText('SCB'); await expect(split.nth(0)).toContainText('฿2,500.00');
+    await expect(split.nth(1)).toContainText('บัญชีเงินสดออย'); await expect(split.nth(1)).toContainText('฿500.00');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 4 expense|บันทึก 4 รายการของ/)).toBeVisible();
+    const saves = savedArgs(fx);
+    expect(new Set(saves.map((x) => x.p_bill)).size).toBe(1);
+    expect(String(saves[0].p_bill)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(saves.map((x) => [x.p_description, x.p_payment_method, x.p_bank_account, x.p_cash_wallet])).toEqual([
+      ['Office supplies', 'bank_transfer', 'bank-scb', null], ['Transportation', 'cash', null, 'w-oil'], ['Raw materials', 'bank_transfer', 'bank-bbl', null], ['Meals', 'cash', null, 'w-ek']]);
+    await page.reload(); await openSheet(page);
+    await expect(page.getByTestId('xb-bill').filter({ has: page.getByTestId('xs-row') })).toHaveCount(1);
+    await expect(payTab(page, 'line')).toHaveAttribute('aria-selected', 'true');
+    await expect(bankLine(page, 1)).toHaveValue('bank-scb'); await expect(walletSel(page, 2)).toHaveValue('w-oil');
+    await expect(bankLine(page, 3)).toHaveValue('bank-bbl'); await expect(walletSel(page, 4)).toHaveValue('w-ek');
+    // approve & post once (a double click sends one request): each account goes down by its own line
+    await page.getByRole('tab', { name: /^(Approve & post|อนุมัติและลงบัญชี)/ }).click();
+    await page.getByTestId('pq-all').click(); await page.getByTestId('pq-post').click();
+    await page.getByTestId('pq-confirm').dblclick();
+    await expect(page.getByTestId('pq-result').getByTestId('pq-res-posted')).toHaveText('4');
+    expect(fx.calls.filter((c) => c.fn === 'expense_post_bulk')).toHaveLength(1);
+    expect(fx.balance).toEqual({ 'bank-scb': 97500, 'bank-bbl': -8000 });
+    expect(fx.cashBalance).toEqual({ 'w-oil': 500, 'w-ek': 700 });
+  });
+
+  test('one line changes alone; two lines on one account add up; back to one account asks first; whole-bill mode still works and is saved on every line', async ({ page }) => {
+    const fx = payFx();
+    await bootBack(page, fx);
+    await payTab(page, 'line').click();
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '100' }); await payLine(page, 1, { bank: 'bank-scb' });
+    await fillRow(page, 2, { item: 'Pens', cat: 'cat-office', amount: '50' });
+    await expect(kindSel(page, 2)).toHaveValue('bank'); await expect(bankLine(page, 2)).toHaveValue('bank-scb');   // a new line is paid like the line above
+    await fillRow(page, 3, { item: 'Ice', cat: 'cat-food', amount: '20' }); await payLine(page, 3, { wallet: 'w-ek' });
+    await expect(bankLine(page, 1)).toHaveValue('bank-scb');                                                      // changing line 3 left line 1 alone
+    await expect(page.getByTestId('xb-split-item')).toHaveCount(2);
+    await expect(page.getByTestId('xb-split-item').first()).toContainText('฿150.00');
+    // back to one account: asks first; "cancel" keeps everything
+    await payTab(page, 'header').click();
+    await expect(page.getByRole('dialog')).toContainText(/2 accounts|2 บัญชี/);
+    await page.getByRole('dialog').getByRole('button', { name: /^(Cancel|ยกเลิก)$/ }).click();
+    await expect(walletSel(page, 3)).toHaveValue('w-ek');
+    await payTab(page, 'header').click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(Use one account|ใช้บัญชีเดียว)$/ }).click();
+    await expect(kindSel(page, 1)).toHaveCount(0);
+    await expect(head(page, 0, 'xb-method')).toHaveValue('bank_transfer'); await expect(bankSel(page, 1)).toHaveValue('bank-scb');
+    await expect(item(page, 3)).toHaveValue('Ice'); await expect(amount(page, 3)).toHaveValue('20.00');        // nothing else changed
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 3 expense|บันทึก 3 รายการของ/)).toBeVisible();
+    expect(savedArgs(fx).map((x) => [x.p_payment_method, x.p_bank_account])).toEqual([['bank_transfer', 'bank-scb'], ['bank_transfer', 'bank-scb'], ['bank_transfer', 'bank-scb']]);
+    expect(new Set(savedArgs(fx).map((x) => x.p_bill)).size).toBe(1);
+  });
+
+  test('every line names its source: a cash line without a wallet and a bank line without an account are refused before anything is sent', async ({ page }) => {
+    const fx = payFx();
+    await bootBack(page, fx);
+    // whole bill paid in cash with the wallet taken away: refused under the header
+    await fillRow(page, 1, { item: 'Ice', cat: 'cat-food', amount: '60' });
+    await expect(head(page, 0, 'xs-cash')).toHaveValue('w-oil');                       // the first wallet is chosen for you
+    await expect(head(page, 0, 'xs-cash').locator('option', { hasText: /cash on hand|เงินสดในมือ/ })).toHaveCount(0);
+    await head(page, 0, 'xs-cash').selectOption('');
+    await saveBtn(page).click();
+    await expect(page.getByText(/^(Choose the cash wallet|เลือกกระเป๋าเงินสด)$/)).toBeVisible();
+    // by line: a bank line without its account is refused on that line
+    await head(page, 0, 'xs-cash').selectOption('w-oil');
+    await payTab(page, 'line').click();
+    await fillRow(page, 2, { item: 'Paper', cat: 'cat-office', amount: '90' });
+    await kindSel(page, 2).selectOption('bank');
+    await expect(bankLine(page, 2)).toHaveValue('');
+    await saveBtn(page).click();
+    await expect(page.getByTestId('xs-pay').nth(1).getByText(/^(Choose the bank account|เลือกบัญชีธนาคาร)$/)).toBeVisible();
+    expect(savedArgs(fx)).toHaveLength(0);
+    await bankLine(page, 2).selectOption('bank-bbl');
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 2 expense|บันทึก 2 รายการของ/)).toBeVisible();
+    expect(fx.live().map((c) => [c.payment_method, c.bank_account_id ?? null, c.cash_wallet_id ?? null])).toEqual([['cash', null, 'w-oil'], ['bank_transfer', 'bank-bbl', null]]);
+  });
+
+  test('an older saved line (no bill id) joins its bill when a line paid from another account is added, without being saved again', async ({ page }) => {
+    const fx = payFx();
+    const old = fx.seed({ description: 'Old line', amount_paid: 70, cash_wallet_id: 'w-oil', category_id: 'cat-food' });
+    await bootBack(page, fx);
+    await payTab(page, 'line').click();
+    await fillRow(page, 2, { item: 'New line', cat: 'cat-office', amount: '30' }); await payLine(page, 2, { bank: 'bank-scb' });
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    await expect.poll(() => fx.calls.filter((c) => c.fn === 'expense_set_bill').length).toBe(1);
+    expect(fx.calls.find((c) => c.fn === 'expense_set_bill')!.args).toMatchObject({ p_ids: [old.id], p_bill: savedArgs(fx)[0].p_bill });
+    expect(savedArgs(fx)).toHaveLength(1);                                             // the old line was not saved again
+    await page.reload(); await openSheet(page);
+    await expect(page.getByTestId('xb-bill').filter({ has: page.getByTestId('xs-row') })).toHaveCount(1);
+    await expect(payTab(page, 'line')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('a database without the migration: no payment switch, the save is the 17-argument call; an employee on the phone page can pay by line too', async ({ page }) => {
+    const fx = acctFx(); fx.wallets = [OIL];
+    await bootBack(page, fx);
+    await expect(page.getByRole('tablist', { name: /^(Payment, bill|การจ่ายเงิน บิลที่)/ })).toHaveCount(0);
+    await fillRow(page, 1, { item: 'Paper', cat: 'cat-office', amount: '150' });
+    await saveBtn(page).click();
+    await expect(page.getByText(/Saved 1 expense|บันทึก 1 รายการของ/)).toBeVisible();
+    expect('p_bill' in savedArgs(fx)[0]).toBe(false);
+    expect('p_account' in savedArgs(fx)[0]).toBe(true);
+  });
+
+  test('by line on a phone: no sideways scrolling, Thai labels, and axe passes', async ({ page }) => {
+    const fx = payFx();
+    await page.addInitScript(() => { try { localStorage.setItem('bizops.lang', 'th'); } catch { /* ignore */ } });
+    await bootBack(page, fx);
+    await payTab(page, 'line').click();
+    await fillRow(page, 1, { item: 'กระดาษ', cat: 'cat-office', amount: '150' }); await payLine(page, 1, { wallet: 'w-ek' });
+    await fillRow(page, 2, { item: 'ปากกา', cat: 'cat-office', amount: '40' }); await payLine(page, 2, { bank: 'bank-scb' });
+    const axe = await new AxeBuilder({ page }).include('.xb').analyze();
+    expect(axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}: ${v.nodes.map((x) => x.target.join(' ') + ' ' + x.html.slice(0, 120)).join(' | ')}`)).toEqual([]);
+    for (const w of [390, 320]) { await page.setViewportSize({ width: w, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); }
+    await expect(walletSel(page, 1)).toBeVisible(); await expect(bankLine(page, 2)).toBeVisible();
   });
 });

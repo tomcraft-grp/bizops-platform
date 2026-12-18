@@ -36,7 +36,9 @@ export interface Claim {
   /** the catalogue product (public.sku_registry), the bank account a transfer / QR was paid from, the queued journal and the bank movement */
   sku_code?: string | null; bank_account_id?: string | null; cash_wallet_id?: string | null;
   /** quantity × unit price of the line (migration 20261201100000; both null: a line with only an amount) */
-  quantity?: number | null; unit_price?: number | null; cash_txn_id?: string | null; gl_queue_id?: string | null; bank_txn_id?: string | null; reviewed_by?: string | null; posted_by?: string | null;
+  quantity?: number | null; unit_price?: number | null; cash_txn_id?: string | null;
+  /** the bill (one receipt) the line belongs to (migration 20261219110000; null: an older line, grouped by its header) */
+  bill_id?: string | null; gl_queue_id?: string | null; bank_txn_id?: string | null; reviewed_by?: string | null; posted_by?: string | null;
   category?: Pick<Category, 'code' | 'name_en' | 'name_th' | 'icon'> | null;
 }
 export interface DashboardData {
@@ -170,6 +172,9 @@ export interface ClaimInput {
   /** the account the line posts to (null: its category's account). Sent only when `withAccount` (migration 20261218120000): the database lets
    *  accounting choose or change it and anyone else only send back the account the line already has. */
   account?: string | null; withAccount?: boolean;
+  /** the bill the line belongs to (migration 20261219110000): sent with `withAccount` it uses the 18-argument save, which also requires the
+   *  cash wallet of a cash line once the business has wallets. undefined = the 17-argument save (as before). */
+  bill?: string | null;
 }
 export async function saveClaim(i: ClaimInput): Promise<Claim> {
   const r = await supabase.rpc('expense_save', {
@@ -177,7 +182,7 @@ export async function saveClaim(i: ClaimInput): Promise<Claim> {
     p_vendor: i.vendor ?? null, p_vendor_tax_id: i.vendorTaxId ?? null, p_reference_no: i.referenceNo ?? null, p_notes: i.notes ?? null,
     p_sku: i.sku || null, p_bank_account: needsBank(i.paymentMethod) ? i.bankAccountId || null : null, p_cash_wallet: i.paymentMethod === 'cash' ? i.cashWalletId || null : null,
     // the 16-argument version only when there is a quantity: without one the 14-argument call works on every database version (and clears an old quantity)
-    ...(i.withAccount ? { p_quantity: i.quantity ?? null, p_unit_price: i.quantity != null ? i.unitPrice ?? null : null, p_account: i.account || null }
+    ...(i.withAccount ? { p_quantity: i.quantity ?? null, p_unit_price: i.quantity != null ? i.unitPrice ?? null : null, p_account: i.account || null, ...(i.bill !== undefined && { p_bill: i.bill }) }
       : i.quantity != null && i.unitPrice != null ? { p_quantity: i.quantity, p_unit_price: i.unitPrice } : {}),
   });
   return must(r) as Claim;
@@ -194,6 +199,13 @@ export async function loadAccountSupport(): Promise<boolean> {
   const r = await supabase.rpc('expense_line_account_enabled');
   return !r.error && r.data === true;
 }
+/** Whether this database keeps the bill of each line and checks the cash wallet (migration 20261219110000): the sheet then offers by-line payment. */
+export async function loadPaymentSupport(): Promise<boolean> {
+  const r = await supabase.rpc('expense_line_payment_enabled');
+  return !r.error && r.data === true;
+}
+/** Put saved lines of one's own that have no bill yet into a bill, without saving them again (an accountant's review of them stays). */
+export const setBill = async (ids: string[], bill: string) => must(await supabase.rpc('expense_set_bill', { p_ids: ids, p_bill: bill })) as number;
 /** Whether this database has line quantities yet (migration 20261201100000): reading the column fails when it does not exist. */
 export async function loadQtySupport(): Promise<boolean> {
   const r = await supabase.from('expense_claims').select('quantity').limit(1);
@@ -271,7 +283,7 @@ export const reverseClaim = async (id: string, reason: string) =>
 const PROBLEM_TH: Record<string, string> = {
   EXP_ALREADY_POSTED: 'ลงบัญชีไปแล้ว', EXP_CANCELLED: 'รายการนี้ถูกยกเลิกแล้ว', EXP_SENT_BACK: 'ส่งกลับให้พนักงานแก้ไขอยู่', EXP_STATUS: 'สถานะนี้ลงบัญชีไม่ได้',
   EXP_FUTURE_DATE: 'วันที่จ่ายเงินเป็นวันในอนาคต', EXP_BAD_AMOUNT: 'จำนวนเงิน / VAT / ภาษีหัก ณ ที่จ่ายไม่สอดคล้องกัน', EXP_NOT_MAPPED: 'หมวดหมู่นี้ยังไม่ได้ผูกกับผังบัญชี (ตั้งค่า → หมวดหมู่)',
-  EXP_CASH_INACTIVE: 'กระเป๋าเงินสดที่เลือกปิดใช้งานแล้ว (เปิดรายการแล้วเลือกกระเป๋าใหม่)',
+  EXP_CASH_INACTIVE: 'กระเป๋าเงินสดที่เลือกปิดใช้งานแล้ว (เปิดรายการแล้วเลือกกระเป๋าใหม่)', EXP_CASH_REQUIRED: 'ยังไม่ได้เลือกกระเป๋าเงินสดที่ใช้จ่าย',
   EXP_BANK_REQUIRED: 'ยังไม่ได้เลือกบัญชีธนาคารที่ใช้จ่าย (เปิดรายการแล้วแก้ไข)', EXP_BANK_INACTIVE: 'บัญชีธนาคารนี้ปิดใช้งานแล้ว', EXP_NOT_FOUND: 'ไม่พบรายการ',
   EXP_ALREADY_REVERSED: 'กลับรายการไปแล้ว', EXP_LEDGER_DEVICE: 'รายการนี้ลงบัญชีด้วยเครื่องบัญชีแบบเดิม ต้องกลับรายการที่เครื่องบัญชี',
 };

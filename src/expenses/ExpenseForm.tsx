@@ -14,7 +14,9 @@ const todayKey = () => dayKey(new Date());
 export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { claim?: Claim; existing?: Attachment[]; /** the day a new expense starts on (the daily sheet's day) */ defaultDate?: string; onDone: (c: Claim, submitted: boolean) => void }) {
   const T = useT();
   const lang = useLang();
-  const { categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById } = useExpense();
+  const { categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById, payOn } = useExpense();
+  /** once the business has cash wallets (migration 20261219110000), cash must say which wallet paid, as on the daily sheet */
+  const walletRequired = !!payOn && cashWallets.length > 0;
   const active = useMemo(() => categories.filter((c) => c.active), [categories]);
   const [catId, setCatId] = useState(claim?.category_id ?? '');
   const [sku, setSku] = useState<string>(claim?.sku_code ?? '');
@@ -80,6 +82,7 @@ export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { cla
     if (!date || date > todayKey()) e.date = T('The date cannot be in the future', 'วันที่ต้องไม่เป็นอนาคต');
     if (taxId && !/^\d{13}$/.test(taxId)) e.taxId = T('The tax ID has 13 digits', 'เลขประจำตัวผู้เสียภาษีมี 13 หลัก');
     if (needsBank(method) && !bankId) e.bank = T('Choose the bank account the money was paid from', 'เลือกบัญชีธนาคารที่ใช้จ่ายเงิน');
+    if (method === 'cash' && walletRequired && !walletId) e.wallet = T('Choose the cash wallet the money was paid from', 'เลือกกระเป๋าเงินสดที่ใช้จ่ายเงิน');
     setErrs(e);
     return Object.keys(e).length === 0;
   };
@@ -145,11 +148,11 @@ export function ExpenseForm({ claim, existing = [], defaultDate, onDone }: { cla
         <div className="muted exp-sub">{method === 'cash' ? (walletId && cashById[walletId] ? T(`Paid from the cash wallet: ${cashById[walletId].name}`, `เงินออกจากกระเป๋าเงินสด: ${cashById[walletId].name}`) : T('Paid from: cash on hand', 'เงินออกจาก: เงินสดในมือ')) : method === 'card' ? T('Paid by card', 'จ่ายด้วยบัตร') : T('Paid from the bank account below', 'เงินออกจากบัญชีธนาคารด้านล่าง')}</div>
         {method === 'cash' && (cashWallets.length > 0 || walletId) && <div className="mt8">
           <Field label={T('Cash wallet', 'กระเป๋าเงินสด')} hint={T('Its balance goes down when the expense is posted.', 'ยอดในกระเป๋าจะลดลงเมื่อรายจ่ายนี้ลงบัญชี')}>
-            <Select value={walletId} data-testid="exp-cash" onChange={(e) => setWalletId(e.target.value)}>
-              <option value="">{T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
+            <Select value={walletId} data-testid="exp-cash" onChange={(e) => { setWalletId(e.target.value); setErrs((x) => ({ ...x, wallet: '' })); }}>
+              <option value="">{walletRequired ? T('Choose the cash wallet…', 'เลือกกระเป๋าเงินสด…') : T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
               {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.code})</option>)}
               {walletId && !cashById[walletId] && <option value={walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
-            </Select></Field></div>}
+            </Select></Field><E k="wallet" /></div>}
         {needsBank(method) && <div className="mt8">
           <Field label={T('Bank account (required)', 'บัญชีธนาคาร (จำเป็น)')}>
             <Select value={bankId} data-testid="exp-bank" onChange={(e) => { setBankId(e.target.value); setErrs((x) => ({ ...x, bank: '' })); }}>

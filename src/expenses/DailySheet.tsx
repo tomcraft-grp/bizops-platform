@@ -9,18 +9,23 @@
 // Accounts (migration 20261218120000): a bill takes one account for all its lines (header mode, the default: "category account" = as before)
 // or one per line (by-line mode); only accounting (accountant / admin) chooses them, and each line keeps its account in account_override.
 // F8 copies the line above the focused line into a new line (sheet.ts copyLineAbove).
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+// Payment (migration 20261219110000): a bill is paid one way from one account for all its lines (header mode, the default) or each line
+// from its own cash wallet or bank account (by-line mode). Every line already is its own claim with its own payment method, bank account and
+// wallet, and posting moves the book of each line, so only the sheet changes; lines carry their bill's id (expense_claims.bill_id) so a bill
+// paid from several accounts stays one bill after a reload. Once there are cash wallets, a cash line must name its wallet.
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Copy, ExternalLink, FilePlus2, FileText, Lock, Package, Plus, Search, Trash2 } from 'lucide-react';
 import { toast, useDB, useLang } from '../domain/store';
 import { Badge, Button, Modal, Seg, useConfirm } from '../ui/kit';
 import { cx, dayKey } from '../lib/util';
 import { useShopThumbs } from '../shop/thumbs';
-import { CLASS_META, METHOD_META, bankLabel, cancelClaim, catName, listClaims, needsBank, saveClaim, useT, type Claim, type PayMethod } from './api';
+import { CLASS_META, METHOD_META, bankLabel, cancelClaim, catName, listClaims, needsBank, saveClaim, setBill, useT, type Claim, type PayMethod } from './api';
 import { CatIcon, StatusBadge, useExpense } from './parts';
 import { ItemBox, type ItemOption } from './ItemBox';
 import { ExpenseForm } from './ExpenseForm';
 import {
   billAccounts, copyLineAbove, lineAccount, setBillAccount, setBillMode, setStockCategories, takesAccount, type AcctMode,
+  billPaySplit, billUuid, newUuid, payKind, setBillPayMode, setLinePay, type PaySplit,
   blankRow, copyBill, dayTotals, fillFromSuggestion, formatAmount, formatPrice, formatQty, groupBills, parsePrice, parseQty, qtyAmount, isBlank, isDirty, isEditable, lineFor, matchSuggestion, mergeDay, newBillKey, newRowTaxType, parseAmount, pastBills,
   rowFromClaim, setBillHeader, shiftDay, stashOf, suggestionsFrom, validateHeader, validateRow, vendorsFrom, withDefaults, type Bill, type BillHeader, type PastBill, type RowErrors, type SheetRow, type Suggestion,
 } from './sheet';
@@ -53,13 +58,18 @@ function stashedDays(uid: string, except: string): { day: string; n: number }[] 
 }
 
 type Sheet = { day: string; rows: SheetRow[] };
+/** Desktop columns of a bill paid by line (a "Paid from" column after the category / account); set as --xs-cols on the bill. */
+const lineCols = (acct: boolean, qty: boolean) => [
+  '34px', '96px', 'minmax(160px, 1.4fr)', 'minmax(130px, 1fr)', ...(acct ? ['minmax(150px, 1.1fr)'] : []), 'minmax(300px, 2fr)',
+  ...(qty ? ['minmax(80px, .6fr)', 'minmax(100px, .8fr)'] : []), 'minmax(112px, .9fr)', 'minmax(100px, .9fr)', '64px',
+].join(' ');
 const billOf = (r: SheetRow) => r.bill ?? '';
 
 export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: number; onOpen: (id: string) => void; onChanged: () => void }) {
   const T = useT();
   const lang = useLang();
   const confirm = useConfirm();
-  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById, qtyOn, acctOn, backoffice, can } = useExpense();
+  const { userId, categories, catById, settings, products, productBySku, banks, bankById, cashWallets, cashById, qtyOn, acctOn, payOn, backoffice, can } = useExpense();
   const db = useDB();
   // accounts: the chart of accounts is on this back-office device; only accounting chooses, everyone else sees what was chosen
   const showAcct = !!acctOn && backoffice;
@@ -101,6 +111,8 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
   /** a single active bank account is chosen for you; with several, you choose */
   const defaultBank = banks.length === 1 ? banks[0].id : '';
   const defaultWallet = cashWallets[0]?.id ?? '';
+  /** once the business has cash wallets (and the database checks it), a cash line must say which wallet paid */
+  const walletRequired = !!payOn && cashWallets.length > 0;
 
   // ---------------------------------------------------------------- loading
   const loadHistory = useCallback(() => {
@@ -122,7 +134,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       const merged = mergeDay(rows, live, 'cash', defaultWallet);
       // rows already on screen keep their React key and their bill, so a background reload never remounts a row or splits a bill
       const keyOf = new Map(cur.filter((r) => r.id).map((r) => [r.id, r]));
-      const keep = merged.rows.map((r) => { const on = r.id ? keyOf.get(r.id) : undefined; return on ? { ...r, key: on.key, bill: on.bill, acctMode: on.acctMode } : r; });
+      const keep = merged.rows.map((r) => { const on = r.id ? keyOf.get(r.id) : undefined; return on ? { ...r, key: on.key, bill: on.bill, acctMode: on.acctMode, payMode: on.payMode } : r; });
       const lastCur = cur[cur.length - 1], lastNew = keep[keep.length - 1];
       if (lastCur && lastNew && lastCur.id === null && lastNew.id === null && isBlank(lastCur) && isBlank(lastNew) && !keep.some((r) => r.key === lastCur.key)) keep[keep.length - 1] = { ...lastNew, key: lastCur.key, bill: keep.some((r) => r !== lastNew && r.bill === lastCur.bill) || keep.length === 1 ? lastCur.bill : lastNew.bill };
       setSheet({ day: d, rows: keep });
@@ -241,6 +253,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     if (f === 'category') return code === 'inactive' ? T('This category is closed: pick another', 'หมวดนี้ปิดใช้แล้ว เลือกหมวดอื่น') : T('Pick a category', 'เลือกหมวดหมู่');
     if (f === 'amount') return code === 'too_big' ? T('Too large', 'จำนวนเงินมากเกินไป') : code === 'invalid' ? T('Numbers only, up to 2 decimals', 'ใส่ตัวเลข ทศนิยมไม่เกิน 2 ตำแหน่ง') : T('Enter the amount', 'ใส่จำนวนเงิน');
     if (f === 'bank') return T('Choose the bank account', 'เลือกบัญชีธนาคาร');
+    if (f === 'wallet') return T('Choose the cash wallet', 'เลือกกระเป๋าเงินสด');
     if (f === 'vendor') return T('At most 200 characters', 'ไม่เกิน 200 ตัวอักษร');
     if (f === 'vendorTaxId') return T('A tax ID is 13 digits', 'เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก');
     if (f === 'referenceNo') return T('At most 100 characters', 'ไม่เกิน 100 ตัวอักษร');
@@ -256,10 +269,17 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     const dirty = cur.rows.filter(isDirty);
     if (!dirty.length) return cur.rows;
     let latest = cur.rows;
+    const curBills = groupBills(cur.rows);
+    const billByRow = new Map(curBills.flatMap((b) => b.rows.map((r) => [r.key, b] as const)));
     const bad: Record<string, RowErrors> = {};
-    for (const r of dirty) { const e = validateRow(r, catById); if (Object.keys(e).length) bad[r.key] = e; }
-    // header problems are shown once, under the header of the bill
-    for (const r of dirty) { const e = bad[r.key]; if (e && (e.bank || e.vendor || e.vendorTaxId || e.referenceNo)) bad[headerErrKey(billOf(r))] = { bank: e.bank, vendor: e.vendor, vendorTaxId: e.vendorTaxId, referenceNo: e.referenceNo }; }
+    for (const r of dirty) { const e = validateRow(r, catById, { walletRequired }); if (Object.keys(e).length) bad[r.key] = e; }
+    // header problems are shown once, under the header of the bill; in a bill paid by line, the bank / wallet stays on its line
+    for (const r of dirty) {
+      const e = bad[r.key]; if (!e) continue;
+      const byLine = billByRow.get(r.key)?.payMode === 'line';
+      const pay = byLine ? {} : { bank: e.bank, wallet: e.wallet };
+      if (e.vendor || e.vendorTaxId || e.referenceNo || pay.bank || pay.wallet) bad[headerErrKey(billOf(r))] = { ...pay, vendor: e.vendor, vendorTaxId: e.vendorTaxId, referenceNo: e.referenceNo };
+    }
     setErrs(bad);
     if (Object.keys(bad).length) {
       toast('error', T('Some rows are not complete: fix the fields marked in red', 'บางแถวยังกรอกไม่ครบ กรุณาแก้ช่องที่มีสีแดง'));
@@ -267,7 +287,10 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       return null;
     }
     busyRef.current = true; setBusy('save');
-    const billByRow = new Map(groupBills(cur.rows).flatMap((b) => b.rows.map((r) => [r.key, b] as const)));
+    // the id each bill is saved with: its own, else one a saved line of it already has, else a new one (the same for all its lines)
+    const sendBill = !!payOn && !!acctOn;
+    const uuidOf = new Map<string, string>();
+    if (sendBill) for (const b of curBills) if (b.rows.some(isDirty)) uuidOf.set(b.key, billUuid(b) ?? newUuid());
     const failed: Record<string, string> = {};
     let ok = 0;
     try {
@@ -281,13 +304,25 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
             ...(qtyOn && qtyAmount(r) !== null ? { quantity: parseQty(r.qty ?? ''), unitPrice: parsePrice(r.unitPrice ?? '') } : {}),
             // accounting sends the line's account; anyone else sends back what the line already has (the database refuses anything else)
             ...(acctOn ? { withAccount: true, account: canAcct ? lineAccount(r, billByRow.get(r.key) ?? { mode: 'line', account: '' }) : r.id ? r.saved?.account ?? '' : '' } : {}),
+            ...(sendBill ? { bill: uuidOf.get(billOf(r)) ?? null } : {}),
           });
           ok++;
           // the row keeps its place, key and bill; from now on it is that claim (a second save updates it)
-          const done = { ...rowFromClaim(c), key: r.key, bill: r.bill, acctMode: r.acctMode };
+          const done = { ...rowFromClaim(c), key: r.key, bill: r.bill, acctMode: r.acctMode, payMode: r.payMode };
           latest = latest.map((x) => (x.key === r.key ? done : x));
           setSheet((s) => (s && s.day === cur.day ? { ...s, rows: s.rows.map((x) => (x.key === r.key ? done : x)) } : s));
         } catch (e) { failed[r.key] = (e as Error).message; }
+      }
+      // older saved lines of a saved bill (no bill id yet) join it without being saved again, so the bill stays together after a reload
+      for (const [key, id] of uuidOf) {
+        const old = latest.filter((x) => billOf(x) === key && x.id && x.base && !x.base.bill_id && isEditable(x));
+        if (!old.length) continue;
+        try {
+          await setBill(old.map((x) => x.id!), id);
+          const mark = (x: SheetRow) => (old.some((o) => o.key === x.key) && x.base ? { ...x, base: { ...x.base, bill_id: id } } : x);
+          latest = latest.map(mark);
+          setSheet((s) => (s && s.day === cur.day ? { ...s, rows: s.rows.map(mark) } : s));
+        } catch { /* only the grouping after a reload is affected: the lines and their money are saved */ }
       }
     } finally { busyRef.current = false; setBusy(''); }
     setRowErr(failed);
@@ -341,6 +376,34 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     }
     setRows((rs) => setBillMode(rs, b.key, 'header', list[0] ?? b.account));
   };
+  /** Payment of a bill: whole bill → by line keeps what every line has. By line → whole bill: when the lines are paid from different accounts,
+   *  ask first; every line then takes the first line's way and account. */
+  const switchPay = async (b: Bill, m: AcctMode) => {
+    if (m === b.payMode) return;
+    if (m === 'line') { setRows((rs) => setBillPayMode(rs, b.key, 'line')); return; }
+    const split = billPaySplit(b);
+    const first = split[0] ? b.rows.find((r) => !isBlank(r)) : undefined;
+    const src = first ? { method: first.method, bankId: first.bankId, walletId: first.walletId ?? '' } : b.header;
+    if (split.length > 1) {
+      const names = split.map(splitLabel).join(', ');
+      const x = await confirm({
+        title: T('Pay the whole bill from one account?', 'จ่ายทั้งบิลจากบัญชีเดียว?'),
+        body: T(`The lines of this bill are paid from ${split.length} accounts (${names}). Every line will then be paid from ${splitLabel(split[0])}. Nothing is saved until you press Save.`,
+          `รายการในบิลนี้จ่ายจาก ${split.length} บัญชี (${names}) ถ้าเปลี่ยนเป็นทั้งบิล ทุกรายการจะจ่ายจาก ${splitLabel(split[0])} ยังไม่มีอะไรถูกบันทึกจนกว่าจะกดบันทึก`),
+        confirmLabel: T('Use one account', 'ใช้บัญชีเดียว'),
+      });
+      if (!x.ok) return;
+    }
+    setRows((rs) => setBillPayMode(rs, b.key, 'header', src));
+    setErrs((e) => { const n = { ...e }; for (const r of b.rows) if (n[r.key]) n[r.key] = { ...n[r.key], bank: undefined, wallet: undefined }; return n; });
+  };
+  /** one line paid from another kind of account (cash / bank) or another account of that kind */
+  const setPay = (r: SheetRow, kind: 'cash' | 'bank', id: string) => {
+    // the empty line waiting at the end of the bill follows, so the next line typed is paid like this one
+    setRows((rs) => rs.map((x) => (x.key === r.key || (x.id === null && isBlank(x) && billOf(x) === billOf(r)) ? setLinePay(x, kind, id) : x)));
+    setRowErr((e) => (e[r.key] ? { ...e, [r.key]: '' } : e));
+    clearErr(r.key, 'bank'); clearErr(r.key, 'wallet');
+  };
   /** F8: copy the line above the focused line (only when the cursor is in a line of this sheet, never in a dialog). */
   const copyAbove = (e: KeyboardEvent<HTMLDivElement>) => {
     const el = (e.target as HTMLElement).closest?.('[data-rowkey]') as HTMLElement | null;
@@ -378,6 +441,11 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
     const p = productBySku[sku];
     return <span className="xs-prod" title={T('Product from the catalogue', 'สินค้าจากรายการสินค้า')}><Package size={12} aria-hidden />{p ? `${lang === 'th' ? CLASS_META[p.sku_category].th : CLASS_META[p.sku_category].en} · ` : ''}{sku}</span>;
   };
+  const walletName = (id: string) => (id ? cashById[id]?.name ?? T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)') : T('cash on hand', 'เงินสดในมือ'));
+  const bankName = (id: string) => (id ? bankLabel(lang, bankById[id]) || T('(account no longer active)', '(บัญชีปิดใช้แล้ว)') : T('no bank account', 'ไม่ระบุบัญชี'));
+  /** "SCB · ไทยพาณิชย์ ••1234" / "บัญชีเงินสดออย" / "บัตร": where one share of a bill's money comes from */
+  function splitLabel(p: Pick<PaySplit, 'kind' | 'id' | 'method'>) { return p.kind === 'bank' ? bankName(p.id) : p.kind === 'cash' ? walletName(p.id) : methodLabel(p.method); }
+  const kindLabel = (k: ReturnType<typeof payKind>) => (k === 'cash' ? T('Cash', 'เงินสด') : k === 'bank' ? T('Bank', 'ธนาคาร') : T('Card', 'บัตร'));
   const paidFrom = (h: BillHeader) => (needsBank(h.method) ? bankLabel(lang, bankById[h.bankId]) || (h.bankId ? T('(account no longer active)', '(บัญชีปิดใช้แล้ว)') : '') : h.method === 'cash' ? (h.walletId ? cashById[h.walletId]?.name ?? T('cash wallet', 'กระเป๋าเงินสด') : T('cash on hand', 'เงินสดในมือ')) : '');
   const unitOf = (sku: string | null) => { const p = sku ? productBySku[sku] : undefined; return p ? (lang === 'th' ? p.unit_th || p.unit_en : p.unit_en || p.unit_th) ?? '' : ''; };
   let lineNo = 0;
@@ -412,9 +480,12 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
       {loadErr && <div className="exp-err xs-loaderr" role="alert">{loadErr} <Button size="sm" onClick={() => void loadDay(day, false)}>{T('Try again', 'ลองอีกครั้ง')}</Button></div>}
       {!rows ? (!loadErr && <div className="card-b"><div className="spinner" /></div>) : bills.map((b, bi) => {
         const h = b.header, he = errs[headerErrKey(b.key)] ?? {}, hEdit = !b.locked && busy === '';
+        const payLine = b.payMode === 'line';
         const live = { ...validateHeader(h), ...he };
         return (
-          <section key={b.key} className={cx('xb-bill', b.locked && 'locked', b.unsaved > 0 && 'dirty', showAcct && b.mode === 'line' && 'xb-a')} data-testid="xb-bill" data-acct-mode={showAcct ? b.mode : undefined} aria-label={T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}>
+          <section key={b.key} className={cx('xb-bill', b.locked && 'locked', b.unsaved > 0 && 'dirty', showAcct && b.mode === 'line' && 'xb-a', payLine && 'xb-p')} data-testid="xb-bill"
+            data-acct-mode={showAcct ? b.mode : undefined} data-pay-mode={payOn ? b.payMode : undefined} aria-label={T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}
+            style={payLine ? ({ '--xs-cols': lineCols(showAcct && b.mode === 'line', !!qtyOn) } as CSSProperties) : undefined}>
             <div className="xb-title">
               <b>{T(`Bill ${bi + 1}`, `บิลที่ ${bi + 1}`)}</b>
               {h.vendor && <span className="muted">· {h.vendor}</span>}
@@ -438,12 +509,19 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                   onChange={(e) => setHeader(b, { referenceNo: e.target.value })} data-testid="xb-ref" /> : <b className="xb-ro">{h.referenceNo || '–'}</b>}
                 {live.referenceNo && <span className="exp-err">{errText('referenceNo', live.referenceNo)}</span>}
               </label>
-              <label className="xb-cell"><span>{T('Paid by', 'จ่ายโดย')}</span>
-                {hEdit ? <select className="select" value={h.method} aria-label={T(`Paid by, bill ${bi + 1}`, `จ่ายโดย บิลที่ ${bi + 1}`)} onChange={(e) => setHeader(b, { method: e.target.value as PayMethod })} data-testid="xb-method">
+              <div className="xb-cell xb-pay"><span>{T('Paid by', 'จ่ายโดย')}</span>
+                {payOn && (hEdit ? <Seg value={b.payMode} onChange={(m) => void switchPay(b, m)} label={T(`Payment, bill ${bi + 1}`, `การจ่ายเงิน บิลที่ ${bi + 1}`)}
+                  options={[{ v: 'header', label: T('Whole bill', 'ทั้งบิล') }, { v: 'line', label: T('By line', 'รายบรรทัด') }]} />
+                  : b.payMode === 'line' && <b className="xb-ro" data-testid="xb-pay-mode">{T('By line', 'รายบรรทัด')}</b>)}
+                {b.payMode === 'line' ? <span className="xb-ro muted" data-testid="xb-pay-line">{T('Each line chooses cash or bank', 'แต่ละรายการเลือกเงินสดหรือธนาคารเอง')}</span>
+                  : hEdit ? <select className="select" value={h.method} aria-label={T(`Paid by, bill ${bi + 1}`, `จ่ายโดย บิลที่ ${bi + 1}`)} onChange={(e) => setHeader(b, { method: e.target.value as PayMethod })} data-testid="xb-method">
                   {(Object.keys(METHOD_META) as PayMethod[]).map((m) => <option key={m} value={m}>{methodLabel(m)}</option>)}
                 </select> : <b className="xb-ro">{methodLabel(h.method)}</b>}
-              </label>
-              <label className="xb-cell"><span>{needsBank(h.method) ? T('From bank account', 'จากบัญชีธนาคาร') : h.method === 'cash' ? T('From cash wallet', 'จากกระเป๋าเงินสด') : T('From', 'จ่ายจาก')}</span>
+              </div>
+              {b.payMode === 'line' ? <div className="xb-cell"><span>{T('From', 'จ่ายจาก')}</span>
+                <span className="xb-ro" data-testid="xb-pay-sum">{(() => { const sp = billPaySplit(b); return sp.length ? T(`${sp.length} account(s), see the lines`, `${sp.length} บัญชี (ดูที่แต่ละรายการ)`) : '–'; })()}</span>
+              </div>
+              : <label className="xb-cell"><span>{needsBank(h.method) ? T('From bank account', 'จากบัญชีธนาคาร') : h.method === 'cash' ? T('From cash wallet', 'จากกระเป๋าเงินสด') : T('From', 'จ่ายจาก')}</span>
                 {hEdit && needsBank(h.method) ? (
                   <select className={cx('select', he.bank && 'bad')} value={h.bankId} data-testid="xs-bank" aria-label={T(`Bank account, bill ${bi + 1}`, `บัญชีธนาคาร บิลที่ ${bi + 1}`)} aria-invalid={!!he.bank} onChange={(e) => setHeader(b, { bankId: e.target.value })}>
                     <option value="">{T('Bank account…', 'เลือกบัญชีธนาคาร…')}</option>
@@ -451,14 +529,15 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                     {h.bankId && !bankById[h.bankId] && <option value={h.bankId}>{T('(account no longer active)', '(บัญชีปิดใช้แล้ว)')}</option>}
                   </select>)
                   : hEdit && h.method === 'cash' && (cashWallets.length > 0 || !!h.walletId) ? (
-                  <select className="select" value={h.walletId} data-testid="xs-cash" aria-label={T(`Cash wallet, bill ${bi + 1}`, `กระเป๋าเงินสด บิลที่ ${bi + 1}`)} onChange={(e) => setHeader(b, { walletId: e.target.value })}>
-                    <option value="">{T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
+                  <select className={cx('select', he.wallet && 'bad')} value={h.walletId} data-testid="xs-cash" aria-label={T(`Cash wallet, bill ${bi + 1}`, `กระเป๋าเงินสด บิลที่ ${bi + 1}`)} aria-invalid={!!he.wallet} onChange={(e) => setHeader(b, { walletId: e.target.value })}>
+                    <option value="">{walletRequired ? T('Cash wallet…', 'เลือกกระเป๋าเงินสด…') : T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
                     {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                     {h.walletId && !cashById[h.walletId] && <option value={h.walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
                   </select>)
                   : <b className="xb-ro">{paidFrom(h) || '–'}</b>}
                 {he.bank && <span className="exp-err">{errText('bank', he.bank)}</span>}
-              </label>
+                {he.wallet && <span className="exp-err">{errText('wallet', he.wallet)}</span>}
+              </label>}
               {showAcct && <div className="xb-cell xb-acct">
                 <span id={`xb-acct-${bi}`}>{T('Accounts', 'การลงบัญชี')}</span>
                 {canAcct && hEdit ? <Seg value={b.mode} onChange={(m) => void switchMode(b, m)} label={T(`Accounts, bill ${bi + 1}`, `การลงบัญชี บิลที่ ${bi + 1}`)}
@@ -477,6 +556,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                 <span role="columnheader">{T('Item (name or SKU)', 'รายการ (ชื่อหรือรหัสสินค้า)')}</span>
                 <span role="columnheader">{T('Category', 'หมวดหมู่')}</span>
                 {showAcct && b.mode === 'line' && <span role="columnheader">{T('Account', 'บัญชี')}</span>}
+                {payLine && <span role="columnheader">{T('Paid from (cash / bank · account)', 'จ่ายจาก (เงินสด / ธนาคาร · บัญชี)')}</span>}
                 {qtyOn && <span role="columnheader" className="num">{T('Qty', 'จำนวน')}</span>}
                 {qtyOn && <span role="columnheader" className="num">{T('Unit price (฿)', 'ราคาต่อหน่วย')}</span>}
                 <span role="columnheader" className="num">{T('Amount (฿)', 'จำนวนเงิน (บาท)')}</span>
@@ -497,6 +577,7 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                     <span role="cell" className="xs-item"><b className="xs-lt">{pic ? <span className="xs-ico pic" aria-hidden><img src={pic} alt="" width={24} height={24} /></span> : <span className="xs-ico" aria-hidden><CatIcon name={(catById[r.categoryId] ?? r.base?.category)?.icon} size={14} /></span>}{r.description}</b><span className="xs-meta"><StatusBadge status={r.status!} />{r.expenseNo && <span className="muted">{r.expenseNo}</span>}{productTag(r.sku)}</span></span>
                     <span role="cell" className="xs-cat">{catName(lang, catById[r.categoryId] ?? r.base?.category)}</span>
                     {showAcct && b.mode === 'line' && <span role="cell" className="xs-acct muted">{takesAccount(r) ? acctLabel(r.account ?? '') : T('Product category', 'ตามหมวดสินค้า')}</span>}
+                    {payLine && <span role="cell" className="xs-pay xs-pay-ro muted" data-testid="xs-pay-ro">{kindLabel(payKind(r.method))} · {splitLabel({ kind: payKind(r.method), method: r.method, id: payKind(r.method) === 'bank' ? r.bankId : r.walletId ?? '' })}</span>}
                     {qtyOn && <span role="cell" className="xs-qty num">{r.qty ? `${r.qty} ${unitOf(r.sku)}`.trim() : ''}</span>}
                     {qtyOn && <span role="cell" className="xs-price num">{r.unitPrice ? `฿${r.unitPrice}` : ''}</span>}
                     <span role="cell" className="xs-amt num"><b>{n !== null ? formatAmount(n) : r.amount}</b></span>
@@ -527,6 +608,33 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                         {!takesAccount(r) ? <span className="muted xs-acct-ro">{T('Product category', 'ตามหมวดสินค้า')}</span>
                           : canAcct ? acctSelect(r.account ?? '', (v) => patch(r.key, { account: v, acctMode: 'line' }), T(`Account, row ${i + 1}`, `บัญชี แถว ${i + 1}`), 'xs-account', !edit)
                           : <span className="muted xs-acct-ro">{acctLabel(r.account ?? '')}</span>}
+                      </span>}
+                      {payLine && <span role="cell" className="xs-pay" data-testid="xs-pay">
+                        <span className="xs-pay-pair">
+                          <select className="select xs-pay-kind" value={payKind(r.method)} disabled={!edit} aria-label={T(`Paid with, row ${i + 1}`, `ประเภทการจ่าย แถว ${i + 1}`)} data-testid="xs-pay-kind"
+                            onChange={(ev) => { const k = ev.target.value as 'cash' | 'bank'; setPay(r, k, k === 'cash' ? (r.method === 'cash' ? r.walletId ?? '' : defaultWallet) : (needsBank(r.method) ? r.bankId : defaultBank)); }}>
+                            <option value="cash">{T('Cash', 'เงินสด')}</option>
+                            <option value="bank">{T('Bank', 'ธนาคาร')}</option>
+                            {r.method === 'card' && <option value="card" disabled>{T('Card', 'บัตร')}</option>}
+                          </select>
+                          {r.method === 'cash' ? (
+                            <select className={cx('select xs-pay-acct', e.wallet && 'bad')} value={r.walletId ?? ''} disabled={!edit} aria-label={T(`Cash wallet, row ${i + 1}`, `กระเป๋าเงินสด แถว ${i + 1}`)} aria-invalid={!!e.wallet} data-testid="xs-pay-cash"
+                              onChange={(ev) => setPay(r, 'cash', ev.target.value)}>
+                              <option value="">{walletRequired ? T('Cash wallet…', 'เลือกกระเป๋าเงินสด…') : T('No wallet (cash on hand)', 'ไม่ระบุกระเป๋า (เงินสดในมือ)')}</option>
+                              {cashWallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                              {r.walletId && !cashById[r.walletId] && <option value={r.walletId}>{T('(wallet no longer active)', '(กระเป๋าปิดใช้แล้ว)')}</option>}
+                            </select>)
+                          : needsBank(r.method) ? (
+                            <select className={cx('select xs-pay-acct', e.bank && 'bad')} value={r.bankId} disabled={!edit} aria-label={T(`Bank account, row ${i + 1}`, `บัญชีธนาคาร แถว ${i + 1}`)} aria-invalid={!!e.bank} data-testid="xs-pay-bank"
+                              onChange={(ev) => setPay(r, 'bank', ev.target.value)}>
+                              <option value="">{T('Bank account…', 'เลือกบัญชีธนาคาร…')}</option>
+                              {banks.map((x) => <option key={x.id} value={x.id}>{bankLabel(lang, x)}</option>)}
+                              {r.bankId && !bankById[r.bankId] && <option value={r.bankId}>{T('(account no longer active)', '(บัญชีปิดใช้แล้ว)')}</option>}
+                            </select>)
+                          : <span className="muted xs-acct-ro">–</span>}
+                        </span>
+                        {e.wallet && <span className="exp-err">{errText('wallet', e.wallet)}</span>}
+                        {e.bank && <span className="exp-err">{errText('bank', e.bank)}</span>}
                       </span>}
                       {qtyOn && <span role="cell" className="xs-qty">
                         <span className="xs-unit">
@@ -565,6 +673,11 @@ export function DailySheet({ refreshKey, onOpen, onChanged }: { refreshKey: numb
                   </Fragment>);
               })}
             </div>
+            {payLine && (() => { const sp = billPaySplit(b); return sp.length > 0 && (
+              <div className="xb-split" data-testid="xb-split" aria-label={T(`Money per account, bill ${bi + 1}`, `ยอดแยกตามบัญชีที่จ่าย บิลที่ ${bi + 1}`)}>
+                <span className="muted">{T('Paid from:', 'ยอดแยกตามบัญชีที่จ่าย:')}</span>
+                {sp.map((p) => <span key={p.key} className="xb-split-i" data-testid="xb-split-item"><b>{splitLabel(p)}</b> <span className="muted">({kindLabel(p.kind)}, {T(`${p.n} line(s)`, `${p.n} รายการ`)})</span> <b className="num">฿{formatAmount(p.total)}</b></span>)}
+              </div>); })()}
             {!b.locked && <div className="xb-foot"><Button size="sm" onClick={() => addLine(b)} data-testid="xb-add-line"><Plus size={14} />{' '}{T('Add a line to this bill', 'เพิ่มรายการในบิลนี้')}</Button><span className="muted xb-f8"><kbd>F8</kbd> {T('copies the line above', 'คัดลอกรายการด้านบน')}</span></div>}
           </section>);
       })}
@@ -613,7 +726,7 @@ function CopyBill({ bills, onPick, onClose, lang, methodLabel, catLabel, thumbs 
           <ul className="xb-past">{shown.map((b) => (
             <li key={b.key}>
               <div className="grow">
-                <div className="xb-past-h"><b>{b.header.vendor || T('No shop name', 'ไม่ระบุร้าน')}</b><span className="muted">{dateLabel(b.day, lang, true)}{b.header.referenceNo ? ` · ${b.header.referenceNo}` : ''} · {methodLabel(b.header.method)}</span></div>
+                <div className="xb-past-h"><b>{b.header.vendor || T('No shop name', 'ไม่ระบุร้าน')}</b><span className="muted">{dateLabel(b.day, lang, true)}{b.header.referenceNo ? ` · ${b.header.referenceNo}` : ''} · {b.mixed ? T('several accounts', 'หลายบัญชี') : methodLabel(b.header.method)}</span></div>
                 <div className="xb-past-l">{b.lines.slice(0, 4).map((l, i) => <span key={i} className="xb-chipline">{l.sku && thumbs[l.sku] ? <img src={thumbs[l.sku]} alt="" width={18} height={18} /> : null}{l.description} <span className="muted">฿{formatAmount(l.amount)}{l.categoryId ? ` · ${catLabel(l.categoryId)}` : ''}</span></span>)}{b.lines.length > 4 && <span className="muted">+{b.lines.length - 4}</span>}</div>
               </div>
               <div className="xb-past-r"><b>฿{formatAmount(b.total)}</b><Button size="sm" variant="primary" onClick={() => onPick(b)}>{T(`Use these ${b.lines.length} line(s)`, `ใช้ ${b.lines.length} รายการนี้`)}</Button></div>
