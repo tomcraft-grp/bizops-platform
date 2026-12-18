@@ -9,6 +9,7 @@ import { act, setLang, setTheme, toggleCollapsed, setUI, useDB, useLang, useStor
 import { startSkuSyncWatch, syncSkus } from '../domain/skuSync';
 import { useCentralArSync } from '../finance/centralAr';
 import { useBankSync } from '../finance/bankSync';
+import { useGlAutoPost } from '../wallet/glAutoPost';
 import { currentUser, hasPerm, userPerms } from '../domain/core';
 import { Avatar, Badge, Button, Empty, Popover, Modal, useUser } from './kit';
 import { useAlerts } from './data';
@@ -160,6 +161,8 @@ export function Shell() {
   useCentralArSync(!DEMO_SEED && !dbBlocked && signedIn && hasPerm(perms, 'receivables:view'));
   // supplier payments and POS transfers made on this device -> the central bank book (does nothing when there is nothing waiting)
   useBankSync(!DEMO_SEED && !dbBlocked && signedIn);
+  // the accounting device posts the ledger queue by itself (switched on in Payments & wallet → Accounting ledger, on that device only)
+  useGlAutoPost(!DEMO_SEED && !dbBlocked && signedIn && !!db.org.glAutoPost && hasPerm(perms, 'accounting:create'));
   const otherTabs = useOtherTabs(!DEMO_SEED);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); } };

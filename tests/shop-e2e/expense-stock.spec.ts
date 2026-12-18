@@ -101,3 +101,26 @@ test('Thai, and no serious accessibility problems on the ledger with stock notes
   const r = await new AxeBuilder({ page }).include('[data-event^="EXPENSE"]').withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(r.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 });
+
+// Automatic posting (2026-12-18): switched on on the accounting device only; then ready entries post by themselves, now and when the app opens.
+test('automatic posting: off by default; switched on, every ready entry is posted and marked, stock is received; the device remembers it', async ({ page }) => {
+  const { fake } = await open(page, { 'c-1': 4, 'c-2': null, 'c-3': 2 });
+  const auto = page.getByTestId('gl-auto');
+  await expect(auto.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await page.waitForTimeout(1500);
+  expect(fake.w.queue.filter((q) => q.status === 'posted')).toHaveLength(0);              // nothing happens until someone chooses this device
+  await auto.getByRole('switch').click();
+  await expect.poll(() => fake.w.queue.filter((q) => q.id.startsWith('q-e') && q.status === 'posted').length, { timeout: 15_000 }).toBe(3);
+  await expect(page.getByTestId('gl-auto-last')).toContainText('3 posted');
+  await expect(page.getByText('Nothing waiting: the ledger is up to date')).toBeVisible();
+  let db = await read(page);
+  expect(db.movements.filter((m) => m.refType === 'expense')).toEqual([expect.objectContaining({ type: 'receipt', qty: 4, value: 1000, refId: 'q-e1' })]);
+  expect(db.journals.filter((j) => j.refId?.startsWith('q-e')).map((j) => j.refId).sort()).toEqual(['q-e1', 'q-e2', 'q-e3']);   // one journal per entry, nothing twice
+  // a new entry arrives; the app is opened again: it is posted without a click
+  fake.w.queue.push(expenseRow('q-e4', 105, 300, { claim: 'c-2' }));
+  await page.reload();
+  await expect.poll(() => fake.w.queue.find((q) => q.id === 'q-e4')!.status, { timeout: 15_000 }).toBe('posted');
+  db = await read(page);
+  expect(db.journals.filter((j) => j.refId === 'q-e4')).toHaveLength(1);
+  await expect(page.getByTestId('gl-auto').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+});

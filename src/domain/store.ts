@@ -25,8 +25,10 @@ interface UIState {
 /** Why the back office will not run on the saved data: it could not be read, it was saved by a newer app, or an old copy could not be backed up. */
 export interface LocalDbBlock { reason: 'read' | 'newer' | 'backup'; detail: string }
 interface LocalDbState { blocked: LocalDbBlock | null; saveFailed: { at: string; detail: string } | null }
+/** the last automatic ledger posting on this device (wallet/glAutoPost.ts): when, how many, what is left, why it stopped */
+export interface GlAutoState { at: string; posted: number; left: number; error?: string }
 interface Store {
-  db: DB; ready: boolean; seedErrors: string[]; ui: UIState; localDb: LocalDbState;
+  db: DB; ready: boolean; seedErrors: string[]; ui: UIState; localDb: LocalDbState; glAuto: GlAutoState | null;
 }
 
 const savedTheme = (() => { try { return (localStorage.getItem('bizops.theme') as Theme) || 'system'; } catch { return 'system' as Theme; } })();
@@ -34,7 +36,7 @@ const savedLang = (() => { try { return (localStorage.getItem('bizops.lang') as 
 const savedCollapsed = (() => { try { return localStorage.getItem('bizops.collapsed') === '1'; } catch { return false; } })();
 
 export const useStore = create<Store>(() => ({
-  db: null as unknown as DB, ready: false, seedErrors: [], localDb: { blocked: null, saveFailed: null },
+  db: null as unknown as DB, ready: false, seedErrors: [], localDb: { blocked: null, saveFailed: null }, glAuto: null,
   ui: { theme: savedTheme, lang: savedLang, branchScope: 'all', sidebarOpen: false, collapsed: savedCollapsed, searchOpen: false, toasts: [] },
 }));
 

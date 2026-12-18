@@ -16,6 +16,8 @@ export interface Org {
   vatRate: number; vatRegistered: boolean; currency: 'THB';
   /** the warehouse that stock bought as a daily expense arrives in when this device posts it (else the central warehouse) */
   expenseWarehouseId?: string;
+  /** this device is the accounting device: the ledger queue is posted here automatically (wallet/glAutoPost.ts) */
+  glAutoPost?: boolean;
   costingMethod: 'WAC'; allowNegativeStock: boolean; allocateOpex: 'none' | 'revenue';
   receiptFooter: string; promptPayId: string; pointValue: number;
   fiscalYearStart: string; accountingBasis: 'accrual' | 'cash'; taxInclusivePricing: boolean; defaultTaxCode: string; requireJournalApproval: boolean;

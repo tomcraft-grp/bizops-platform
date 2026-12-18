@@ -5,7 +5,8 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Download, Eye, Plus } from 'lucide-react';
-import { act, toast, useDB, useLang } from '../domain/store';
+import { act, toast, useDB, useLang, useStore } from '../domain/store';
+import { autoPostReady } from './glAutoPost';
 import { t as tl } from '../lib/i18n';
 import { dateTimeFmt, money } from '../lib/util';
 import { fmtDate } from '../lib/dates';
@@ -337,6 +338,15 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
     walletAdmin.glReconciliation().then(setRec).catch(() => setRec(null));
   }, [show]);
   useEffect(load, [load]);
+  // automatic posting on this device (the accounting device): the list follows each run
+  const auto = !!db.org.glAutoPost;
+  const autoRun = useStore((s) => s.glAuto);
+  useEffect(() => { if (autoRun) load(); }, [autoRun]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setAuto = (on: boolean) => {
+    act((d) => { d.org.glAutoPost = on; }, { perm: 'accounting:create' });
+    toast('success', on ? T('This device now posts the ledger automatically') : T('Automatic posting is off on this device'));
+    if (on) void autoPostReady();
+  };
   useEffect(() => {
     const ids = [...new Set((data?.items ?? []).filter(() => show === 'pending').map(stockClaim).filter((x): x is string => !!x))];
     if (!ids.length) { setQty({ state: 'ok', map: {} }); return undefined; }
@@ -378,6 +388,13 @@ function LedgerPanel({ T, role }: { T: TFn; role: FinanceRole | null }) {
     <div className="col gap-12" style={{ marginTop: 12 }}>
       <Banner tone="info">{T('Every verified deposit, wallet payment, bank receipt, refund, adjustment and invoice is queued here in the same moment it happens. Post them to the accounting ledger on this device; each can be posted once.')}</Banner>
       {error && <Banner tone="bad">{error}</Banner>}
+      {canPost && (
+        <div className="card card-b col gap-6" data-testid="gl-auto">
+          <div className="row gap-8"><Switch checked={auto} onChange={(v) => setAuto(v)} label={T('Post automatically on this device')} /><b>{T('Post automatically on this device')}</b></div>
+          <span className="muted" style={{ fontSize: 12.5 }}>{T('The ledger is kept on each device. Switch this on only on the one computer used for accounting: entries that are ready are posted when the app opens and every 5 minutes. Entries that cannot be posted yet stay here for you.')}</span>
+          {auto && autoRun && <span style={{ fontSize: 12.5 }} data-testid="gl-auto-last">{T('Last automatic run {at}: {n} posted', { at: dateTimeFmt(autoRun.at), n: autoRun.posted })}{autoRun.error ? <span className="bad"> · {T('stopped')}: {autoRun.error}</span> : null}</span>}
+        </div>
+      )}
       {rec && (
         <div className="card card-b col gap-4"><b>{T('Wallet ledger vs accounting ledger')}</b>
           <div className="row wrap" style={{ gap: 18 }}>
