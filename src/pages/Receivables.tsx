@@ -15,6 +15,8 @@ import { t as tl } from '../lib/i18n';
 import { useCentralAr } from '../finance/centralAr';
 import { CentralLedgerPanel, CentralReceiveModal } from '../finance/CentralReceivables';
 import { centralOwing } from '../domain/centralAr';
+import { debtorTotals, useDebtors, type Debtor } from '../finance/arDebtors';
+import { DebtorDrawer, DebtorsTable, ReceivePicker, useFinanceRole } from '../finance/Debtors';
 
 type Tab = 'aging' | 'central' | 'opening' | 'slips' | 'receipts' | 'credit';
 
@@ -30,32 +32,31 @@ export default function Receivables() {
   const waitingCentral = useCentralAr((s) => Object.keys(s.items).length);
   const [centralRecv, setCentralRecv] = useState<ID | 'new' | null>(null);
   const receive = (cid: ID | 'new') => (centralReady ? setCentralRecv(cid) : setRecv(cid));
+  // the real debtors: opening balances + central invoices, from the server (finance/arDebtors.ts); "unavailable" in the demo / without a finance role
+  const { state: debtors, reload: reloadDebtors } = useDebtors();
+  const server = debtors.status === 'ready' ? debtors.rows : null;
+  const st = useMemo(() => (server ? debtorTotals(server) : null), [server]);
+  const role = useFinanceRole();
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const opened = server && openKey ? server.find((d) => d.key === openKey) ?? null : null;
+  const changed = async (d?: Debtor) => { if (d) setOpenKey(d.key); await reloadDebtors(true); };
   const alloc = useMemo(() => allocatedMap(db), [db.allocations]);
   const aging = useMemo(() => agingFor(db, new Date().toISOString(), (cid) => db.customers.find((c) => c.id === cid)?.creditDays ?? 0), [db.orders, db.allocations]);
   const rows = useMemo(() => db.customers.map((c) => ({ c, out: customerOutstanding(db, c.id, alloc), central: centralOwing(db, c.id), buckets: aging[c.id] || [0, 0, 0, 0, 0], credit: customerCredit(db, c.id) })).filter((r) => r.out > 0.004 || r.credit > 0.004 || r.central > 0.004), [db.orders, db.allocations, db.receipts, db.customers, aging]); // eslint-disable-line
-  const total = rows.reduce((s, r) => s + r.out + r.central, 0);
-  const overdue = rows.reduce((s, r) => s + r.buckets.slice(1).reduce((a, b) => a + b, 0), 0);
+  // the device's own orders still owing (a POS device or the demo); what they owe on central invoices is already in the server rows
+  const localTotal = rows.reduce((s, r) => s + r.out, 0);
+  const localOverdue = rows.reduce((s, r) => s + r.buckets.slice(1).reduce((a, b) => a + b, 0), 0);
+  const total = st ? st.outstanding + localTotal : rows.reduce((s, r) => s + r.out + r.central, 0);
+  const overdue = (st?.overdue ?? 0) + localOverdue;
+  const owingCount = (st?.customers ?? 0) + rows.filter((r) => r.out > 0.004 || (!st && r.central > 0.004)).length;
   const pendingSlips = db.slips.filter((s) => s.status === 'pending');
   // Customer slips are checked in Payment review (central). The old on-device queue only ever held demo data: shown only when this device has some.
   const localSlips = db.slips.length > 0;
   const setTab = (t: Tab) => setSp({ tab: t });
 
-  if (tab === 'slips' && !localSlips) return <Navigate to="/payment-review" replace />;
-  return (
-    <>
-      <PageHead title="Receivables & payments" desc="Order value, payment received, customer credit and platform settlement are separate records. One receipt can be allocated across many orders — automatically (FIFO) or manually."
-        actions={canCreate && <Button variant="primary" onClick={() => receive('new')}><Wallet size={15} />{' '}<Tx>Receive payment</Tx></Button>} />
-      <div className={`grid ${localSlips ? 'g4' : 'g3'} mb16`}>
-        <Kpi label="Outstanding (customers)" value={money0(total)} sub={<Tx vars={{ n: rows.filter((r) => r.out + r.central > 0.004).length }}>{'{n} customers'}</Tx>} />
-        <Kpi label="Overdue" value={money0(overdue)} tone={overdue > 0 ? 'bad' : undefined} sub="past credit terms" />
-        {localSlips && <Kpi label="Slips awaiting review" value={pendingSlips.length} sub="payment evidence uploaded" />}
-        <Kpi label="Customer credit held" value={money0(db.customers.reduce((s, c) => s + customerCredit(db, c.id), 0))} sub="unapplied receipts" />
-      </div>
-      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'aging', label: 'Outstanding & aging' }, ...(centralReady ? [{ v: 'central' as Tab, label: 'Central ledger', count: waitingCentral || '' }] : []), { v: 'opening', label: 'Opening balances' }, ...(localSlips ? [{ v: 'slips' as Tab, label: 'Payment slips', count: pendingSlips.length || '' }] : []), { v: 'receipts', label: 'Receipts' }, { v: 'credit', label: 'Customer credit' }]} />
-
-      {tab === 'aging' && (
-        <Card flush>
-          <DataTable rows={rows.filter((r) => r.out > 0.004 || r.central > 0.004)} rowKey={(r) => r.c.id} pageSize={12} search={(r) => r.c.name + r.c.code}
+  const localAging = (withCentral = false) => (
+          <DataTable rows={rows.filter((r) => r.out > 0.004 || (withCentral && r.central > 0.004))} rowKey={(r) => r.c.id} pageSize={12} search={(r) => r.c.name + r.c.code}
             empty={<Empty icon={<Check size={22} />} title="No outstanding balances" hint="Everything is paid up." />}
             cols={[
               { key: 'c', header: 'Customer', sort: (r) => r.c.name, render: (r) => <><b>{r.c.name}</b><div className="sub"><Tx>{r.c.group}</Tx>{' '}<Tx>· terms</Tx>{' '}{r.c.creditDays || 0}{' '}<Tx>days · limit</Tx>{' '}{money0(r.c.creditLimit)}</div></> },
@@ -64,6 +65,33 @@ export default function Receivables() {
               { key: 'ce', header: 'Central ledger', num: true, render: (r: { central: number }) => (r.central > 0.004 ? <b>{money(r.central)}</b> : <span className="muted">–</span>) },
               { key: 'a', header: '', render: (r: { c: { id: ID } }) => canCreate && <Button size="sm" onClick={() => receive(r.c.id)}><Tx>Receive</Tx></Button> },
             ]} />
+  );
+  if (tab === 'slips' && !localSlips) return <Navigate to="/payment-review" replace />;
+  return (
+    <>
+      <PageHead title="Receivables & payments" desc="Order value, payment received, customer credit and platform settlement are separate records. One receipt can be allocated across many orders — automatically (FIFO) or manually."
+        actions={canCreate && <Button variant="primary" onClick={() => (server ? setPicking(true) : receive('new'))}><Wallet size={15} />{' '}<Tx>Receive payment</Tx></Button>} />
+      <div className={`grid ${localSlips || st ? 'g4' : 'g3'} mb16`}>
+        <Kpi label="Outstanding (customers)" value={money0(total)} sub={<Tx vars={{ n: owingCount }}>{'{n} customers'}</Tx>} />
+        <Kpi label="Overdue" value={money0(overdue)} tone={overdue > 0 ? 'bad' : undefined} sub="past credit terms" />
+        {st && <Kpi label="Opening balances owed" value={money0(st.opening)} sub={<Tx vars={{ amount: money0(st.central) }}>{'+ {amount} on invoices'}</Tx>} />}
+        {localSlips && <Kpi label="Slips awaiting review" value={pendingSlips.length} sub="payment evidence uploaded" />}
+        <Kpi label="Customer credit held" value={money0(db.customers.reduce((s, c) => s + customerCredit(db, c.id), 0))} sub="unapplied receipts" />
+      </div>
+      <Tabs value={tab} onChange={setTab} tabs={[{ v: 'aging', label: 'Outstanding & aging' }, ...(centralReady ? [{ v: 'central' as Tab, label: 'Central ledger', count: waitingCentral || '' }] : []), { v: 'opening', label: 'Opening balances' }, ...(localSlips ? [{ v: 'slips' as Tab, label: 'Payment slips', count: pendingSlips.length || '' }] : []), { v: 'receipts', label: 'Receipts' }, { v: 'credit', label: 'Customer credit' }]} />
+
+      {tab === 'aging' && server && (
+        <div className="col gap-16">
+          {st && st.owingWithoutCredit > 0 && <Banner tone="info"><Tx vars={{ n: st.owingWithoutCredit }}>{'{n} customers owe money without being allowed to buy on credit (opening balances from before, unpaid online orders). Their debt counts in full; open a customer to link the opening record or set credit terms.'}</Tx></Banner>}
+          <Card flush><DebtorsTable rows={server} onOpen={(d) => setOpenKey(d.key)} /></Card>
+          {rows.some((r) => r.out > 0.004) && <Card title="Sales owed on this device (not in the central ledger)" flush>{localAging()}</Card>}
+        </div>
+      )}
+      {tab === 'aging' && debtors.status === 'loading' && <Card><div className="muted" style={{ padding: 14 }}><Tx>Loading customer debts…</Tx></div></Card>}
+      {tab === 'aging' && debtors.status === 'error' && <Banner tone="bad"><b><Tx>Could not load customer debts.</Tx></b>{' '}{debtors.message}{' '}<Button size="sm" onClick={() => void reloadDebtors()}><Tx>Retry</Tx></Button></Banner>}
+      {tab === 'aging' && (debtors.status === 'unavailable' || debtors.status === 'error') && (
+        <Card flush>
+          {localAging(true)}
         </Card>
       )}
       {tab === 'central' && centralReady && <CentralLedgerPanel onReceive={(cid) => setCentralRecv(cid)} />}
@@ -83,6 +111,8 @@ export default function Receivables() {
       {recv && <ReceiveModal customerId={recv === 'new' ? undefined : recv} onClose={() => { setRecv(null); if (sp.get('c')) setSp({ tab }); }} />}
       {centralRecv && <CentralReceiveModal localCustomerId={centralRecv === 'new' ? undefined : centralRecv} onClose={() => setCentralRecv(null)} />}
       {openOrder && <OrderDrawer id={openOrder} onClose={() => setOpenOrder(null)} />}
+      {picking && server && <ReceivePicker rows={server} onClose={() => setPicking(false)} onPick={(d) => { setPicking(false); setOpenKey(d.key); if (tab !== 'aging') setTab('aging'); }} />}
+      {opened && <DebtorDrawer debtor={opened} role={role} onClose={() => setOpenKey(null)} onChanged={changed} />}
     </>
   );
 }

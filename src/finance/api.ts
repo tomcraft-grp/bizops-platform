@@ -180,8 +180,10 @@ export const finance = {
     return must(await supabase.from('finance_receipts').select('*').eq('status', 'posted').eq('needs_review', true).order('created_at'), 'Load receipts');
   },
   async cancelInvoice(id: string, reason: string) { must(await supabase.rpc('finance_cancel_invoice', { p_invoice: id, p_reason: reason }), 'Cancel invoice'); },
-  async createInvoice(p: { customerId: string; amount: number; issue: string; due: string; description: string; sourceRef: string }): Promise<InvoiceRow> {
-    return must(await supabase.rpc('finance_create_invoice', { p_customer: p.customerId, p_amount: p.amount, p_issue: p.issue, p_due: p.due, p_description: p.description || null, p_source_ref: p.sourceRef || null }), 'Issue invoice');
+  /** An invoice due after its issue date is a credit sale: the server checks the customer's credit terms (20261219120000); creditOverride = a finance manager's reason to allow one outside them. */
+  async createInvoice(p: { customerId: string; amount: number; issue: string; due: string; description: string; sourceRef: string; creditOverride?: string }): Promise<InvoiceRow> {
+    return must(await supabase.rpc('finance_create_invoice', { p_customer: p.customerId, p_amount: p.amount, p_issue: p.issue, p_due: p.due, p_description: p.description || null, p_source_ref: p.sourceRef || null,
+      ...(p.creditOverride?.trim() ? { p_credit_override: p.creditOverride.trim() } : {}) }), 'Issue invoice');
   },
   async staff(): Promise<{ user_id: string; email: string; display_name: string | null; profile_role: string; finance_role: FinanceRole | null }[]> { return must(await supabase.rpc('finance_staff'), 'Load staff'); },
   async setRole(userId: string, role: FinanceRole | null) { must(await supabase.rpc('finance_set_role', { p_user: userId, p_role: role }), 'Change role'); },

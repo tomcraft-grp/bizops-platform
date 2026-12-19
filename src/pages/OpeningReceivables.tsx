@@ -138,7 +138,7 @@ export default function OpeningReceivables() {
   );
 }
 
-function ReceiveModal({ customer, data, accounts, onClose, onDone }: { customer: ArCustomerBalance; data: ArData; accounts: ArAccount[]; onClose: () => void; onDone: () => void }) {
+export function ReceiveModal({ customer, data, accounts, onClose, onDone }: { customer: ArCustomerBalance; data: ArData; accounts: ArAccount[]; onClose: () => void; onDone: () => void }) {
   const lang = useLang();
   const [amount, setAmount] = useState<number>(0);
   const [method, setMethod] = useState<ArMethod>('transfer');
