@@ -158,6 +158,18 @@ describe('chart of accounts and mapping controls (§23.2–23.4)', () => {
       expect(setupChecks(d).find((c) => c.id === 'mapping')!.status).toBe('fail');
     });
   });
+  it('missing tax ID or opening balances do not block approval: they are recorded as open items', () => {
+    tx((d) => {
+      reopenSetup(d, ctx, 'x');
+      d.org.taxId = '';
+      d.openingSets = [];
+      expect(setupChecks(d).find((c) => c.id === 'profile')!.status).toBe('warn');
+      expect(setupChecks(d).find((c) => c.id === 'opening')!.status).toBe('warn');
+      approveSetup(d, ctx, { note: '', accountantReviewed: false });
+      expect(d.setup.status).toBe('approved');
+      expect(d.setup.note).toMatch(/^Approved \[open items: .*Legal entity.*Opening balances/);
+    });
+  });
   it('the demo setup is approved but honestly flagged as not accountant-reviewed', () => {
     tx((d) => { expect(d.setup.status).toBe('approved'); expect(d.setup.accountantReviewed).toBe(false); });
   });

@@ -26,8 +26,8 @@ function Inner() {
     <>
       <Link to="/accounting" className="row gap-6 mb8"><ArrowLeft size={15} />{' '}<Tx>Back to accounting</Tx></Link>
       <PageHead title="Accounting setup" desc="Configure the chart of accounts, tax treatment, transaction-to-account mapping and opening balances before live posting. Nothing is mapped silently: an unmapped event blocks the transaction instead of posting to an arbitrary account." />
-      <div className="mb16"><Banner tone={db.setup.status === 'approved' ? (db.setup.accountantReviewed ? 'good' : 'warn') : 'bad'}>
-        {db.setup.status === 'approved' ? <><Tx>Setup</Tx>{' '}<b>v{db.setup.version}</b>{' '}<Tx>approved</Tx>{' '}{dateFmt(db.setup.approvedAt)}{' '}<Tx>by</Tx>{' '}{db.users.find((u) => u.id === db.setup.approvedBy)?.name}. {db.setup.accountantReviewed ? <Tx>{'Accountant review recorded.'}</Tx> : <b><Tx>Not yet reviewed by a qualified Thai accountant — the codes, names, tax setup and policies here are illustrative.</Tx></b>}</> : <b><Tx>Setup is in draft — live posting should not start until it is approved.</Tx></b>}
+      <div className="mb16"><Banner tone={db.setup.status === 'approved' ? (db.setup.accountantReviewed ? 'good' : 'warn') : 'info'}>
+        {db.setup.status === 'approved' ? <><Tx>Setup</Tx>{' '}<b>v{db.setup.version}</b>{' '}<Tx>approved</Tx>{' '}{dateFmt(db.setup.approvedAt)}{' '}<Tx>by</Tx>{' '}{db.users.find((u) => u.id === db.setup.approvedBy)?.name}. {db.setup.accountantReviewed ? <Tx>{'Accountant review recorded.'}</Tx> : <b><Tx>Not yet reviewed by a qualified Thai accountant — the codes, names, tax setup and policies here are illustrative.</Tx></b>}</> : <><b><Tx>You can post transactions now.</Tx></b>{' '}<Tx>Approving the setup is optional: it saves a version and, from then on, mapping changes need a second person to approve.</Tx></>}
       </Banner></div>
       <Tabs value={tab} onChange={setTab} tabs={[{ v: 'overview', label: 'Setup checklist', count: bad || '' }, { v: 'coa', label: 'Chart of accounts', count: db.accounts.length }, { v: 'mapping', label: 'Transaction mapping' }, { v: 'tax', label: 'Tax configuration' }, { v: 'opening', label: 'Opening balances', count: db.openingSets.filter((x) => x.status !== 'posted').length || '' }]} />
       {tab === 'overview' && <Overview />}
@@ -104,9 +104,10 @@ function ApproveModal({ onClose }: { onClose: () => void }) {
   const [rev, setRev] = useState(false);
   const [evid, setEvid] = useState('');
   return (
-    <Modal title="Approve accounting setup" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={!note.trim() || (rev && !evid.trim())} onClick={() => run((d, c) => approveSetup(d, c, { note: note + (rev ? ` [accountant evidence: ${evid}]` : ''), accountantReviewed: rev }), { ok: 'Setup approved and versioned', perm: 'accounting:close', onOk: onClose })}><Tx>Approve</Tx></Button></>}>
+    <Modal title="Approve accounting setup" onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" disabled={rev && !evid.trim()} onClick={() => run((d, c) => approveSetup(d, c, { note: note + (rev ? ` [accountant evidence: ${evid}]` : ''), accountantReviewed: rev }), { ok: 'Setup approved and versioned', perm: 'accounting:close', onOk: onClose })}><Tx>Approve</Tx></Button></>}>
       <div className="col">
-        <Field label="Approval note (what was reviewed)"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label="Approval note (optional)"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <div className="muted" style={{ fontSize: 12 }}><Tx>Items still open (opening balances, tax ID and so on) do not stop the approval: they are listed in the history and can be finished later.</Tx></div>
         <Check checked={rev} onChange={setRev}><Tx>A qualified Thai accountant has reviewed and approved the chart, tax setup, mappings and policies</Tx></Check>
         {rev && <Field label="Evidence reference (document / email / sign-off id)"><Input value={evid} onChange={(e) => setEvid(e.target.value)} /></Field>}
         <div className="muted" style={{ fontSize: 12 }}><Tx>Do not tick the box unless it is true — the approval is recorded with your name and shown on every accounting screen.</Tx></div>
