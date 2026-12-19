@@ -431,7 +431,9 @@ export function setupChecks(d: DB): SetupCheck[] {
   const out: SetupCheck[] = [];
   const o = d.org;
   const profileMissing = [!o.legalName && 'legal name', !o.taxId && 'tax ID', !o.fiscalYearStart && 'financial-year start', !d.branches.length && 'branches'].filter(Boolean);
-  out.push({ id: 'profile', stage: 'profile', title: 'Legal entity, tax ID, currency, financial year, branches', status: profileMissing.length ? 'fail' : 'ok', detail: profileMissing.length ? `Missing: ${profileMissing.join(', ')}` : `${o.legalName} · ${o.currency} · FY starts ${o.fiscalYearStart} · ${d.branches.length} branches · ${o.accountingBasis} basis` });
+  // Profile gaps and missing opening balances are reminders, not blockers: a small business can post from day one
+  // and fill these in later (a shop without a tax ID, or one that starts its books from zero).
+  out.push({ id: 'profile', stage: 'profile', title: 'Legal entity, tax ID, currency, financial year, branches', status: profileMissing.length ? 'warn' : 'ok', detail: profileMissing.length ? `Missing: ${profileMissing.join(', ')}` : `${o.legalName} · ${o.currency} · FY starts ${o.fiscalYearStart} · ${d.branches.length} branches · ${o.accountingBasis} basis` });
   const coa = validateCoa(d).filter((i) => !i.msg.startsWith('Role '));
   const errs = coa.filter((i) => i.level === 'error');
   out.push({ id: 'coa', stage: 'coa', title: 'Chart of accounts is structurally valid', status: errs.length ? 'fail' : coa.length ? 'warn' : 'ok', detail: errs.length ? errs[0].msg : coa.length ? `${coa.length} warning(s)` : `${d.accounts.length} accounts · ${d.accounts.filter((a) => a.posting).length} postable` });
@@ -442,9 +444,9 @@ export function setupChecks(d: DB): SetupCheck[] {
   out.push({ id: 'mapping', stage: 'mapping', title: 'Every posting role maps to a valid account', status: mapIssues.length ? 'fail' : pend ? 'warn' : 'ok', detail: mapIssues.length ? mapIssues[0].msg : pend ? `${pend} change(s) awaiting approval` : `${ROLE_DEFS.length} roles mapped` });
   const posted = d.openingSets.filter((x) => x.status === 'posted').length;
   const open = d.openingSets.filter((x) => x.status !== 'posted').length;
-  out.push({ id: 'opening', stage: 'opening', title: 'Opening balances approved and posted', status: posted ? (open ? 'warn' : 'ok') : 'fail', detail: posted ? `${posted} posted${open ? `, ${open} still in progress` : ''}` : 'No approved opening balances yet' });
+  out.push({ id: 'opening', stage: 'opening', title: 'Opening balances approved and posted', status: posted && !open ? 'ok' : 'warn', detail: posted ? `${posted} posted${open ? `, ${open} still in progress` : ''}` : 'No opening balances yet (optional: the books can start from zero)' });
   const rec = reconciliationMatrix(d).filter((r) => r.status === 'diff');
-  out.push({ id: 'recon', stage: 'recon', title: 'Subledgers reconcile to control accounts', status: rec.length ? 'fail' : 'ok', detail: rec.length ? `${rec.length} difference(s): ${rec.map((r) => r.title).join(', ')}` : 'All control accounts agree with their subledgers' });
+  out.push({ id: 'recon', stage: 'recon', title: 'Subledgers reconcile to control accounts', status: rec.length ? 'warn' : 'ok', detail: rec.length ? `${rec.length} difference(s): ${rec.map((r) => r.title).join(', ')}` : 'All control accounts agree with their subledgers' });
   out.push({ id: 'approval', stage: 'approval', title: 'Setup approved for live posting', status: d.setup.status === 'approved' ? (d.setup.accountantReviewed ? 'ok' : 'warn') : 'pending', detail: d.setup.status === 'approved' ? `v${d.setup.version} approved ${dayKey(d.setup.approvedAt!)} by ${d.users.find((u) => u.id === d.setup.approvedBy)?.name ?? '—'}${d.setup.accountantReviewed ? '' : ' — NOT yet reviewed by a qualified Thai accountant'}` : 'Not approved' });
   return out;
 }
@@ -457,8 +459,13 @@ function taxCheck(d: DB): string | undefined {
 }
 export function approveSetup(d: DB, ctx: Ctx, p: { note: string; accountantReviewed: boolean }) {
   guard(d, ctx, 'accounting:approve');
-  const blockers = setupChecks(d).filter((c) => c.stage !== 'approval' && c.status === 'fail');
+  // Only a broken chart or an unmapped posting role blocks approval (approval puts the mapping under change control,
+  // so it must be complete first). Everything else is recorded as an open item and can be finished later.
+  const checks = setupChecks(d).filter((c) => c.stage !== 'approval');
+  const blockers = checks.filter((c) => (c.stage === 'coa' || c.stage === 'mapping') && c.status === 'fail');
   if (blockers.length) fail('SETUP_INCOMPLETE', `Cannot approve: ${blockers.map((b) => b.title).join('; ')}`);
+  const openItems = checks.filter((c) => c.status !== 'ok').map((c) => c.title);
+  p = { ...p, note: `${p.note.trim() || 'Approved'}${openItems.length ? ` [open items: ${openItems.join('; ')}]` : ''}` };
   d.setup.version += d.setup.status === 'approved' ? 1 : 0;
   d.setup.status = 'approved';
   d.setup.approvedBy = ctx.userId;
