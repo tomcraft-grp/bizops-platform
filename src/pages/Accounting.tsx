@@ -36,7 +36,6 @@ export default function Accounting() {
     <>
       <PageHead title="Accounting" desc="Double-entry ledger posted through the approved account mapping. Mistakes are fixed with reversal entries — nothing is silently overwritten; manual journals need a second person's approval."
         actions={<>{REPORT_TABS.includes(tab) && <PrintButton />}<Link to="/accounting/setup"><Button><Settings2 size={15} />{' '}<Tx>Accounting setup</Tx></Button></Link>{canCreate && <Button variant="primary" onClick={() => setDraft('new')}><Plus size={15} />{' '}<Tx>New journal draft</Tx></Button>}</>} />
-      {db.setup.status !== 'approved' && <div className="mb16"><Banner tone="bad"><b><Tx>Accounting setup is not approved.</Tx></b>{' '}<Tx>Live posting should not start until the setup is approved.</Tx>{' '}<Link to="/accounting/setup"><Tx>Open the setup wizard</Tx></Link></Banner></div>}
       {db.setup.status === 'approved' && !db.setup.accountantReviewed && <div className="mb16"><Banner tone="warn"><b><Tx>For review by a qualified Thai accountant before production use:</Tx></b>{' '}<Tx>chart of accounts, VAT / tax-invoice handling, withholding tax and period-close practice are illustrative in this prototype.</Tx></Banner></div>}
       <div className="grid g4 mb16">
         <Kpi label="Cash & bank" value={money0(sumAccounts(db, bal, isFs('cash')))} sub="all cash accounts" />

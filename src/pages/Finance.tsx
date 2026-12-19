@@ -137,18 +137,27 @@ function NewInvoice({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   const today = new Date().toISOString().slice(0, 10);
   const [f, setF] = useState({ customerId: '', amount: '', issue: today, due: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), description: '', sourceRef: '' });
   const [busy, setBusy] = useState(false);
+  // a refused credit sale (CREDIT_NOT_ALLOWED / CREDIT_SUSPENDED / CREDIT_LIMIT): a finance manager may approve it with a reason, which is logged
+  const [creditBlock, setCreditBlock] = useState<string | null>(null);
+  const [override, setOverride] = useState('');
+  const credit = f.due > f.issue;
   useEffect(() => { finance.customers().then((c) => { setCustomers(c); setF((x) => ({ ...x, customerId: x.customerId || c[0]?.id || '' })); }).catch((e: Error) => toast('error', e.message)); }, []);
   const save = async () => {
     setBusy(true);
-    try { const i = await finance.createInvoice({ ...f, amount: Number(f.amount) }); toast('success', tl(lang, 'Invoice {n} issued', { n: i.invoice_no })); onDone(); } catch (e) { toast('error', (e as Error).message); } finally { setBusy(false); }
+    try { const i = await finance.createInvoice({ ...f, amount: Number(f.amount), creditOverride: creditBlock ? override : undefined }); toast('success', tl(lang, 'Invoice {n} issued', { n: i.invoice_no })); onDone(); }
+    catch (e) { const m = (e as Error).message; if (/CREDIT_(NOT_ALLOWED|SUSPENDED|LIMIT)/.test(m)) { setCreditBlock(m.replace(/^Issue invoice:\s*/, '')); } else toast('error', m); }
+    finally { setBusy(false); }
   };
   return (
-    <Modal title={tl(lang, 'Issue invoice')} onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" loading={busy} disabled={busy || !f.customerId || !(Number(f.amount) > 0)} onClick={save}><Tx>Issue</Tx></Button></>}>
+    <Modal title={tl(lang, 'Issue invoice')} onClose={onClose} footer={<><Button onClick={onClose}><Tx>Cancel</Tx></Button><Button variant="primary" loading={busy} disabled={busy || !f.customerId || !(Number(f.amount) > 0) || (!!creditBlock && override.trim().length < 5)} onClick={save}><Tx>{creditBlock ? 'Approve and issue' : 'Issue'}</Tx></Button></>}>
       <div className="col gap-8">
         {!customers.length && <Banner tone="warn"><Tx>No finance customers yet. Customers must be added (linked to their app sign-in) before invoices can be issued.</Tx></Banner>}
-        <Field label="Customer"><Select value={f.customerId} onChange={(e) => setF({ ...f, customerId: e.target.value })}>{customers.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</Select></Field>
+        <Field label="Customer"><Select value={f.customerId} onChange={(e) => { setF({ ...f, customerId: e.target.value }); setCreditBlock(null); }}>{customers.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</Select></Field>
         <Field label="Amount (฿)" hint="The amount cannot be changed after issuing."><Input type="number" inputMode="decimal" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-        <div className="row gap-8"><Field label="Issue date"><DateInput value={f.issue} onChange={(v) => setF({ ...f, issue: v })} /></Field><Field label="Due date"><DateInput value={f.due} onChange={(v) => setF({ ...f, due: v })} /></Field></div>
+        <div className="row gap-8"><Field label="Issue date"><DateInput value={f.issue} onChange={(v) => { setF({ ...f, issue: v }); setCreditBlock(null); }} /></Field><Field label="Due date"><DateInput value={f.due} onChange={(v) => { setF({ ...f, due: v }); setCreditBlock(null); }} /></Field></div>
+        <div className="muted" style={{ fontSize: 12 }}>{credit ? <Tx>Due after the issue date: this is a credit sale, checked against the customer’s credit terms.</Tx> : <Tx>Due on the issue date: pay now (not a credit sale).</Tx>}</div>
+        {creditBlock && <Banner tone="bad">{creditBlock}</Banner>}
+        {creditBlock && <Field label="Approve outside the credit terms (finance manager): reason"><Input value={override} maxLength={300} onChange={(e) => setOverride(e.target.value)} placeholder={tl(lang, 'e.g. owner approved by phone')} /></Field>}
         <Field label="Description"><Input maxLength={500} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <Field label="Order / source reference (optional)" hint="Prevents issuing two open invoices for the same order."><Input maxLength={80} value={f.sourceRef} onChange={(e) => setF({ ...f, sourceRef: e.target.value })} /></Field>
       </div>
