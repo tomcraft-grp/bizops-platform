@@ -30,8 +30,9 @@ export default function Settings() {
         </Card>
         <Card title={t(lang, 'How the numbers are worked out')}>
           <ul className="dp-method">
-            <li>{t(lang, 'Total investment of a buy = shares × price + fee; in THB at the rate of the buy date, kept for ever.')}</li>
-            <li>{t(lang, 'A sale takes the oldest shares first (FIFO): realized P/L = what the sale brought (after its fee, at the rate of the sale date) − the THB cost of those shares.')}</li>
+            <li>{t(lang, 'Total investment of a buy = shares × price (or the amount paid) + fee + VAT on the fee; in THB at the rate of the buy date, kept for ever.')}</li>
+            <li>{t(lang, 'VAT is charged on the fee or commission only, never on the shares; withholding tax on dividends is a separate tax.')}</li>
+            <li>{t(lang, 'A sale takes shares at the weighted average cost of what is held: realized P/L = what the sale brought (after its fee and VAT, at the rate of the sale date) − that THB cost.')}</li>
             <li>{t(lang, 'Invested capital = the cost of the shares still held. Average cost = that cost ÷ those shares.')}</li>
             <li>{t(lang, 'Market value = shares held × last refreshed price × last refreshed THB rate. Unrealized P/L = market value − invested capital.')}</li>
             <li>{t(lang, 'Dividends = net (after withholding tax and fees) × the rate of the payment date.')}</li>

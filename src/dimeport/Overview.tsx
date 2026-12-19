@@ -5,16 +5,15 @@ import { Coins, Plus, RefreshCw, TrendingUp } from 'lucide-react';
 import { toast, useLang } from '../domain/store';
 import { t } from '../lib/i18n';
 import { dateTimeFmt } from '../lib/util';
-import { Badge, Banner, Button, Card, DataTable, Empty, Kpi, PageHead } from '../ui/kit';
+import { Badge, Banner, Button, Card, DataTable, Empty, PageHead } from '../ui/kit';
 import type { DpRefresh, RefreshStatus } from './api';
-import { tone } from './calc';
-import { DividendModal, RefreshModal, TradeModal } from './forms';
+import { DividendModal, RefreshModal } from './forms';
 import { providerLabel } from './prices';
-import { cur, Pct, PL, qty, thb, thbSigned, useDp } from './shared';
+import { cur, PL, qty, thb, useDp } from './shared';
+import { PortfolioSummary, useView, ViewToggle } from './Summary';
 
 const STATUS_TONE: Record<RefreshStatus, 'good' | 'warn' | 'bad'> = { success: 'good', partial: 'warn', failed: 'bad' };
 const STATUS_LABEL: Record<RefreshStatus, string> = { success: 'Success', partial: 'Partial success', failed: 'Failed' };
-const kTone = (n: number | null) => { const k = tone(n); return k === 'flat' ? undefined : k; };
 
 export function RefreshStatusLine({ r }: { r: DpRefresh | undefined }) {
   const lang = useLang();
@@ -33,15 +32,18 @@ export default function Overview() {
   const lang = useLang();
   const nav = useNavigate();
   const { data, pf } = useDp();
-  const [modal, setModal] = useState<'' | 'buy' | 'sell' | 'div' | 'refresh'>('');
+  const [modal, setModal] = useState<'' | 'div' | 'refresh'>('');
+  const [view, setView] = useView();
   const last = data.refreshes[0];
+  const record = () => nav('/dime-port/stocks', { state: { focus: true } });
 
   return (
     <>
       <PageHead title="DIME PORT" desc={t(lang, 'Your stock portfolio: what you bought, sold and received, valued at the prices of your last refresh. Amounts in THB.')}
         actions={<>
+          <ViewToggle view={view} onChange={setView} />
           <Button onClick={() => setModal('div')} disabled={!data.stocks.length}><Coins size={14} />{' '}{t(lang, 'Record dividend')}</Button>
-          <Button onClick={() => setModal('buy')} data-testid="dp-add"><Plus size={14} />{' '}{t(lang, 'Add investment')}</Button>
+          <Button onClick={record} data-testid="dp-add"><Plus size={14} />{' '}{t(lang, 'Add investment')}</Button>
         </>} />
 
       <div className="card dp-refresh-bar mb16">
@@ -53,21 +55,11 @@ export default function Overview() {
 
       {!data.stocks.length ? (
         <Card><Empty icon={<TrendingUp />} title={t(lang, 'No investments yet')} hint={t(lang, 'Add your first purchase: the stock, the date, how many shares, the price and the rate of that day.')}
-          action={<Button variant="primary" onClick={() => setModal('buy')}><Plus size={14} />{' '}{t(lang, 'Add investment')}</Button>} /></Card>
+          action={<Button variant="primary" onClick={record}><Plus size={14} />{' '}{t(lang, 'Add investment')}</Button>} /></Card>
       ) : <>
-        <div className="grid g4 mb16 dp-kpis">
-          <Kpi label={t(lang, 'Invested capital')} value={thb(pf.invested)} sub={t(lang, 'cost of the shares you hold')} />
-          <Kpi label={t(lang, 'Market value')} value={thb(pf.marketValue)} sub={t(lang, 'shares held × last refreshed price')} />
-          <Kpi label={t(lang, 'Unrealized P/L')} value={<span data-testid="dp-unrealized">{thbSigned(pf.unrealized)}</span>} tone={kTone(pf.unrealized)} sub={<Pct v={pf.unrealizedPct} />} />
-          <Kpi label={t(lang, 'Realized P/L')} value={thbSigned(pf.realized)} tone={kTone(pf.realized)} sub={t(lang, 'from shares sold (FIFO)')} />
-        </div>
-        <div className="grid g3 mb16 dp-kpis">
-          <Kpi label={t(lang, 'Dividends received')} value={thb(pf.dividends)} tone={pf.dividends > 0 ? 'good' : undefined} sub={t(lang, 'net, all time')} />
-          <Kpi label={t(lang, 'Total return')} value={<span data-testid="dp-total-return">{thbSigned(pf.totalReturn)}</span>} tone={kTone(pf.totalReturn)} sub={t(lang, 'realized + unrealized + dividends')} />
-          <Kpi label={t(lang, 'Total return %')} value={<Pct v={pf.returnPct} />} tone={kTone(pf.returnPct)} sub={t(lang, 'of the cost of every share bought ({c})', { c: thb(pf.costBasisAll) })} />
-        </div>
+        <PortfolioSummary pf={pf} view={view} />
 
-        <Card title={t(lang, 'Holdings')} flush actions={pf.held.length ? <Button size="sm" onClick={() => setModal('sell')}>{t(lang, 'Add sell transaction')}</Button> : undefined}>
+        <Card title={t(lang, 'Holdings')} flush actions={pf.held.length ? <Button size="sm" onClick={record}>{t(lang, 'Add sell transaction')}</Button> : undefined}>
           <DataTable rows={pf.held} rowKey={(p) => p.stock.id} onRow={(p) => nav(`/dime-port/stocks/${p.stock.id}`)} pageSize={50}
             empty={<Empty title={t(lang, 'You hold no shares now')} />}
             cols={[
@@ -80,7 +72,6 @@ export default function Overview() {
         </Card>
       </>}
 
-      {(modal === 'buy' || modal === 'sell') && <TradeModal side={modal === 'buy' ? 'BUY' : 'SELL'} onClose={() => setModal('')} />}
       {modal === 'div' && <DividendModal onClose={() => setModal('')} />}
       {modal === 'refresh' && <RefreshModal onClose={() => setModal('')} onDone={(r) => toast(r.status === 'failed' ? 'error' : 'success',
         r.status === 'failed' ? t(lang, 'No price was updated: the last prices stay.') : t(lang, '{n} of {m} stocks updated', { n: r.updated, m: r.asked }))} />}

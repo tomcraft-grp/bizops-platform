@@ -1096,3 +1096,59 @@ button.link { background: none; border: 0; padding: 0; color: var(--brand-text, 
 .dp-newstock-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; }
 .dp-newstock-in .input { height: 30px; width: auto; min-width: 120px; flex: 1 1 120px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .dp-grid tfoot td { border-top: 1px solid var(--border); background: var(--surface-2); height: 32px; font-weight: 600; }
+
+/* ---------- DIME PORT ledger (src/dimeport/Ledger.tsx): buys, sells and dividends typed in one Excel-like table; a card per row on a phone */
+.dp-ledger { min-width: 1760px; }
+.dp-ledger td .select { min-width: 0; }
+.dp-ledger td .select.dp-c-kind { min-width: 104px; }
+.dp-ledger td .input[data-c="name"] { min-width: 170px; }
+.dp-ledger td .select.dp-c-cur { min-width: 78px; }
+.dp-ledger td .dp-vat .select { min-width: 96px; }
+.dp-ledger td .dp-vat .select.dp-vat-mode { min-width: 112px; }
+.dp-ledger td .input.dp-c-sym::placeholder { font-weight: 400; text-transform: none; }
+.dp-ledger .dp-c-date { min-width: 150px; }
+.dp-ledger .date-in { display: flex; width: 100%; }
+.dp-ledger .date-in .input { border: 0; border-radius: 0; background: transparent; height: 34px; }
+.dp-ledger .dp-c-sym { min-width: 92px; font-weight: 650; text-transform: uppercase; }
+.dp-ledger .dp-c-ex { min-width: 88px; }
+.dp-ledger .ro-cell { display: block; padding: 0 8px; color: var(--muted); text-align: right; white-space: nowrap; }
+.dp-ledger .ro-cell.left { text-align: left; color: var(--text-2); max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+.dp-ledger .input::placeholder { color: var(--muted); }
+.dp-ledger .input.derived::placeholder { color: var(--text-2); font-style: italic; opacity: 1; }
+.dp-ledger tr.waiting td:not(.n) { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.dp-ledger tr.editing td:not(.n) { background: color-mix(in srgb, var(--warn-soft) 60%, transparent); }
+.dp-ledger tr.bad td.n { box-shadow: inset 3px 0 0 var(--crit); color: var(--crit-text); font-weight: 700; }
+.dp-ledger tr.dp-row-msg td { height: auto; padding: 3px 8px 5px; font-size: 12.5px; border-top: 0; }
+.dp-ledger tr.dp-row-msg .bad { color: var(--crit-text); }
+.dp-ledger tfoot td { border-top: 1px solid var(--border); background: var(--surface-2); height: 32px; font-weight: 600; }
+.dp-edit-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 3px; vertical-align: 1px; }
+.dp-vat { display: flex; align-items: stretch; }
+.dp-vat .dp-vat-rate { width: 58px; min-width: 58px; border-left: 1px solid var(--border); }
+.dp-vat .dp-vat-mode { border-left: 1px solid var(--border); }
+.dp-ledger .act { width: 74px; }
+.dp-row-act { display: flex; justify-content: center; }
+.dp-row-act .btn { height: 30px; width: 30px; }
+.dp-ledger-help { font-size: 12.5px; margin-top: 8px; }
+.dp-hist-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 16px 12px; border-bottom: 1px solid var(--border); }
+.dp-curlines { display: flex; flex-direction: column; gap: 2px; }
+.dp-curlines > div { font-size: 0.78em; line-height: 1.2; }
+@media (max-width: 760px) {
+  .dp-ledger { min-width: 0; }
+  .dp-ledger thead { display: none; }
+  .dp-ledger, .dp-ledger tbody, .dp-ledger tfoot { display: block; }
+  .dp-ledger tbody tr[data-testid="dp-row"] { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 0; padding: 6px 4px 8px; border-top: 2px solid var(--border); }
+  .dp-ledger td { display: flex; flex-direction: column; justify-content: flex-end; border: 0; height: auto; padding: 2px 4px; }
+  .dp-ledger td::before { content: attr(data-label); font-size: 11px; color: var(--muted); padding: 0 2px 2px; }
+  .dp-ledger td.n { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; width: auto; background: transparent; font-weight: 650; text-align: left; }
+  .dp-ledger td.n::before { content: '#'; font-size: 13px; padding: 0; }
+  .dp-ledger td.dp-c-vat, .dp-ledger td.act { grid-column: 1 / -1; width: auto; }
+  .dp-ledger td.act { flex-direction: row; justify-content: flex-end; }
+  .dp-ledger td.act::before { content: none; }
+  .dp-ledger .input, .dp-ledger .select, .dp-ledger .date-in { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+  .dp-ledger .date-in .input { border: 0; }
+  .dp-ledger td.ro { padding: 2px 6px; font-size: 14px; }
+  .dp-ledger tr.dp-row-msg { display: block; } .dp-ledger tr.dp-row-msg td { display: block; } .dp-ledger tr.dp-row-msg td::before { content: none; }
+  .dp-ledger tr.dp-row-msg td.n { display: none; }
+  .dp-ledger tfoot tr { display: flex; justify-content: space-between; } .dp-ledger tfoot td::before { content: none; } .dp-ledger tfoot td:empty { display: none; }
+  .dp-ledger .ro-cell, .dp-ledger .ro-cell.left { text-align: left; max-width: none; padding: 6px 2px; }
+}

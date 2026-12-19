@@ -12,6 +12,11 @@ const texts = [...new Set(files.flatMap((s) => [
   ...[...s.matchAll(new RegExp(`t\\(lang, ${QUOTED}`, 'g'))].map((m) => m[1]),
   ...[...s.matchAll(new RegExp(`t\\(lang, [^,()]+ \\? ${QUOTED} : ${QUOTED}`, 'g'))].flatMap((m) => [m[1], m[2]]),
   ...[...s.matchAll(new RegExp(`(?:label|note): ${QUOTED}`, 'g'))].map((m) => m[1]),
+  // the ledger table: H('…') / L('…') are t(lang, …); the messages of a row (ledgerRows.ts) are returned as ['…', values] and the labels of a kind as KIND_LABEL
+  ...[...s.matchAll(new RegExp(`\\b[HL]\\(${QUOTED}`, 'g'))].map((m) => m[1]),
+  ...[...s.matchAll(new RegExp(`\\b[HL]\\([^,()]+ \\? ${QUOTED} : ${QUOTED}`, 'g'))].flatMap((m) => [m[1], m[2]]),
+  ...[...s.matchAll(new RegExp(`return \\[(?:[^?\\]]+ \\? )?${QUOTED}(?: : ${QUOTED})?`, 'g'))].flatMap((m) => [m[1], m[2]]).filter(Boolean),
+  ...[...s.matchAll(new RegExp(`(?:BUY|SELL|DIVIDEND): ${QUOTED}`, 'g'))].map((m) => m[1]),
 ]))].filter((s) => /[A-Za-z]{2}/.test(s) && s !== 'DIME PORT');
 const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 

@@ -1,107 +1,136 @@
-// DIME PORT: a Super Admin records buys, a sale, a dividend and a price refresh, and sees the totals. Against the fake backend (fakeDimePort.ts): this
-// proves the SCREENS; the rules (Super Admin only, own rows only, no overselling, voids kept, duplicate dividends refused, refresh statuses) are proved in
-// the database by supabase/tests/dime_port.sql, and the arithmetic by tests/unit/dimePortCalc.test.ts (the same worked example as here).
+// DIME PORT: the ledger (owner brief 2026-12-19, tests A–G): buys, sells and dividends typed in one Excel-like table on the page, saved together, kept after
+// a reload, edited from the history, deleted (archived). Against the fake backend (fakeDimePort.ts): this proves the SCREENS; the same rules are proved in the
+// database by supabase/tests/dime_port_ledger.sql + dime_port.sql, and the arithmetic (exact decimals, weighted average cost) by tests/unit/dimePortLedger.test.ts
+// and dimePortCalc.test.ts.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeShop } from './fakeBackend';
 
 const dlg = (page: Page) => page.locator('div[role="dialog"]');
-// the trade grid: row n (1 = first); each row has the same cells (testids), the last row is the empty one waiting
+// the table: row n (1 = first); each row has the same cells (testids); the last row is the empty one waiting
 const row = (page: Page, n = 1) => page.getByTestId('dp-row').nth(n - 1);
+const histRow = (page: Page, text: string) => page.locator('tr', { has: page.getByTestId('dp-edit') }).filter({ hasText: text });
 const OUT = 'test-results/dime-port';
 
 function owner(role: 'SUPER_ADMIN' | 'ADMIN' = 'SUPER_ADMIN'): FakeShop {
   const f = new FakeShop(); f.profile.role = role; f.profile.display_name = 'Owner'; return f;
 }
-async function open(page: Page, fake: FakeShop, hash = '/dime-port', lang: 'en' | 'th' = 'en') {
+async function open(page: Page, fake: FakeShop, hash = '/dime-port/stocks', lang: 'en' | 'th' = 'en') {
   await fake.install(page);
   await page.addInitScript((l) => { try { localStorage.setItem('bizops.lang', l); } catch { /* ignore */ } }, lang);
   await page.goto('/#' + hash);
 }
-async function buy(page: Page, o: { stock?: string; symbol?: string; name?: string; date: string; qty: string; price: string; fee?: string; fx: string }) {
-  await page.getByTestId('dp-add').click();
-  if (o.symbol) {
-    await row(page).getByTestId('dp-stock').selectOption('__new__');
-    await page.getByTestId('dp-new-symbol').fill(o.symbol); await page.getByTestId('dp-new-name').fill(o.name ?? o.symbol);
-  } else await row(page).getByTestId('dp-stock').selectOption({ label: o.stock! });
-  await row(page).getByTestId('dp-date').fill(o.date);
-  await row(page).getByTestId('dp-qty').fill(o.qty); await row(page).getByTestId('dp-price').fill(o.price);
-  if (o.fee) await row(page).getByTestId('dp-fee').fill(o.fee);
-  await row(page).getByTestId('dp-fx').fill(o.fx);
+type R = { date: string; kind?: 'BUY' | 'SELL' | 'DIVIDEND'; symbol?: string; name?: string; currency?: 'THB' | 'USD'; qty: string; price?: string; amount?: string; fee?: string; vat?: '0' | '7'; wht?: string; fx?: string; note?: string };
+async function type(page: Page, n: number, o: R) {
+  const r = row(page, n);
+  if (o.kind) await r.getByTestId('dp-kind').selectOption(o.kind);
+  if (o.symbol) await r.getByTestId('dp-symbol').fill(o.symbol);
+  if (o.name) await r.getByTestId('dp-name').fill(o.name);
+  if (o.currency) await r.getByTestId('dp-currency').selectOption(o.currency);
+  await r.getByTestId('dp-date').fill(o.date);
+  await r.getByTestId('dp-qty').fill(o.qty);
+  if (o.price) await r.getByTestId('dp-price').fill(o.price);
+  if (o.amount) await r.getByTestId('dp-amount').fill(o.amount);
+  if (o.fee) await r.getByTestId('dp-fee').fill(o.fee);
+  if (o.vat) await r.getByTestId('dp-vat').selectOption(o.vat);
+  if (o.wht) await r.getByTestId('dp-wht').fill(o.wht);
+  if (o.fx) await r.getByTestId('dp-fx').fill(o.fx);
+  if (o.note) await r.getByTestId('dp-note').fill(o.note);
 }
 
-test.describe('DIME PORT', () => {
+test.describe('DIME PORT ledger', () => {
   test.use({ viewport: { width: 1440, height: 900 }, locale: 'en-US' });
 
-  test('two buys, a sale (FIFO), a price refresh and a dividend: the totals match the worked example', async ({ page }) => {
+  test('A–E, G, F: five rows saved at once and kept after a reload; an old price edited; a partial sale; a dividend', async ({ page }) => {
     const fake = owner(); await open(page, fake);
-    await expect(page.getByRole('link', { name: 'Portfolio overview' })).toBeVisible();
-    await expect(page.getByText('No investments yet')).toBeVisible();
-    await expect(page.getByTestId('dp-refresh')).toBeDisabled();
+    await expect(page.getByRole('heading', { name: 'My stocks' })).toBeVisible();
+    await expect(page.getByTestId('dp-row')).toHaveCount(1);                     // only the empty row waiting
+    await expect(page.getByTestId('dp-save-all')).toBeDisabled();
 
-    // buy 10 NVDA @ 100 + fee 1 at 35: the form previews the total in dollars and in baht
-    await buy(page, { symbol: 'nvda', name: 'NVIDIA Corporation', date: '05/01/2026', qty: '10', price: '100', fee: '1', fx: '35' });
-    await expect(row(page).getByTestId('dp-total')).toHaveText('$1,001.00');
-    await expect(row(page).getByTestId('dp-total-thb')).toHaveText('฿35,035.00');
-    await expect(page.getByTestId('dp-row')).toHaveCount(2);                      // an empty row waits under the one typed
-    await page.getByTestId('dp-trade-save').click();
-    await expect(page.getByText('Purchase recorded')).toBeVisible();
-    await buy(page, { stock: 'NVDA · NVIDIA Corporation (NASDAQ)', date: '01/02/2026', qty: '5', price: '120', fx: '36' });
-    await page.getByTestId('dp-trade-save').click();
-    await expect(page.getByText('Purchase recorded').first()).toBeVisible();
-    expect(fake.dp.trades).toHaveLength(2);
+    // Test A: THB, 10 × 100, no VAT = ฿1,000
+    await type(page, 1, { symbol: 'aot', name: 'Airports of Thailand', currency: 'THB', date: '05/01/2026', qty: '10', price: '100' });
+    await expect(row(page, 1).getByTestId('dp-total-thb')).toHaveText('฿1,000.00');
+    await expect(page.getByTestId('dp-row')).toHaveCount(2);                     // a new empty row waits under it
+    // Test B: USD, 10 NVDA × 180 at 32.50 = $1,800 = ฿58,500
+    await type(page, 2, { symbol: 'NVDA', name: 'NVIDIA Corporation', currency: 'USD', date: '06/01/2026', qty: '10', price: '180', fx: '32.50' });
+    await expect(row(page, 2).getByTestId('dp-amount')).toHaveAttribute('placeholder', '1800.00');
+    await expect(row(page, 2).getByTestId('dp-total')).toHaveText('$1,800.00');
+    await expect(row(page, 2).getByTestId('dp-total-thb')).toHaveText('฿58,500.00');
+    // Test C: a fee of ฿1,000 with 7% VAT on top: VAT ฿70, fee + VAT ฿1,070 (the shares themselves carry no VAT)
+    await type(page, 3, { symbol: 'CPALL', name: 'CP ALL', currency: 'THB', date: '07/01/2026', qty: '100', price: '50', fee: '1000', vat: '7' });
+    await expect(row(page, 3).getByTestId('dp-vat-amount')).toHaveAttribute('placeholder', '70.00');
+    await expect(row(page, 3).getByTestId('dp-total-thb')).toHaveText('฿6,070.00');   // 5,000 + 1,000 + 70
+    // the owner's screenshot case: shares and the amount paid, no price: the price is worked out
+    await type(page, 4, { symbol: 'RKLB', name: 'Rocket Lab', currency: 'USD', date: '08/01/2026', qty: '1.0685807', amount: '200', fee: '8.92', fx: '34.07' });
+    await expect(row(page, 4).getByTestId('dp-price')).toHaveAttribute('placeholder', '187.164151');
+    await expect(row(page, 4).getByTestId('dp-total-thb')).toHaveText('฿7,117.90');   // 208.92 × 34.07
+    await type(page, 5, { symbol: 'TSLA', name: 'Tesla', currency: 'USD', date: '09/01/2026', qty: '3', price: '250', fx: '33' });
+    await expect(page.getByTestId('dp-unsaved')).toHaveText('5 rows not saved yet');
+    await expect(page.getByTestId('dp-grid-sum')).toHaveText('฿97,437.90');
+    await page.screenshot({ path: `${OUT}/ledger-typed-desktop.png`, fullPage: true });
 
-    // a sale of more than held is stopped by the form; 12 is recorded
-    await page.getByRole('button', { name: 'Add sell transaction' }).click();
-    await row(page).getByTestId('dp-stock').selectOption({ label: 'NVDA · NVIDIA Corporation (NASDAQ)' });
-    await row(page).getByTestId('dp-date').fill('01/03/2026');
-    await row(page).getByTestId('dp-qty').fill('20'); await row(page).getByTestId('dp-price').fill('150'); await row(page).getByTestId('dp-fee').fill('2'); await row(page).getByTestId('dp-fx').fill('34');
-    await page.getByTestId('dp-trade-save').click();
-    await expect(dlg(page)).toContainText('You hold 15 shares on that day: you cannot sell more.');
-    await row(page).getByTestId('dp-qty').fill('12');
-    await page.getByTestId('dp-trade-save').click();
-    await expect(page.getByText('Sale recorded')).toBeVisible();
+    // Test D: one save for all five, then a reload: all five still there
+    await expect(page.getByTestId('dp-save-all')).toHaveText(/Save all \(5\)/);
+    await page.getByTestId('dp-save-all').click();
+    await expect(page.getByText('5 rows saved')).toBeVisible();
+    expect(fake.calls.filter((c) => c.fn === 'dp_ledger_save')).toHaveLength(1);
+    expect(fake.dp.trades).toHaveLength(5);
+    expect(fake.dp.trades.find((x) => x.price === 187.164151)).toMatchObject({ amount: 200, fee: 8.92, total: 208.92 });
+    expect(fake.dp.trades.find((x) => x.fee === 1000)).toMatchObject({ vat_rate: 7, vat_mode: 'excl', vat_amount: 70, total: 6070 });
+    await page.reload();
+    await expect(page.getByTestId('dp-edit')).toHaveCount(5);
+    for (const s of ['AOT', 'NVDA', 'CPALL', 'RKLB', 'TSLA']) await expect(histRow(page, s)).toHaveCount(1);
+    await expect(page.getByTestId('dp-invested')).toHaveText('฿97,437.90');
+    await expect(page.getByTestId('dp-fees')).toHaveText('฿1,373.90');           // 1,070 + 8.92 × 34.07
+    await page.screenshot({ path: `${OUT}/ledger-saved-desktop.png`, fullPage: true });
 
-    // no price yet: the overview says so
-    await expect(page.getByText(/No price yet for NVDA/)).toBeVisible();
-    // REFRESH PRICE: 141 and USD 35.5
-    await page.getByTestId('dp-refresh').click();
-    await page.getByTestId('dp-px-NVDA').fill('141'); await page.getByTestId('dp-rate-USD').fill('35.5');
-    await page.getByTestId('dp-refresh-save').click();
-    await expect(page.getByText('1 of 1 stocks updated').first()).toBeVisible();
-    await expect(page.getByTestId('dp-last-refresh')).toContainText('Success');
-    await expect(page.getByTestId('dp-unrealized')).toHaveText('+฿2,056.50');     // 3 × 141 × 35.5 − 3 × 120 × 36
-    expect(fake.dp.snapshots).toHaveLength(1);
+    // Test E: the NVDA price was 200, not 180: edit brings it up into the table; the cost follows; the old values are kept
+    await histRow(page, 'NVDA').getByTestId('dp-edit').click();
+    await expect(row(page, 1).getByTestId('dp-symbol')).toHaveValue('NVDA');
+    await row(page, 1).getByTestId('dp-price').fill('200');
+    await expect(row(page, 1).getByTestId('dp-total-thb')).toHaveText('฿65,000.00');
+    await page.getByTestId('dp-save-all').click();
+    await expect(page.getByText('1 row saved')).toBeVisible();
+    expect(fake.dp.trades).toHaveLength(5);
+    expect(fake.dp.revisions).toHaveLength(1);
+    await expect(page.getByTestId('dp-invested')).toHaveText('฿103,937.90');
+    await expect(histRow(page, 'NVDA')).toContainText('edited');
 
-    // a dividend: 10 × 0.04 − 0.06 tax, at 35 = ฿11.90
-    await page.getByRole('link', { name: 'Dividend records' }).click();
-    await page.getByTestId('dp-div-add').click();
-    await page.getByTestId('dp-div-stock').selectOption({ label: 'NVDA · NVIDIA Corporation' });
-    await page.getByTestId('dp-div-pay').fill('28/03/2026');
-    await page.getByTestId('dp-div-shares').fill('10'); await page.getByTestId('dp-div-ps').fill('0.04'); await page.getByTestId('dp-div-tax').fill('0.06'); await page.getByTestId('dp-div-fx').fill('35');
-    await expect(page.getByTestId('dp-div-total')).toContainText('฿11.90');
-    await page.getByTestId('dp-div-save').click();
-    await expect(page.getByText('Dividend recorded')).toBeVisible();
-    // the same dividend again: refused, in Thai and English
-    await page.getByTestId('dp-div-add').click();
-    await page.getByTestId('dp-div-stock').selectOption({ label: 'NVDA · NVIDIA Corporation' });
-    await page.getByTestId('dp-div-pay').fill('28/03/2026');
-    await page.getByTestId('dp-div-shares').fill('10'); await page.getByTestId('dp-div-ps').fill('0.04'); await page.getByTestId('dp-div-fx').fill('35');
-    await page.getByTestId('dp-div-save').click();
-    await expect(dlg(page)).toContainText('รายการซ้ำ');
-    await dlg(page).getByRole('button', { name: 'Cancel' }).click();
-
-    // the overview: realized 17,457 + unrealized 2,056.50 + dividends 11.90
-    await page.getByRole('link', { name: 'Portfolio overview' }).click();
-    await expect(page.getByTestId('dp-total-return')).toHaveText('+฿19,525.40');
-    await page.screenshot({ path: `${OUT}/overview-desktop.png`, fullPage: true });
-
-    // the stock page: FIFO lots and history
+    // Test G: on the NVDA page, sell 4 of 10 at $220, rate 33: realized 4 × 220 × 33 − 4 × 6,500 = ฿3,040; 6 left
     await page.locator('tr', { hasText: 'NVIDIA Corporation' }).first().click();
-    await expect(page.getByRole('heading', { name: /NVDA/ })).toBeVisible();
-    await expect(page.getByText('Shares still held (FIFO)')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /NVDA/ })).toBeVisible();
+    await expect(page.getByTestId('dp-avg')).toHaveText('$200.00');
+    await expect(row(page, 1).getByTestId('dp-symbol')).toHaveValue('NVDA');
+    await type(page, 1, { kind: 'SELL', date: '01/03/2026', qty: '20', price: '220', fx: '33' });
+    await page.getByTestId('dp-save-all').click();
+    await expect(page.getByText('Row 1: You hold 10 shares on that day: you cannot sell more.')).toBeVisible();
+    await row(page, 1).getByTestId('dp-qty').fill('4');
+    await page.getByTestId('dp-save-all').click();
+    await expect.poll(() => fake.dp.trades.filter((x) => x.side === 'SELL').length).toBe(1);
+    await expect(page.getByTestId('dp-held')).toHaveText('6');
+    await expect(page.getByTestId('dp-stock-realized')).toHaveText('+฿3,040.00');
+    await expect(page.getByTestId('dp-avg')).toHaveText('$200.00');              // a sale does not change the average cost
+
+    // Test F: a USD dividend with withholding tax: 6 × 0.50 = $3.00 − 0.45 tax = $2.55, at 34 = ฿86.70
+    await type(page, 1, { kind: 'DIVIDEND', date: '15/03/2026', qty: '6', price: '0.50', wht: '0.45', fx: '34' });
+    await expect(row(page, 1).getByTestId('dp-total')).toHaveText('$2.55');
+    await expect(row(page, 1).getByTestId('dp-total-thb')).toHaveText('฿86.70');
+    await page.getByTestId('dp-save-all').click();
+    await expect.poll(() => fake.dp.dividends.length).toBe(1);
+    await expect(page.getByTestId('dp-unsaved')).toHaveCount(0);                 // the table is cleared once the save is back
+    expect(fake.dp.dividends[0]).toMatchObject({ gross: 3, withholding_tax: 0.45, net: 2.55, net_thb: 86.7 });
+    // the same dividend again: refused by the server, the row named, nothing saved
+    await type(page, 1, { kind: 'DIVIDEND', date: '15/03/2026', qty: '6', price: '0.50', wht: '0.45', fx: '34' });
+    await page.getByTestId('dp-save-all').click();
+    await expect(page.getByText(/Row 1:[\s\S]*รายการซ้ำ/)).toBeVisible();
+    expect(fake.dp.dividends).toHaveLength(1);
+    await row(page, 1).getByTestId('dp-remove').click();
     await page.screenshot({ path: `${OUT}/stock-desktop.png`, fullPage: true });
 
+    await page.getByRole('link', { name: 'Portfolio overview' }).click();
+    await expect(page.getByTestId('dp-dividends')).toHaveText('฿86.70');
+    await expect(page.getByTestId('dp-realized')).toHaveText('+฿3,040.00');
+    await page.screenshot({ path: `${OUT}/overview-desktop.png`, fullPage: true });
     for (const [name, file] of [['Investment transactions', 'transactions'], ['Dividend records', 'dividends'], ['Portfolio analytics', 'analytics'], ['DIME PORT settings', 'settings']] as const) {
       await page.getByRole('link', { name }).click();
       await expect(page.locator('.content h1')).toBeVisible();
@@ -109,87 +138,104 @@ test.describe('DIME PORT', () => {
     }
   });
 
-  test('the grid: several rows saved at once (a new stock, a second buy, a sale of the same day below them), a row removed, the empty row never sent', async ({ page }) => {
+  test('paste from Excel, F8, Enter, Ctrl+S; a failed row saves nothing', async ({ page }) => {
     const fake = owner(); await open(page, fake);
-    await page.getByTestId('dp-add').click();
-    await expect(dlg(page).locator('thead')).toContainText('Ticker');
-    await expect(dlg(page).locator('thead')).toContainText('Total (THB)');
-    // row 1: a new stock, typed in the line under the row
-    await row(page, 1).getByTestId('dp-stock').selectOption('__new__');
-    await page.getByTestId('dp-new-symbol').fill('rklb'); await page.getByTestId('dp-new-name').fill('Rocket Lab');
-    await row(page, 1).getByTestId('dp-date').fill('02/03/2026');
-    await row(page, 1).getByTestId('dp-qty').fill('10'); await row(page, 1).getByTestId('dp-price').fill('20'); await row(page, 1).getByTestId('dp-fx').fill('35');
-    // row 2: a line typed by mistake, removed
-    await row(page, 2).getByTestId('dp-reason').fill('oops');
-    await expect(page.getByTestId('dp-row')).toHaveCount(3);
-    await row(page, 2).getByRole('button', { name: 'Remove row 2' }).click();
-    await expect(page.getByTestId('dp-row')).toHaveCount(2);
-    // row 2: the same new stock again (same symbol): one stock is created, both rows use it
-    await row(page, 2).getByTestId('dp-stock').selectOption('__new__');
-    await page.getByTestId('dp-new-symbol').nth(1).fill('RKLB'); await page.getByTestId('dp-new-name').nth(1).fill('Rocket Lab');
-    await row(page, 2).getByTestId('dp-date').fill('02/03/2026');
-    await row(page, 2).getByTestId('dp-qty').fill('5'); await row(page, 2).getByTestId('dp-price').fill('22'); await row(page, 2).getByTestId('dp-fee').fill('1'); await row(page, 2).getByTestId('dp-fx').fill('35');
-    await expect(row(page, 2).getByTestId('dp-total')).toHaveText('$111.00');
-    await expect(page.getByTestId('dp-grid-sum')).toHaveText('฿10,885.00');      // (200 + 111) × 35
-    await expect(page.getByTestId('dp-trade-save')).toHaveText('Save 2 rows');
-    await page.getByTestId('dp-trade-save').click();
-    await expect(page.getByText('2 transactions recorded')).toBeVisible();
-    expect(fake.dp.stocks).toHaveLength(1);
-    expect(fake.dp.trades.map((x) => [x.side, x.qty, x.price, x.fee, x.fx_rate])).toEqual([['BUY', 10, 20, 0, 35], ['BUY', 5, 22, 1, 35]]);
-    // a sale on the same day as a buy typed above it in the same grid counts that buy
-    await page.getByTestId('dp-add').click();
-    await row(page, 1).getByTestId('dp-stock').selectOption({ label: 'RKLB · Rocket Lab (NASDAQ)' });
-    await row(page, 1).getByTestId('dp-date').fill('03/03/2026');
-    await row(page, 1).getByTestId('dp-qty').fill('2'); await row(page, 1).getByTestId('dp-price').fill('25'); await row(page, 1).getByTestId('dp-fx').fill('35');
-    await row(page, 2).getByTestId('dp-side').selectOption('SELL');
-    await row(page, 2).getByTestId('dp-stock').selectOption({ label: 'RKLB · Rocket Lab (NASDAQ)' });
-    await row(page, 2).getByTestId('dp-date').fill('03/03/2026');
-    await row(page, 2).getByTestId('dp-qty').fill('17'); await row(page, 2).getByTestId('dp-price').fill('30'); await row(page, 2).getByTestId('dp-fx').fill('35');
-    await page.getByTestId('dp-trade-save').click();
-    await expect(page.getByText('2 transactions recorded')).toBeVisible();
-    expect(fake.dp.trades.map((x) => x.side)).toEqual(['BUY', 'BUY', 'BUY', 'SELL']);
+    // two rows copied from a sheet: Date, Type, Symbol, Name, Currency, Shares, Price, Amount, Fee, VAT %, Rate, Notes
+    const sheet = '05/01/2026\tBuy\tMSFT\tMicrosoft\tUSD\t2\t400\t\t1\t0\t33\tfrom Excel\n06/01/2569\tซื้อ\tAAPL\tApple\tUSD\t3\t200\t\t\t\t33.5\t\n';
+    await row(page, 1).getByTestId('dp-date').focus();
+    await page.evaluate((text) => {
+      const dt = new DataTransfer(); dt.setData('text/plain', text);
+      document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, sheet);
+    await expect(page.getByText('2 rows pasted')).toBeVisible();
+    await expect(row(page, 1).getByTestId('dp-symbol')).toHaveValue('MSFT');
+    await expect(row(page, 1).getByTestId('dp-total')).toHaveText('$801.00');
+    await expect(row(page, 2).getByTestId('dp-symbol')).toHaveValue('AAPL');
+    await expect(row(page, 2).getByTestId('dp-date')).toHaveValue('06/01/2026');   // a Buddhist year (2569) becomes 2026
+    await expect(row(page, 2).getByTestId('dp-vat')).toHaveValue('0');             // an empty VAT cell = no VAT
+    // F8 on the empty row copies the row above
+    await row(page, 3).getByTestId('dp-qty').focus();
+    await page.keyboard.press('F8');
+    await expect(row(page, 3).getByTestId('dp-symbol')).toHaveValue('AAPL');
+    await expect(page.getByTestId('dp-row')).toHaveCount(4);
+    // Enter: the same cell one row down
+    await row(page, 1).getByTestId('dp-qty').focus();
+    await page.keyboard.press('Enter');
+    await expect(row(page, 2).getByTestId('dp-qty')).toBeFocused();
+    // the copy is a sale of 10 AAPL: more than the 3 bought above it; the table says so before sending
+    await row(page, 3).getByTestId('dp-kind').selectOption('SELL');
+    await row(page, 3).getByTestId('dp-qty').fill('10');
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText('Row 3: You hold 3 shares on that day: you cannot sell more.')).toBeVisible();
+    expect(fake.calls.filter((c) => c.fn === 'dp_ledger_save')).toHaveLength(0);
+    // the server refuses a row too (a stock recorded in USD typed in THB elsewhere): all rows or none
+    fake.dp.rpc('dp_ledger_save', { p_rows: [{ row: 1, op: 'add', key: 'seed-1', kind: 'BUY', stock: { symbol: 'META', name: 'Meta', exchange: 'NASDAQ', currency: 'USD' }, date: '2026-01-02', qty: '1', price: '500', fx: '33' }] });
+    expect(() => fake.dp.rpc('dp_ledger_save', { p_rows: [
+      { row: 1, op: 'add', key: 'k-a', kind: 'BUY', stock: { symbol: 'AMD', name: 'AMD', exchange: 'NASDAQ', currency: 'USD' }, date: '2026-01-02', qty: '1', price: '100', fx: '33' },
+      { row: 2, op: 'add', key: 'k-b', kind: 'BUY', stock_id: fake.dp.stocks[0].id, currency: 'THB', date: '2026-01-02', qty: '1', price: '100', fx: '1' },
+    ] })).toThrow(/DP_CURRENCY_MISMATCH.*\[row 2\]/);
+    expect(fake.dp.stocks.map((s) => s.symbol)).toEqual(['META']);              // AMD of row 1 was not kept
+    // the sale fixed to 2: Ctrl+S saves the three rows in one call
+    await row(page, 3).getByTestId('dp-qty').fill('2');
+    await row(page, 3).getByTestId('dp-qty').focus();
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText('3 rows saved')).toBeVisible();
+    expect(fake.dp.trades.filter((x) => x.client_key !== 'seed-1').map((x) => [x.side, x.qty, x.price, x.reason])).toEqual([['BUY', 2, 400, 'from Excel'], ['BUY', 3, 200, null], ['SELL', 2, 200, null]]);
   });
 
-  test('void: a sale can be voided (kept, crossed out); the buy it needs cannot until then', async ({ page }) => {
-    const fake = owner(); await open(page, fake, '/dime-port/transactions');
-    const s = fake.dp.rpc('dp_stock_save', { p_id: null, p_symbol: 'TSLA', p_name: 'Tesla', p_exchange: 'NASDAQ', p_currency: 'USD' }) as { id: string };
-    fake.dp.rpc('dp_trade_add', { p_stock: s.id, p_side: 'BUY', p_date: '2026-01-02', p_qty: '3', p_price: '250', p_fee: '0', p_fx: '35', p_key: 'k1' });
-    fake.dp.rpc('dp_trade_add', { p_stock: s.id, p_side: 'SELL', p_date: '2026-02-02', p_qty: '3', p_price: '300', p_fee: '0', p_fx: '35', p_key: 'k2' });
-    await page.reload();
-    const buyRow = page.locator('tr', { hasText: '02/01/2026' });
-    await buyRow.getByRole('button', { name: 'Void' }).click();
-    await dlg(page).getByRole('textbox').fill('typo');
-    await dlg(page).getByRole('button', { name: 'Void' }).click();
+  test('delete: a sale can be deleted (archived, shown with Show deleted); the buy it needs cannot until then', async ({ page }) => {
+    const fake = owner();
+    fake.dp.rpc('dp_ledger_save', { p_rows: [
+      { row: 1, op: 'add', key: 'k1', kind: 'BUY', stock: { symbol: 'TSLA', name: 'Tesla', exchange: 'NASDAQ', currency: 'USD' }, date: '2026-01-02', qty: '3', price: '250', fx: '35' },
+      { row: 2, op: 'add', key: 'k2', kind: 'SELL', stock: { symbol: 'TSLA', name: 'Tesla', exchange: 'NASDAQ', currency: 'USD' }, date: '2026-02-02', qty: '3', price: '300', fx: '35' },
+    ] });
+    await open(page, fake, '/dime-port/transactions');
+    await histRow(page, '02/01/2026').getByTestId('dp-delete').click();
+    await dlg(page).getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText(/void the later sell first/)).toBeVisible();
-    await page.locator('tr', { hasText: '02/02/2026' }).getByRole('button', { name: 'Void' }).click();
+    await histRow(page, '02/02/2026').getByTestId('dp-delete').click();
     await dlg(page).getByRole('textbox').fill('wrong price');
-    await dlg(page).getByRole('button', { name: 'Void' }).click();
-    await expect(page.getByText('Voided').first()).toBeVisible();
-    await page.getByLabel('Show voided').check();
+    await dlg(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('Deleted').first()).toBeVisible();
+    await expect(page.getByTestId('dp-edit')).toHaveCount(1);
+    await page.getByLabel('Show deleted').check();
     await expect(page.locator('tr', { hasText: '02/02/2026' })).toContainText('wrong price');
+    expect(fake.dp.trades.find((x) => x.side === 'SELL')!.voided_at).toBeTruthy();
   });
 
   test('an ADMIN does not see DIME PORT, and the address leads away', async ({ page }) => {
     const fake = owner('ADMIN'); await open(page, fake, '/');
     await expect(page.locator('.app .content')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Portfolio overview' })).toHaveCount(0);
-    await page.goto('/#/dime-port');
+    await page.goto('/#/dime-port/stocks');
     await expect(page.getByTestId('dime-port')).toHaveCount(0);
     expect(fake.calls.some((c) => c.fn.startsWith('dp_'))).toBe(false);
   });
 
-  test('in Thai on a phone: the page reads in Thai; no accessibility violations', async ({ page }) => {
+  test('in Thai on a phone: the overview and the table read in Thai, a card per row; no accessibility violations', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const fake = owner();
-    const s = fake.dp.rpc('dp_stock_save', { p_id: null, p_symbol: 'RKLB', p_name: 'Rocket Lab', p_exchange: 'NASDAQ', p_currency: 'USD' }) as { id: string };
-    fake.dp.rpc('dp_trade_add', { p_stock: s.id, p_side: 'BUY', p_date: '2026-03-02', p_qty: '20', p_price: '20', p_fee: '0', p_fx: '35', p_key: 'k1' });
+    fake.dp.rpc('dp_ledger_save', { p_rows: [{ row: 1, op: 'add', key: 'k1', kind: 'BUY', stock: { symbol: 'RKLB', name: 'Rocket Lab', exchange: 'NASDAQ', currency: 'USD' }, date: '2026-03-02', qty: '20', price: '20', fx: '35' }] });
+    const s = fake.dp.stocks[0];
     fake.dp.rpc('dp_prices_save', { p_provider: 'manual', p_asked: [s.id], p_prices: [{ stock_id: s.id, price: 18 }], p_fx: [{ currency: 'USD', rate_thb: 34 }] });
     await open(page, fake, '/dime-port', 'th');
     await expect(page.getByRole('heading', { name: 'DIME PORT' })).toBeVisible();
     await expect(page.getByText('กำไร/ขาดทุนที่ยังไม่ขาย').first()).toBeVisible();
     await expect(page.getByTestId('dp-unrealized')).toHaveText('-฿1,760.00');    // 20 × 18 × 34 − 20 × 20 × 35
     await page.screenshot({ path: `${OUT}/overview-phone-th.png`, fullPage: true });
-    const r = await new AxeBuilder({ page }).include('[data-testid="dime-port"]').analyze();
+    let r = await new AxeBuilder({ page }).include('[data-testid="dime-port"]').analyze();
     expect(r.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+
+    await page.goto('/#/dime-port/stocks');
+    await type(page, 1, { symbol: 'RKLB', date: '05/03/2026', qty: '5', price: '19', fx: '34' });
+    await expect(row(page, 1).getByTestId('dp-total-thb')).toHaveText('฿3,230.00');
+    await expect(page.getByTestId('dp-save-all')).toContainText('บันทึก');
+    const box = await row(page, 1).boundingBox();
+    expect(box!.width).toBeLessThanOrEqual(390);                                // a card, not a 1,700-pixel row
+    await page.screenshot({ path: `${OUT}/stocks-phone-th.png`, fullPage: true });
+    r = await new AxeBuilder({ page }).include('[data-testid="dime-port"]').analyze();
+    expect(r.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByTestId('dp-save-all').click();
+    await expect(page.getByText('บันทึกแล้ว 1 แถว')).toBeVisible();
   });
 });

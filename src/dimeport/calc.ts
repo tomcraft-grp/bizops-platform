@@ -1,11 +1,11 @@
 // DIME PORT calculations: one place, pure, tested (tests/unit/dimePortCalc.test.ts). The method is written up in docs/dime-port.md.
 //  * Order of the trades of a stock: trade date, then buys before sells on the same day, then the moment they were recorded (as the database checks).
-//  * Voided trades and dividends count for nothing (they stay in the history).
-//  * Cost of a share = what its buy cost, fee included (total / qty), in the trade currency and in baht at the rate of the buy day.
-//  * Realized profit (FIFO): a sell takes the oldest shares still held first; profit = what the sell brought in baht (after its fee, at the rate of the
-//    sell day) − the baht cost of the shares it took.
-//  * Shares held, their cost ("invested capital") and the average cost = the shares FIFO left, so invested + the cost of what was sold = all buys.
-//    The average cost is that cost ÷ those shares (a weighted average of the shares still held).
+//  * Voided (deleted) trades and dividends count for nothing (they stay in the history, archived).
+//  * Cost basis: WEIGHTED AVERAGE COST (owner 2026-12-19; FIFO before). A buy adds its shares and what it cost (fee and VAT included: total), in the
+//    trade currency and in baht at the rate of the buy day. A sell takes shares at the average cost of what is held at that moment:
+//    cost = sold ÷ held × the cost held (everything, when the whole holding is sold); realized profit = what the sell brought in baht (after its fee and
+//    VAT, at the rate of the sell day) − that cost. The average cost of the shares held does not change with a sale.
+//  * Invested capital = the cost still held; so invested + the cost of what was sold = all buys (no baht counted twice).
 //  * Market value = shares held × the last refreshed price × the last refreshed rate of the currency (1 for THB). No price or no rate: no value
 //    (the stock is "unpriced"; its cost stays in invested capital, it is left out of market value and unrealized profit, and the screens say so).
 //  * Unrealized = market value − invested capital (priced stocks only). Dividends = net in baht at the rate of the payment day.
@@ -25,7 +25,6 @@ export function tradeOrder(a: DpTrade, b: DpTrade): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-export interface Lot { tradeId: string; date: string; qty: number; left: number; cost: number; costThb: number }   // cost / costThb: per share
 export interface Realized { sellId: string; date: string; qty: number; proceeds: number; proceedsThb: number; cost: number; costThb: number; pnl: number; pnlThb: number }
 
 export interface Position {
@@ -33,13 +32,13 @@ export interface Position {
   trades: DpTrade[];            // active, in counting order
   dividends: DpDividend[];      // active, by payment date
   bought: number; sold: number; held: number;
-  lots: Lot[];                  // what is still held, oldest first
   invested: number; investedThb: number; avgCost: number | null; avgCostThb: number | null;
-  costAllThb: number;           // every buy, in baht
-  realized: Realized[]; realizedThb: number;
+  costAll: number; costAllThb: number;   // every buy, in the stock's currency and in baht
+  realized: Realized[]; realizedThb: number; realizedOrig: number;
+  fees: number; feesThb: number;         // fees and VAT paid on buys and sells (what was charged, VAT inside a fee counted once)
   dividendsThb: number; dividendsNet: number;
   price: DpPrice | null; rate: number | null;
-  marketValue: number | null; marketValueThb: number | null; unrealizedThb: number | null; unrealizedPct: number | null;
+  marketValue: number | null; marketValueThb: number | null; unrealized: number | null; unrealizedThb: number | null; unrealizedPct: number | null;
   totalReturnThb: number; totalReturnPct: number | null;
 }
 
@@ -50,34 +49,33 @@ export function rateOf(data: Pick<DpData, 'fx'>, currency: string): number | nul
   return f && f.rate_thb > 0 ? f.rate_thb : null;
 }
 
+/** Fee and VAT of a trade as charged: VAT added on top of the fee (excl) or already inside it (incl). */
+export const chargesOf = (t: Pick<DpTrade, 'fee' | 'vat_amount' | 'vat_mode'>) => t.fee + ((t.vat_mode ?? 'excl') === 'excl' ? t.vat_amount ?? 0 : 0);
+
 export function position(stock: DpStock, data: DpData): Position {
   const trades = activeTrades(data.trades).filter((t) => t.stock_id === stock.id).sort(tradeOrder);
   const dividends = activeDividends(data.dividends).filter((d) => d.stock_id === stock.id).sort((a, b) => (a.pay_date < b.pay_date ? -1 : a.pay_date > b.pay_date ? 1 : 0));
-  const lots: Lot[] = [];
   const realized: Realized[] = [];
-  let bought = 0, sold = 0, costAllThb = 0;
+  let bought = 0, sold = 0, costAll = 0, costAllThb = 0, fees = 0, feesThb = 0;
+  let q = 0, c = 0, ct = 0;     // held now: shares, their cost (currency), their cost (baht)
   for (const t of trades) {
+    const charges = chargesOf(t);
+    fees += charges; feesThb += charges * t.fx_rate;
     if (t.side === 'BUY') {
-      bought += t.qty; costAllThb += t.total_thb;
-      lots.push({ tradeId: t.id, date: t.trade_date, qty: t.qty, left: t.qty, cost: t.total / t.qty, costThb: t.total_thb / t.qty });
+      bought += t.qty; costAll += t.total; costAllThb += t.total_thb;
+      q += t.qty; c += t.total; ct += t.total_thb;
       continue;
     }
     sold += t.qty;
-    let need = t.qty, cost = 0, costThb = 0;
-    for (const l of lots) {
-      if (need <= EPS) break;
-      if (l.left <= EPS) continue;
-      const take = Math.min(l.left, need);
-      l.left -= take; need -= take; cost += take * l.cost; costThb += take * l.costThb;
-    }
-    // need > 0 cannot happen with data the database accepted (it refuses selling more than held); it is simply not costed
+    // whole holding sold: its whole cost (no crumbs left by rounding); else the same share of it
+    const all = t.qty >= q - EPS, share = q > EPS ? Math.min(1, t.qty / q) : 0;
+    const cost = all ? c : c * share, costThb = all ? ct : ct * share;
+    q = all ? 0 : q - t.qty; c -= cost; ct -= costThb;
     realized.push({ sellId: t.id, date: t.trade_date, qty: t.qty, proceeds: t.total, proceedsThb: t.total_thb, cost, costThb, pnl: t.total - cost, pnlThb: t.total_thb - costThb });
   }
-  const open = lots.filter((l) => l.left > EPS);
-  const held = open.reduce((s, l) => s + l.left, 0);
-  const invested = open.reduce((s, l) => s + l.left * l.cost, 0);
-  const investedThb = open.reduce((s, l) => s + l.left * l.costThb, 0);
-  const realizedThb = realized.reduce((s, r) => s + r.pnlThb, 0);
+  const held = q > EPS ? q : 0;
+  const invested = held ? c : 0, investedThb = held ? ct : 0;
+  const realizedThb = realized.reduce((s, r) => s + r.pnlThb, 0), realizedOrig = realized.reduce((s, r) => s + r.pnl, 0);
   const dividendsThb = dividends.reduce((s, d) => s + d.net_thb, 0);
   const dividendsNet = dividends.reduce((s, d) => s + d.net, 0);
   const price = data.prices.find((p) => p.stock_id === stock.id) ?? null;
@@ -86,12 +84,13 @@ export function position(stock: DpStock, data: DpData): Position {
   const marketValue = held <= EPS ? 0 : price ? held * price.price : null;
   const marketValueThb = held <= EPS ? 0 : priced ? held * price!.price * rate! : null;
   const unrealizedThb = held <= EPS ? 0 : marketValueThb != null ? marketValueThb - investedThb : null;
+  const unrealized = held <= EPS ? 0 : marketValue != null ? marketValue - invested : null;
   const totalReturnThb = realizedThb + (unrealizedThb ?? 0) + dividendsThb;
   return {
-    stock, trades, dividends, bought, sold, held: held <= EPS ? 0 : held, lots: open,
+    stock, trades, dividends, bought, sold, held,
     invested, investedThb, avgCost: held > EPS ? invested / held : null, avgCostThb: held > EPS ? investedThb / held : null,
-    costAllThb, realized, realizedThb, dividendsThb, dividendsNet, price, rate,
-    marketValue, marketValueThb, unrealizedThb, unrealizedPct: unrealizedThb != null && investedThb > EPS ? unrealizedThb / investedThb : null,
+    costAll, costAllThb, realized, realizedThb, realizedOrig, fees, feesThb, dividendsThb, dividendsNet, price, rate,
+    marketValue, marketValueThb, unrealized, unrealizedThb, unrealizedPct: unrealizedThb != null && investedThb > EPS ? unrealizedThb / investedThb : null,
     totalReturnThb, totalReturnPct: costAllThb > EPS ? totalReturnThb / costAllThb : null,
   };
 }
@@ -99,7 +98,7 @@ export function position(stock: DpStock, data: DpData): Position {
 export interface Portfolio {
   positions: Position[];        // every stock, held ones first
   held: Position[];             // shares held now
-  invested: number; marketValue: number; unrealized: number; realized: number; dividends: number; totalReturn: number;
+  invested: number; marketValue: number; unrealized: number; realized: number; dividends: number; totalReturn: number; fees: number;
   costBasisAll: number; returnPct: number | null; unrealizedPct: number | null;
   unpriced: Position[];         // held without a price or a rate: not in market value / unrealized
   investedPriced: number;       // invested capital of the priced holdings (the base of unrealizedPct)
@@ -120,11 +119,27 @@ export function portfolio(data: DpData): Portfolio {
   const dividends = sum(positions, (p) => p.dividendsThb);
   const costBasisAll = sum(positions, (p) => p.costAllThb);
   const totalReturn = realized + unrealized + dividends;
+  const fees = sum(positions, (p) => p.feesThb);
   return {
-    positions, held, invested, marketValue, unrealized, realized, dividends, totalReturn, costBasisAll,
+    positions, held, invested, marketValue, unrealized, realized, dividends, totalReturn, fees, costBasisAll,
     returnPct: costBasisAll > EPS ? totalReturn / costBasisAll : null, unrealizedPct: investedPriced > EPS ? unrealized / investedPriced : null,
     unpriced, investedPriced,
   };
+}
+
+/** The same totals in each currency the stocks trade in (the "original currency" view): no conversion, so they are never added across currencies. */
+export interface CurTotals { currency: string; invested: number; marketValue: number; unrealized: number; realized: number; dividends: number; fees: number; totalReturn: number; costAll: number; unpriced: number }
+export function byCurrency(p: Portfolio): CurTotals[] {
+  const m = new Map<string, CurTotals>();
+  for (const x of p.positions) {
+    const k = x.stock.currency;
+    const o = m.get(k) ?? { currency: k, invested: 0, marketValue: 0, unrealized: 0, realized: 0, dividends: 0, fees: 0, totalReturn: 0, costAll: 0, unpriced: 0 };
+    o.invested += x.invested; o.realized += x.realizedOrig; o.dividends += x.dividendsNet; o.fees += x.fees; o.costAll += x.costAll;
+    if (x.held > 0 && x.marketValue != null) { o.marketValue += x.marketValue; o.unrealized += x.unrealized ?? 0; } else if (x.held > 0) o.unpriced += 1;
+    o.totalReturn = o.realized + o.unrealized + o.dividends;
+    m.set(k, o);
+  }
+  return [...m.values()].sort((a, b) => (a.currency === 'THB' ? -1 : b.currency === 'THB' ? 1 : a.currency.localeCompare(b.currency)));
 }
 
 /** The totals saved as the snapshot of the day after a refresh. */
