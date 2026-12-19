@@ -385,6 +385,8 @@ export class FakeShop {
         if ('visible' in p) { if (p.visible) this.hidden.delete(it.sku_code); else this.hidden.add(it.sku_code); }
         return null;
       }
+      // a database without the debtors migration (20261219120000): the Receivables page keeps the device's own list (debtors.spec.ts installs the real contract)
+      case 'ar_debtor_overview': this.err('Could not find the function public.ar_debtor_overview without parameters in the schema cache');
       default: this.err(`Unknown function ${fn}`);
     }
   }

@@ -29,6 +29,7 @@ import { TH_INVENTORY } from './i18n.inventory';
 import { TH_STOREFRONT } from './i18n.storefront';
 import { TH_OPENING_AR } from './i18n.openingAr';
 import { TH_DIMEPORT } from './i18n.dimeport';
+import { TH_DEBTORS } from './i18n.debtors';
 
 export type Lang = 'en' | 'th';
 
@@ -182,6 +183,7 @@ for (const [k, v] of Object.entries(TH_STOREFRONT)) if (!(k in TH)) TH[k] = v;  
 // Receivables → Opening balance: receive money into a bank or cash account (2026-12-17)
 for (const [k, v] of Object.entries(TH_OPENING_AR)) if (!(k in TH)) TH[k] = v;
 for (const [k, v] of Object.entries(TH_DIMEPORT)) if (!(k in TH)) TH[k] = v;
+for (const [k, v] of Object.entries(TH_DEBTORS)) if (!(k in TH)) TH[k] = v;
 
 /** Translate an English source string. `{name}` placeholders are filled from `vars` AFTER lookup, so the
  *  dictionary key is the template (e.g. 'Type {word} to confirm') and dynamic values are never translated. */

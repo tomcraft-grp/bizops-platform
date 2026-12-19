@@ -121,7 +121,7 @@ export function CentralReceiveModal({ localCustomerId, onClose }: { localCustome
   );
 }
 
-function CentralPaymentForm({ customer, invoices, onSaved }: { customer: CentralCustomer; invoices: CentralInvoice[] | null; onSaved: () => Promise<void> }) {
+export function CentralPaymentForm({ customer, invoices, onSaved }: { customer: CentralCustomer; invoices: CentralInvoice[] | null; onSaved: () => Promise<void> }) {
   const lang = useLang();
   const T = (s: string, v?: Record<string, string | number>) => tl(lang, s, v);
   const [method, setMethod] = useState<'cash' | 'transfer'>('transfer');
